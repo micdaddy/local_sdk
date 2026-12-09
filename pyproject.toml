@@ -4,12 +4,18 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "local-sdk"
-version = "0.4.0"
+version = "0.4.1"
 description = "Minimal client SDK for a local OpenAI-compatible inference server"
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }
+keywords = ["llm", "openai", "llama-cpp", "async", "tool-calling", "zero-dependency"]
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/micdaddy/local_sdk"
+Repository = "https://github.com/micdaddy/local_sdk"
+Issues = "https://github.com/micdaddy/local_sdk/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=7", "ruff>=0.4"]

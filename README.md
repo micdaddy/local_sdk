@@ -19,7 +19,7 @@ response = client.chat(
     [{"role": "user", "content": "Explain TCP in one paragraph."}],
     model="qwen4",
 )
-print(response["choices"][0]["message"]["content"])
+print(response.content)
 ```
 
 ## Models
@@ -187,8 +187,8 @@ happen instead of waiting for the final answer:
 from local_sdk import Client
 from local_sdk.tools import ToolRegistry, stream_tool_loop
 
-
-for event in stream_tool_loop("What is 20 + 22?", ToolRegistry([add])):
+client = Client()
+for event in stream_tool_loop(client, "What is 20 + 22?", ToolRegistry([add])):
     if event.type == "content":
         print(event.delta, end="", flush=True)
     elif event.type == "tool_call":
