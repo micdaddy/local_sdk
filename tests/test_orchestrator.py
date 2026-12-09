@@ -18,7 +18,7 @@ from local_sdk.tools import ToolRegistry
 
 #: Model name the planner routes to; ``route("planning", prefer_reasoning=True)``
 #: falls back to the registry default because no model carries the ``planning`` tag.
-PLANNER_MODEL = "qwen4"
+PLANNER_MODEL = "qwen4-think"
 
 
 def _plan_payload(*steps: Dict[str, str]) -> str:

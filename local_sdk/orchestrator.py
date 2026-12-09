@@ -30,7 +30,7 @@ __all__ = [
 ]
 
 #: Task tag used when routing the planner model.
-_PLANNING_TASK = "planning"
+_PLANNING_TASK = "chat"
 
 
 class OrchestrationError(ClientError):
