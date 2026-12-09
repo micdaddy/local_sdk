@@ -41,6 +41,8 @@ whichever name they already have.
 from local_sdk import route
 
 spec = route("chat", prefer_reasoning=True)  # -> qwen4-think
+fast = route("fast")                       # -> gemma4
+vision = route("vision")                   # -> gemma4
 ```
 
 `route()` picks by registry tags and falls back to `qwen4` when nothing matches.
