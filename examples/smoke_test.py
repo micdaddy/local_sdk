@@ -1,0 +1,175 @@
+"""Smoke test for the local SDK against a running OpenAI-compatible server.
+
+Exercises four features in sequence and prints a status line for each:
+
+1. ``Client.chat`` with the ``qwen4`` model.
+2. ``Client.structured`` with a Pydantic response model.
+3. ``run_tool_loop`` with a sample tool.
+4. ``qwen4-think`` reasoning output.
+
+Usage::
+
+    python examples/smoke_test.py [--base-url URL] [--timeout SECONDS]
+"""
+
+import argparse
+import sys
+from typing import Optional
+
+from pydantic import BaseModel
+
+from local_sdk.client import Client, ClientError, DEFAULT_BASE_URL
+from local_sdk.tools import ToolRegistry, run_tool_loop
+
+
+# -- sample tool ------------------------------------------------------
+
+
+def add(a: int, b: int) -> int:
+    """Add two integers.
+
+    :param a: the first addend
+    :param b: the second addend
+    :returns: the sum
+    """
+    return a + b
+
+
+# -- structured output schema -----------------------------------------
+
+
+class Answer(BaseModel):
+    """A structured answer returned by the model."""
+
+    text: str
+    confidence: float
+
+
+# -- helpers ----------------------------------------------------------
+
+
+def _preview(value: Optional[str], limit: int = 120) -> str:
+    """Collapse *value* onto a single line and truncate it."""
+    if not value:
+        return "(empty)"
+    flat = " ".join(value.split())
+    return flat if len(flat) <= limit else flat[: limit - 1] + "…"
+
+
+def _step(client: Client, index: int, title: str) -> None:
+    print(f"\n[{index}/4] {title}")
+
+
+def _ok(detail: str) -> None:
+    print(f"      OK   {detail}")
+
+
+def _fail(title: str, exc: BaseException) -> None:
+    print(f"      FAIL {title}: {type(exc).__name__}: {exc}")
+
+
+# -- steps ------------------------------------------------------------
+
+
+def step_chat(client: Client) -> None:
+    """Send a plain chat completion to qwen4."""
+    _step(client, 1, "Client.chat (qwen4)")
+    result = client.chat(
+        [{"role": "user", "content": "Reply with exactly: pong"}],
+        model="qwen4",
+    )
+    _ok(f"model={result.model or 'qwen4'} content={_preview(result.content)!r}")
+
+
+def step_structured(client: Client) -> None:
+    """Ask for a JSON response validated against :class:`Answer`."""
+    _step(client, 2, "Client.structured (Answer schema)")
+    answer = client.structured(
+        "Give a one-sentence answer to: what is 2 + 2? "
+        "Also rate your confidence from 0 to 1.",
+        Answer,
+        model="qwen4",
+    )
+    _ok(f"text={_preview(answer.text)!r} confidence={answer.confidence}")
+
+
+def step_tool_loop(client: Client) -> None:
+    """Run the tool-calling loop with the :func:`add` sample tool."""
+    _step(client, 3, "run_tool_loop (add tool)")
+    run = run_tool_loop(
+        client,
+        "What is 20 + 22? Use the add tool.",
+        ToolRegistry([add]),
+        model="qwen4",
+    )
+    calls = ", ".join(
+        f"{c.name}({c.arguments}) -> {c.result}" if c.error is None
+        else f"{c.name} -> error: {c.error}"
+        for c in run.calls
+    )
+    _ok(f"steps={run.steps} calls=[{calls}] content={_preview(run.content)!r}")
+
+
+def step_reasoning(client: Client) -> None:
+    """Check that qwen4-think returns reasoning_content."""
+    _step(client, 4, "qwen4-think reasoning")
+    result = client.chat(
+        [{"role": "user", "content": "What is 17 * 23? Think it through."}],
+        model="qwen4-think",
+    )
+    if not result.reasoning:
+        print("      WARN the server returned no reasoning_content")
+    _ok(
+        f"model={result.model or 'qwen4-think'} "
+        f"reasoning={_preview(result.reasoning, 80)!r} "
+        f"content={_preview(result.content, 80)!r}"
+    )
+
+
+# -- entry point ------------------------------------------------------
+
+
+def main(argv: Optional[list] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--base-url",
+        default=DEFAULT_BASE_URL,
+        help=f"server base URL (default: {DEFAULT_BASE_URL})",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=120.0,
+        help="per-request timeout in seconds (default: 120)",
+    )
+    args = parser.parse_args(argv)
+
+    client = Client(args.base_url, timeout=args.timeout)
+
+    print(f"smoke test against {client.base_url}")
+    if not client.health():
+        print("FAIL server is not reachable; is it running on that address?")
+        return 1
+    print("     OK   server reachable")
+
+    steps = (
+        ("chat", step_chat),
+        ("structured", step_structured),
+        ("tool loop", step_tool_loop),
+        ("reasoning", step_reasoning),
+    )
+    failures = 0
+    for name, run_step in steps:
+        try:
+            run_step(client)
+        except (ClientError, Exception) as exc:  # noqa: BLE001 - report and continue
+            _fail(name, exc)
+            failures += 1
+
+    total = len(steps)
+    print(f"\n{total - failures}/{total} steps passed")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
