@@ -309,14 +309,17 @@ class Client:
 
     @staticmethod
     def _chat_result(data: Dict[str, Any]) -> ChatResult:
-        """Extract content and reasoning_content from a chat completion response."""
+        """Extract content, reasoning and tool calls from a chat completion."""
         choice = (data.get("choices") or [{}])[0]
-        message = choice.get("message", {})
+        message = choice.get("message") or {}
+        # Some servers surface tool calls at the top level rather than on the
+        # message, so fall back to that before giving up.
+        tool_calls = message.get("tool_calls") or data.get("tool_calls") or []
         return ChatResult(
-            content=message.get("content", ""),
-            reasoning=message.get("reasoning_content", ""),
+            content=message.get("content") or "",
+            reasoning=message.get("reasoning_content") or "",
             model=data.get("model", ""),
-            tool_calls=list(message.get("tool_calls") or []),
+            tool_calls=list(tool_calls),
             raw=data,
         )
 

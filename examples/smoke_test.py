@@ -107,7 +107,14 @@ def step_tool_loop(client: Client) -> None:
         else f"{c.name} -> error: {c.error}"
         for c in run.calls
     )
-    _ok(f"steps={run.steps} calls=[{calls}] content={_preview(run.content)!r}")
+    if not run.calls:
+        print("      WARN the model answered without calling the add tool")
+    elif run.calls[0].error is not None:
+        print("      WARN the add tool call reported an error")
+    _ok(
+        f"steps={run.steps} tool_calls={len(run.calls)} "
+        f"calls=[{calls}] content={_preview(run.content)!r}"
+    )
 
 
 def step_reasoning(client: Client) -> None:

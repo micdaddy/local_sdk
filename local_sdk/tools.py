@@ -301,12 +301,9 @@ def _as_dict(response: Any) -> Dict[str, Any]:
         return response
     if response is None:
         return {}
-    if isinstance(response, BaseModel):
-        return response.model_dump()
-    if hasattr(response, "model_dump"):
-        return response.model_dump()
+    # ChatResult is matched before the generic model_dump branches so its
+    # tool_calls are rebuilt into the wire shape run_tool_loop expects.
     if isinstance(response, ChatResult):
-        # Rebuild the wire shape run_tool_loop expects so tool_calls survive.
         return {
             "model": response.model,
             "choices": [
@@ -319,6 +316,10 @@ def _as_dict(response: Any) -> Dict[str, Any]:
                 }
             ],
         }
+    if isinstance(response, BaseModel):
+        return response.model_dump()
+    if hasattr(response, "model_dump"):
+        return response.model_dump()
     if hasattr(response, "__dict__"):
         return {k: v for k, v in vars(response).items() if not k.startswith("_")}
     raise ToolError(f"unsupported chat response: {response!r}")
