@@ -29,12 +29,12 @@ _MCP_SERVER = r"""
 import json, os, platform, sys
 
 TOOLS = [
-    {"name": "get_machine_info", "description": "Return CPU, OS and Python version of this machine.",
+    {"name": "get_machine_info", "description": "Return CPU, OS, and Python version.",
      "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "list_project_files", "description": "List files in a directory, optionally filtered by extension.",
+    {"name": "list_project_files", "description": "List files in a directory.",
      "inputSchema": {"type": "object",
-                     "properties": {"directory": {"type": "string", "description": "Directory to list"},
-                                    "extension": {"type": "string", "description": "Only keep files with this suffix"}},
+                     "properties": {"directory": {"type": "string"}},
+                                    "extension": {"type": "string"}}},
                      "required": ["directory"]}},
 ]
 
