@@ -18,7 +18,7 @@ Repository = "https://github.com/micdaddy/local_sdk"
 Issues = "https://github.com/micdaddy/local_sdk/issues"
 
 [project.optional-dependencies]
-dev = ["pytest>=7", "ruff>=0.4"]
+dev = ["pytest>=7", "ruff>=0.4", "pydantic>=2"]
 
 [tool.setuptools.packages.find]
 include = ["local_sdk*"]
