@@ -4,3 +4,4 @@ __pycache__/
 .pytest_cache/
 .aider*
 start_aider.bat
+localhost
