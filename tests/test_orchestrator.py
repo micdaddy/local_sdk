@@ -90,6 +90,7 @@ def _orchestrator(
 
 # -- construction ----------------------------------------------------------
 
+
 class TestConstruction:
     def test_planner_model_is_routed_not_hardcoded(self):
         client = FakeClient([ChatResult(content=_plan_payload(("a", "go")), model=PLANNER_MODEL)])
@@ -158,6 +159,7 @@ class TestConstruction:
 
 # -- planning --------------------------------------------------------------
 
+
 class TestPlan:
     def test_plan_returns_ordered_steps(self):
         client = FakeClient(
@@ -183,7 +185,9 @@ class TestPlan:
         assert orch.plan("go")[0].worker == "a"
 
     def test_invalid_json_raises_orchestration_error(self):
-        client = FakeClient([ChatResult(content="I think we should start now.", model=PLANNER_MODEL)])
+        client = FakeClient(
+            [ChatResult(content="I think we should start now.", model=PLANNER_MODEL)]
+        )
         orch = _orchestrator(client, [WorkerSpec(name="a")])
         with pytest.raises(OrchestrationError, match="valid JSON"):
             orch.plan("go")
@@ -201,7 +205,9 @@ class TestPlan:
             orch.plan("go")
 
     def test_unknown_worker_raises_orchestration_error(self):
-        client = FakeClient([ChatResult(content=_plan_payload(("ghost", "boo")), model=PLANNER_MODEL)])
+        client = FakeClient(
+            [ChatResult(content=_plan_payload(("ghost", "boo")), model=PLANNER_MODEL)]
+        )
         orch = _orchestrator(client, [WorkerSpec(name="researcher")])
         with pytest.raises(OrchestrationError, match="unknown worker 'ghost'"):
             orch.plan("boo")
@@ -229,6 +235,7 @@ class TestPlan:
 
 # -- running ---------------------------------------------------------------
 
+
 class TestRun:
     def test_multi_step_plan_runs_workers_in_order(self):
         client = FakeClient(
@@ -253,7 +260,9 @@ class TestRun:
     def test_later_step_receives_earlier_output_as_context(self):
         client = FakeClient(
             [
-                ChatResult(content=_plan_payload(("a", "first"), ("b", "second")), model=PLANNER_MODEL),
+                ChatResult(
+                    content=_plan_payload(("a", "first"), ("b", "second")), model=PLANNER_MODEL
+                ),
                 ChatResult(content="alpha", model="qwen4"),
                 ChatResult(content="beta", model="qwen4"),
                 ChatResult(content="done", model=PLANNER_MODEL),
@@ -270,7 +279,9 @@ class TestRun:
         registry = _summarizer()
         client = FakeClient(
             [
-                ChatResult(content=_plan_payload(("summariser", "summarise it")), model=PLANNER_MODEL),
+                ChatResult(
+                    content=_plan_payload(("summariser", "summarise it")), model=PLANNER_MODEL
+                ),
                 ChatResult(
                     content="",
                     model="qwen4",
@@ -358,7 +369,9 @@ class TestRun:
     def test_synthesize_false_returns_last_step_output(self):
         client = FakeClient(
             [
-                ChatResult(content=_plan_payload(("a", "first"), ("b", "second")), model=PLANNER_MODEL),
+                ChatResult(
+                    content=_plan_payload(("a", "first"), ("b", "second")), model=PLANNER_MODEL
+                ),
                 ChatResult(content="alpha", model="qwen4"),
                 ChatResult(content="beta", model="qwen4"),
             ]

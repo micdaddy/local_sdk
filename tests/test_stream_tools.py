@@ -111,7 +111,7 @@ def test_accumulator_merges_fragmented_tool_calls():
     accumulator.merge([{"index": 0, "id": "call_1", "type": "function"}])
     accumulator.merge([{"index": 0, "function": {"name": "add"}}])
     accumulator.merge([{"index": 0, "function": {"arguments": '{"a":'}}])
-    accumulator.merge([{"index": 0, "function": {"arguments": " 20, \"b\": 22}"}}])
+    accumulator.merge([{"index": 0, "function": {"arguments": ' 20, "b": 22}'}}])
 
     assert accumulator.calls() == [
         {
@@ -153,7 +153,9 @@ def test_stream_tool_loop_yields_events_for_a_sync_tool(monkeypatch):
         ],
     )
 
-    events = list(stream_tool_loop(Client(), "What is 20 + 22?", ToolRegistry([add]), model="qwen4"))
+    events = list(
+        stream_tool_loop(Client(), "What is 20 + 22?", ToolRegistry([add]), model="qwen4")
+    )
 
     assert [event.type for event in events] == [
         "reasoning",
@@ -197,8 +199,11 @@ def test_stream_tool_loop_raises_when_it_does_not_converge(monkeypatch):
         urllib.request,
         "urlopen",
         lambda request, timeout=None: FakeStreamResponse(
-            [tool_chunk(0, id="call_1", type="function", name="add"),
-             tool_chunk(0, arguments='{"a": 1, "b": 1}'), b"data: [DONE]"]
+            [
+                tool_chunk(0, id="call_1", type="function", name="add"),
+                tool_chunk(0, arguments='{"a": 1, "b": 1}'),
+                b"data: [DONE]",
+            ]
         ),
     )
 
@@ -327,8 +332,11 @@ def test_async_stream_tool_loop_raises_when_it_does_not_converge(monkeypatch):
         urllib.request,
         "urlopen",
         lambda request, timeout=None: FakeStreamResponse(
-            [tool_chunk(0, id="call_1", type="function", name="add"),
-             tool_chunk(0, arguments='{"a": 1, "b": 1}'), b"data: [DONE]"]
+            [
+                tool_chunk(0, id="call_1", type="function", name="add"),
+                tool_chunk(0, arguments='{"a": 1, "b": 1}'),
+                b"data: [DONE]",
+            ]
         ),
     )
 
