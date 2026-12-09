@@ -82,6 +82,8 @@ def _resolve(annotation: Any) -> Any:
 
 def _eval_forward_ref(annotation: str) -> Any:
     """Evaluate a string annotation into a real type object."""
+    # Forward references are developer-authored type strings, never user input,
+    # and eval() is the only way to turn "int | None" into a real union.
     return eval(annotation, {"None": type(None)}, {})  # noqa: S307
 
 
@@ -257,10 +259,12 @@ class ToolRegistry:
 
     def __init__(self, tools: Sequence[Callable[..., Any]] = ()) -> None:
         self._functions: Dict[str, Callable[..., Any]] = {}
+        self._schemas: Dict[str, Dict[str, Any]] = {}
         for tool in tools:
             self.register(tool)
 
-    def register(self, fn: Callable[..., Any], *, name: Optional[str] = None) -> str:
+    def register(self, fn: Callable[..., Any], *, name: Optional[str] = None,
+                 schema: Optional[Dict[str, Any]] = None) -> str:
         """Add *fn* to the registry and return its tool name."""
         tool_name = name or getattr(fn, "__name__", None)
         if not tool_name:
@@ -268,6 +272,8 @@ class ToolRegistry:
         if tool_name in self._functions:
             raise ToolError(f"duplicate tool name: {tool_name!r}")
         self._functions[tool_name] = fn
+        if schema is not None:
+            self._schemas[tool_name] = schema
         return tool_name
 
     def __contains__(self, name: object) -> bool:
@@ -281,7 +287,13 @@ class ToolRegistry:
 
     def schemas(self) -> List[Dict[str, Any]]:
         """Return the OpenAI tool schemas for every registered callable."""
-        return [tool_schema(fn, name=name) for name, fn in self._functions.items()]
+        result: List[Dict[str, Any]] = []
+        for name, fn in self._functions.items():
+            if name in self._schemas:
+                result.append(self._schemas[name])
+            else:
+                result.append(tool_schema(fn, name=name))
+        return result
 
     def dispatch(self, name: str, arguments: Optional[Dict[str, Any]] = None) -> Any:
         """Call the registered tool *name* with *arguments*."""

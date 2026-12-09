@@ -9,6 +9,7 @@ from local_sdk.client import (
     TimeoutError,
     detect_image_mime,
 )
+from local_sdk.mcp import MCPError, MCPToolSpec, StdioMCPClient
 from local_sdk.models import Model, ModelSpec, get_model, list_models
 from local_sdk.tools import (
     ToolCall,
@@ -30,8 +31,11 @@ __all__ = [
     "Client",
     "ClientError",
     "HTTPError",
+    "MCPError",
+    "MCPToolSpec",
     "Model",
     "ModelSpec",
+    "StdioMCPClient",
     "StructuredOutputError",
     "TimeoutError",
     "ToolCall",
