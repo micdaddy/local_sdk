@@ -87,6 +87,7 @@ class ChatResult:
     content: str = ""
     reasoning: str = ""
     model: str = ""
+    tool_calls: List[Dict[str, Any]] = field(default_factory=list)
     raw: Dict[str, Any] = field(default_factory=dict)
 
 
@@ -315,6 +316,7 @@ class Client:
             content=message.get("content", ""),
             reasoning=message.get("reasoning_content", ""),
             model=data.get("model", ""),
+            tool_calls=list(message.get("tool_calls") or []),
             raw=data,
         )
 
