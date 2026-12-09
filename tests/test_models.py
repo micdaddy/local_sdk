@@ -35,3 +35,8 @@ def test_route_prefers_reasoning():
 
 def test_route_falls_back():
     assert route("nonexistent-tag").name == "qwen4"
+
+
+def test_route_gemma4_fast_and_vision() -> None:
+    assert route("fast").name == "gemma4"
+    assert route("vision").name == "gemma4"
