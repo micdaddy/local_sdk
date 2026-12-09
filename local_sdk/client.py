@@ -1,10 +1,13 @@
 """HTTP client for a local OpenAI-compatible server."""
 
+import base64
 import json
+import mimetypes
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterator, List, Optional, Tuple, Type, TypeVar
+from pathlib import Path
+from typing import Any, Dict, Iterator, List, Optional, Tuple, Type, TypeVar, Union
 
 from pydantic import BaseModel, ValidationError
 
@@ -12,6 +15,17 @@ from local_sdk.models import Model, ModelSpec, get_model
 
 DEFAULT_BASE_URL = "http://localhost:8080/v1"
 DEFAULT_TIMEOUT = 120.0
+VISION_MODEL = "gemma4"
+
+#: Extensions accepted by :func:`detect_image_mime`.
+IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
+
+#: Magic-number prefixes used to sniff an image type from its bytes.
+_IMAGE_SIGNATURES: Tuple[Tuple[bytes, str], ...] = (
+    (b"\x89PNG\r\n\x1a\n", "image/png"),
+    (b"\xff\xd8\xff", "image/jpeg"),
+    (b"RIFF", "image/webp"),
+)
 
 
 class ClientError(RuntimeError):
@@ -36,6 +50,34 @@ class StructuredOutputError(ClientError):
 
 
 T = TypeVar("T", bound=BaseModel)
+
+
+def detect_image_mime(path: Union[str, Path]) -> str:
+    """Return the MIME type of the image at *path*.
+
+    The file's magic bytes are inspected first and the extension is only used
+    as a fallback. Supported types are ``image/png``, ``image/jpeg`` and
+    ``image/webp``.
+    """
+    file_path = Path(path)
+    if not file_path.is_file():
+        raise ClientError(f"image file not found: {file_path}")
+
+    header = file_path.read_bytes()[:16]
+    for signature, mime_type in _IMAGE_SIGNATURES:
+        if header.startswith(signature):
+            if mime_type == "image/webp" and header[8:12] != b"WEBP":
+                continue
+            return mime_type
+
+    guessed, _ = mimetypes.guess_type(file_path.name)
+    if guessed in {"image/png", "image/jpeg", "image/webp"}:
+        return guessed
+
+    raise ClientError(
+        f"unsupported image type for {file_path.name!r}; "
+        f"expected one of {', '.join(IMAGE_EXTENSIONS)}"
+    )
 
 
 @dataclass
@@ -173,6 +215,41 @@ class Client:
             raise StructuredOutputError(
                 f"model response did not match {schema.__name__}: {exc}"
             ) from exc
+
+    def vision(
+        self,
+        prompt: str,
+        image_path: Union[str, Path],
+        *,
+        model: str = VISION_MODEL,
+        system: Optional[str] = None,
+        **kwargs: Any,
+    ) -> ChatResult:
+        """Ask a vision-capable model about a local image.
+
+        The image is read from disk, its MIME type detected and the bytes are
+        base64-encoded into an OpenAI-compatible ``image_url`` content part.
+        """
+        mime_type = detect_image_mime(image_path)
+        encoded = base64.b64encode(Path(image_path).read_bytes()).decode("ascii")
+
+        messages: List[Dict[str, Any]] = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        messages.append(
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{mime_type};base64,{encoded}"},
+                    },
+                ],
+            }
+        )
+
+        return self.chat(messages, model=model, **kwargs)
 
     def stream(self, prompt: str, **kwargs: Any) -> Iterator[Tuple[str, str]]:
         """Yield ``(content_delta, reasoning_delta)`` tuples for *prompt*."""

@@ -1,9 +1,16 @@
+import base64
 import json
 
 import pytest
 from pydantic import BaseModel
 
-from local_sdk.client import Client, ClientError, HTTPError, StructuredOutputError
+from local_sdk.client import (
+    Client,
+    ClientError,
+    HTTPError,
+    StructuredOutputError,
+    detect_image_mime,
+)
 
 
 class FakeResponse:
@@ -289,3 +296,103 @@ def test_structured_raises_on_validation_error(monkeypatch):
     client = Client()
     with pytest.raises(StructuredOutputError, match="did not match Answer"):
         client.structured("test", Answer)
+
+
+# -- vision -----------------------------------------------------------
+
+PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+JPEG_BYTES = b"\xff\xd8\xff\xe0" + b"\x00" * 16
+WEBP_BYTES = b"RIFF" + (20).to_bytes(4, "little") + b"WEBP" + b"\x00" * 8
+
+
+@pytest.fixture
+def image_file(tmp_path):
+    """Write a fake image to disk and return its path."""
+
+    def _write(name="photo.png", data=PNG_BYTES):
+        path = tmp_path / name
+        path.write_bytes(data)
+        return path
+
+    return _write
+
+
+def test_detect_image_mime_from_magic_bytes(tmp_path):
+    path = tmp_path / "photo.png"
+    path.write_bytes(PNG_BYTES)
+
+    assert detect_image_mime(path) == "image/png"
+
+
+def test_detect_image_mime_jpeg_and_webp(tmp_path):
+    jpeg = tmp_path / "photo.jpg"
+    jpeg.write_bytes(JPEG_BYTES)
+    webp = tmp_path / "photo.webp"
+    webp.write_bytes(WEBP_BYTES)
+
+    assert detect_image_mime(jpeg) == "image/jpeg"
+    assert detect_image_mime(webp) == "image/webp"
+
+
+def test_detect_image_mime_falls_back_to_extension(tmp_path):
+    path = tmp_path / "photo.png"
+    path.write_bytes(b"not really a png")
+
+    assert detect_image_mime(path) == "image/png"
+
+
+def test_detect_image_mime_rejects_unknown_type(tmp_path):
+    path = tmp_path / "notes.txt"
+    path.write_bytes(b"hello")
+
+    with pytest.raises(ClientError, match="unsupported image type"):
+        detect_image_mime(path)
+
+
+def test_detect_image_mime_missing_file(tmp_path):
+    with pytest.raises(ClientError, match="image file not found"):
+        detect_image_mime(tmp_path / "nope.png")
+
+
+def test_vision_builds_image_url_payload(captured, image_file):
+    Client().vision("what is this?", image_file())
+
+    content = captured["body"]["messages"][-1]["content"]
+    assert content[0] == {"type": "text", "text": "what is this?"}
+    assert content[1]["type"] == "image_url"
+    assert content[1]["image_url"]["url"].startswith("data:image/png;base64,")
+
+
+def test_vision_base64_encodes_file_bytes(captured, image_file):
+    Client().vision("describe", image_file())
+
+    url = captured["body"]["messages"][-1]["content"][1]["image_url"]["url"]
+    encoded = url.split("base64,", 1)[1]
+    assert base64.b64decode(encoded) == PNG_BYTES
+
+
+def test_vision_defaults_to_gemma4(captured, image_file):
+    Client().vision("describe", image_file())
+
+    assert captured["body"]["model"] == "gemma4"
+
+
+def test_vision_accepts_model_override(captured, image_file):
+    Client().vision("describe", image_file(), model="qwen4")
+
+    assert captured["body"]["model"] == "qwen4"
+
+
+def test_vision_includes_system_message(captured, image_file):
+    Client().vision("describe", image_file(), system="be terse")
+
+    assert captured["body"]["messages"][0] == {
+        "role": "system",
+        "content": "be terse",
+    }
+
+
+def test_vision_returns_chat_result(captured, image_file):
+    result = Client().vision("describe", image_file())
+
+    assert result.content == "ok"

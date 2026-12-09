@@ -6,6 +6,7 @@ from local_sdk.client import (
     HTTPError,
     StructuredOutputError,
     TimeoutError,
+    detect_image_mime,
 )
 from local_sdk.models import Model, ModelSpec, get_model, list_models
 
@@ -17,6 +18,7 @@ __all__ = [
     "ModelSpec",
     "StructuredOutputError",
     "TimeoutError",
+    "detect_image_mime",
     "get_model",
     "list_models",
 ]
