@@ -13,13 +13,17 @@ Usage::
 """
 
 import argparse
+import asyncio
 import sys
-from typing import Optional
+from typing import Any, Optional
 
 from pydantic import BaseModel
 
-from local_sdk.client import Client, ClientError, DEFAULT_BASE_URL
-from local_sdk.tools import ToolRegistry, run_tool_loop
+from local_sdk.client import AsyncClient, Client, ClientError, DEFAULT_BASE_URL
+from local_sdk.tools import ToolRegistry, async_run_tool_loop, run_tool_loop
+
+#: Number of steps the smoke test runs, used by :func:`_step` for progress output.
+TOTAL_STEPS = 5
 
 
 # -- sample tool ------------------------------------------------------
@@ -56,8 +60,8 @@ def _preview(value: Optional[str], limit: int = 120) -> str:
     return flat if len(flat) <= limit else flat[: limit - 1] + "…"
 
 
-def _step(client: Client, index: int, title: str) -> None:
-    print(f"\n[{index}/4] {title}")
+def _step(client: Any, index: int, title: str) -> None:
+    print(f"\n[{index}/{TOTAL_STEPS}] {title}")
 
 
 def _ok(detail: str) -> None:
@@ -133,6 +137,50 @@ def step_reasoning(client: Client) -> None:
     )
 
 
+# -- async step -------------------------------------------------------
+
+
+async def multiply(a: int, b: int) -> int:
+    """Multiply two integers.
+
+    :param a: the first factor
+    :param b: the second factor
+    :returns: the product
+    """
+    return a * b
+
+
+async def _run_async_step(
+    base_url: str, timeout: float, model: str
+) -> Any:
+    async with AsyncClient(base_url, timeout=timeout) as client:
+        return await async_run_tool_loop(
+            client,
+            "What is 6 * 7? Use the multiply tool.",
+            ToolRegistry([multiply]),
+            model=model,
+        )
+
+
+def step_async_tool_loop(base_url: str, timeout: float) -> None:
+    """Run the async tool loop against AsyncClient with a coroutine tool."""
+    _step(None, 5, "async_run_tool_loop (multiply tool)")
+    run = asyncio.run(_run_async_step(base_url, timeout, "qwen4"))
+    calls = ", ".join(
+        f"{c.name}({c.arguments}) -> {c.result}" if c.error is None
+        else f"{c.name} -> error: {c.error}"
+        for c in run.calls
+    )
+    if not run.calls:
+        print("      WARN the model answered without calling the multiply tool")
+    elif run.calls[0].error is not None:
+        print("      WARN the multiply tool call reported an error")
+    _ok(
+        f"steps={run.steps} tool_calls={len(run.calls)} "
+        f"calls=[{calls}] content={_preview(run.content)!r}"
+    )
+
+
 # -- entry point ------------------------------------------------------
 
 
@@ -164,6 +212,7 @@ def main(argv: Optional[list] = None) -> int:
         ("structured", step_structured),
         ("tool loop", step_tool_loop),
         ("reasoning", step_reasoning),
+        ("async tool loop", lambda c: step_async_tool_loop(client.base_url, args.timeout)),
     )
     failures = 0
     for name, run_step in steps:

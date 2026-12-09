@@ -7,13 +7,14 @@ back as ``role: "tool"`` messages, and the cycle repeats until the model
 produces a final answer or ``max_steps`` is exhausted.
 """
 
+import asyncio
 import inspect
 import json
 import types
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 
 from local_sdk.client import ChatResult, Client, ClientError
 
@@ -429,12 +430,124 @@ def run_tool_loop(
     )
 
 
+async def _maybe_await(value: Any) -> Any:
+    """Await *value* when it is awaitable, otherwise return it unchanged."""
+    if inspect.isawaitable(value):
+        return await value
+    return value
+
+
+async def async_run_tool_loop(
+    client: Client,
+    prompt: str,
+    registry: ToolRegistry,
+    *,
+    max_steps: int = 8,
+    model: Optional[str] = None,
+    system: Optional[str] = None,
+    **kwargs: Any,
+) -> ToolRunResult:
+    """Run *prompt* against *client*, executing tools until a final answer.
+
+    Async counterpart of :func:`run_tool_loop`. Registered callables may be
+    plain functions or coroutine functions: sync ones are dispatched on a
+    worker thread so a slow tool cannot block the event loop.
+    """
+    if max_steps < 1:
+        raise ToolError("max_steps must be >= 1")
+
+    messages: List[Dict[str, Any]] = []
+    if system:
+        messages.append({"role": "system", "content": system})
+    messages.append({"role": "user", "content": prompt})
+
+    tools = registry.schemas()
+    result = ToolRunResult()
+
+    for step in range(1, max_steps + 1):
+        response = await _maybe_await(
+            client.chat(messages, model=model, tools=tools, **kwargs)
+        )
+        data = _as_dict(response)
+        message = (data.get("choices") or [{}])[0].get("message", {})
+        result.model = data.get("model", "") or result.model
+        result.reasoning = message.get("reasoning_content", "") or result.reasoning
+        result.raw = data
+
+        tool_calls = message.get("tool_calls") or getattr(response, "tool_calls", None) or []
+        if not tool_calls:
+            result.content = message.get("content", "") or ""
+            result.steps = step
+            return result
+
+        messages.append(
+            {
+                "role": "assistant",
+                "content": message.get("content") or "",
+                "tool_calls": tool_calls,
+            }
+        )
+
+        for call in tool_calls:
+            function = call.get("function", {}) if isinstance(call, dict) else {}
+            name = function.get("name", "")
+            try:
+                arguments = _coerce_arguments(function.get("arguments"))
+                value = await _dispatch_async(registry, name, arguments)
+            except ToolError as exc:
+                result.calls.append(
+                    ToolCall(name=name, arguments={}, error=str(exc))
+                )
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call.get("id", ""),
+                        "name": name,
+                        "content": f"error: {exc}",
+                    }
+                )
+                continue
+
+            result.calls.append(ToolCall(name=name, arguments=arguments, result=value))
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": call.get("id", ""),
+                    "name": name,
+                    "content": _tool_message(value),
+                }
+            )
+
+    raise ToolLimitExceeded(
+        f"tool loop did not finish within {max_steps} steps "
+        f"({len(result.calls)} tool calls made)"
+    )
+
+
+async def _dispatch_async(
+    registry: ToolRegistry, name: str, arguments: Dict[str, Any]
+) -> Any:
+    """Invoke a registered tool, offloading sync callables to a worker thread."""
+    fn = registry._functions.get(name)
+    if fn is None:
+        raise ToolError(f"unknown tool: {name!r}")
+    try:
+        if inspect.iscoroutinefunction(fn):
+            return await fn(**arguments)
+        return await asyncio.to_thread(lambda: fn(**arguments))
+    except ToolError:
+        raise
+    except Exception as exc:  # surfaced back to the model as a tool error
+        raise ToolError(f"tool {name!r} failed: {exc}") from exc
+
+
 __all__ = [
     "ToolCall",
     "ToolError",
     "ToolLimitExceeded",
     "ToolRegistry",
     "ToolRunResult",
+    "async_run_tool_loop",
     "run_tool_loop",
     "tool_schema",
 ]

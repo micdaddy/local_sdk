@@ -52,6 +52,39 @@ for delta in client.stream("Write a haiku about caching."):
     print(delta, end="", flush=True)
 ```
 
+## AsyncClient
+
+`AsyncClient` mirrors `Client` on top of `asyncio.to_thread`, so the blocking
+`urllib` transport never stalls the event loop and no third-party HTTP stack is
+needed. It is also an async context manager that closes the underlying
+connections on exit.
+
+```python
+import asyncio
+from local_sdk import AsyncClient
+
+
+async def main():
+    async with AsyncClient() as client:
+        result = await client.chat(
+            [{"role": "user", "content": "Explain TCP in one paragraph."}],
+            model="qwen4",
+        )
+        print(result.content)
+
+
+asyncio.run(main())
+```
+
+`chat`, `complete`, `structured`, `vision`, `list_models` and `health` are all
+awaitable. `stream` is an async generator yielding the same
+`(content_delta, reasoning_delta)` tuples as the sync client:
+
+```python
+async for content, reasoning in client.stream("Write a haiku about caching."):
+    print(content, end="", flush=True)
+```
+
 ## Tool calling
 
 Register plain Python callables and let the SDK run the tool-calling loop:
@@ -102,5 +135,39 @@ result = client.chat([{"role": "user", "content": "What is 20 + 22?"}])
 for call in result.tool_calls:
     print(call["function"]["name"], call["function"]["arguments"])
 ```
+
+### Async tool calling
+
+`async_run_tool_loop` is the async counterpart. Registered callables may be
+plain functions or coroutine functions: sync ones are dispatched on a worker
+thread so a slow tool cannot block the event loop.
+
+```python
+from local_sdk import AsyncClient
+from local_sdk.tools import ToolRegistry, async_run_tool_loop
+
+
+async def multiply(a: int, b: int) -> int:
+    """Multiply two integers.
+
+    :param a: the first factor
+    :param b: the second factor
+    :returns: the product
+    """
+    return a * b
+
+
+async def main():
+    async with AsyncClient() as client:
+        run = await async_run_tool_loop(
+            client, "What is 6 * 7?", ToolRegistry([multiply])
+        )
+        print(run.content)
+
+
+asyncio.run(main())
+```
+
+It returns the same `ToolRunResult` as `run_tool_loop`.
 
 See `CONVENTIONS.md` before contributing.

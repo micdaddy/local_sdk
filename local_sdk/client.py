@@ -1,5 +1,6 @@
 """HTTP client for a local OpenAI-compatible server."""
 
+import asyncio
 import base64
 import json
 import mimetypes
@@ -7,11 +8,22 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Tuple, Type, TypeVar, Union
+from typing import (
+    Any,
+    AsyncIterator,
+    Dict,
+    Iterator,
+    List,
+    Optional,
+    Tuple,
+    Type,
+    TypeVar,
+    Union,
+)
 
 from pydantic import BaseModel, ValidationError
 
-from local_sdk.models import Model, ModelSpec, get_model
+from local_sdk.models import Model, get_model
 
 DEFAULT_BASE_URL = "http://localhost:8080/v1"
 DEFAULT_TIMEOUT = 120.0
@@ -91,12 +103,8 @@ class ChatResult:
     raw: Dict[str, Any] = field(default_factory=dict)
 
 
-class Client:
-    """Thin wrapper over ``{base_url}/chat/completions``.
-
-    >>> client = Client()
-    >>> client.chat([{"role": "user", "content": "hi"}], model="qwen4")
-    """
+class _ClientBase:
+    """Shared request plumbing for :class:`Client` and :class:`AsyncClient`."""
 
     def __init__(
         self,
@@ -117,6 +125,138 @@ class Client:
         """Return a :class:`~local_sdk.models.Model` bound to this client."""
         return Model(self, name)
 
+    # -- internals ----------------------------------------------------
+
+    def _headers(self) -> Dict[str, str]:
+        headers = {"Content-Type": "application/json", "Accept": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        return headers
+
+    def _url(self, path: str) -> str:
+        return f"{self.base_url}{path}"
+
+    def _post(self, path: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+        request = urllib.request.Request(
+            self._url(path),
+            data=json.dumps(payload).encode("utf-8"),
+            headers=self._headers(),
+            method="POST",
+        )
+        return self._send(request)
+
+    def _get(self, path: str) -> Dict[str, Any]:
+        request = urllib.request.Request(
+            self._url(path), headers=self._headers(), method="GET"
+        )
+        return self._send(request)
+
+    def _send(self, request: urllib.request.Request) -> Dict[str, Any]:
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            raise HTTPError(exc.code, exc.read().decode("utf-8", "replace")) from exc
+        except urllib.error.URLError as exc:
+            raise ClientError(f"cannot reach {request.full_url}: {exc.reason}") from exc
+        except TimeoutError as exc:  # noqa: UP041 - stdlib socket timeout
+            raise ClientError(f"request to {request.full_url} timed out") from exc
+        except json.JSONDecodeError as exc:
+            raise ClientError(f"invalid JSON from {request.full_url}") from exc
+
+    @staticmethod
+    def _chat_result(data: Dict[str, Any]) -> ChatResult:
+        """Extract content, reasoning and tool calls from a chat completion."""
+        choice = (data.get("choices") or [{}])[0]
+        message = choice.get("message") or {}
+        # Some servers surface tool calls at the top level rather than on the
+        # message, so fall back to that before giving up.
+        tool_calls = message.get("tool_calls") or data.get("tool_calls") or []
+        return ChatResult(
+            content=message.get("content") or "",
+            reasoning=message.get("reasoning_content") or "",
+            model=data.get("model", ""),
+            tool_calls=list(tool_calls),
+            raw=data,
+        )
+
+    def _open_stream(self, prompt: str, kwargs: Any):
+        messages = [{"role": "user", "content": prompt}]
+        spec = get_model(kwargs.pop("model")) if kwargs.get("model") else self.default_model
+        payload: Dict[str, Any] = {
+            "model": spec.name,
+            "messages": messages,
+            "stream": True,
+        }
+        payload.update(kwargs)
+        request = urllib.request.Request(
+            self._url("/chat/completions"),
+            data=json.dumps(payload).encode("utf-8"),
+            headers=self._headers(),
+            method="POST",
+        )
+        try:
+            return urllib.request.urlopen(request, timeout=self.timeout)
+        except urllib.error.HTTPError as exc:
+            raise HTTPError(exc.code, exc.read().decode("utf-8", "replace")) from exc
+        except urllib.error.URLError as exc:
+            raise ClientError(f"cannot reach {request.full_url}: {exc.reason}") from exc
+
+    def _open_raw(self, request: urllib.request.Request):
+        try:
+            return urllib.request.urlopen(request, timeout=self.timeout)
+        except urllib.error.HTTPError as exc:
+            raise HTTPError(exc.code, exc.read().decode("utf-8", "replace")) from exc
+        except urllib.error.URLError as exc:
+            raise ClientError(f"cannot reach {request.full_url}: {exc.reason}") from exc
+
+    def _stream(self, payload: Dict[str, Any]) -> ChatResult:
+        """Collect a streamed response into a single :class:`ChatResult`."""
+        request = urllib.request.Request(
+            self._url("/chat/completions"),
+            data=json.dumps(payload).encode("utf-8"),
+            headers=self._headers(),
+            method="POST",
+        )
+        with self._open_raw(request) as response:
+            content, reasoning = [], []
+            for content_delta, reasoning_delta in self._stream_lines(response):
+                content.append(content_delta)
+                reasoning.append(reasoning_delta)
+            return ChatResult(
+                content="".join(content),
+                reasoning="".join(reasoning),
+                model=payload["model"],
+            )
+
+    def _stream_lines(self, response) -> Iterator[Tuple[str, str]]:
+        """Parse SSE ``data:`` lines into ``(content_delta, reasoning_delta)`` tuples."""
+        for raw in response:
+            line = raw.decode("utf-8").strip()
+            if not line.startswith("data:"):
+                continue
+            data = line[len("data:") :].strip()
+            if data == "[DONE]":
+                return
+            try:
+                chunk = json.loads(data)
+            except json.JSONDecodeError:
+                continue
+            for choice in chunk.get("choices", []):
+                delta = choice.get("delta", {})
+                yield (
+                    delta.get("content", ""),
+                    delta.get("reasoning_content", ""),
+                )
+
+
+class Client(_ClientBase):
+    """Thin wrapper over ``{base_url}/chat/completions``.
+
+    >>> client = Client()
+    >>> client.chat([{"role": "user", "content": "hi"}], model="qwen4")
+    """
+
     # -- requests -----------------------------------------------------
 
     def chat(
@@ -128,7 +268,7 @@ class Client:
         max_tokens: Optional[int] = None,
         temperature: Optional[float] = None,
         **extra: Any,
-    ) -> Dict[str, Any]:
+    ) -> ChatResult:
         """Run a chat completion and return the parsed response."""
         spec = get_model(model) if model else self.default_model
         payload: Dict[str, Any] = {
@@ -345,49 +485,182 @@ class Client:
         except urllib.error.URLError as exc:
             raise ClientError(f"cannot reach {request.full_url}: {exc.reason}") from exc
 
-    def _stream(self, payload: Dict[str, Any]) -> ChatResult:
-        """Collect a streamed response into a single :class:`ChatResult`."""
-        request = urllib.request.Request(
-            self._url("/chat/completions"),
-            data=json.dumps(payload).encode("utf-8"),
-            headers=self._headers(),
-            method="POST",
+class AsyncClient(_ClientBase):
+    """Async mirror of :class:`Client` built on :func:`asyncio.to_thread`.
+
+    The blocking ``urllib`` transport is handed to the default executor, so no
+    third-party HTTP stack is required.
+
+    >>> async def ask():
+    ...     client = AsyncClient()
+    ...     return await client.complete("hi", model="qwen4")
+    """
+
+    # -- requests -----------------------------------------------------
+
+    async def chat(
+        self,
+        messages: List[Dict[str, str]],
+        *,
+        model: Optional[str] = None,
+        stream: bool = False,
+        max_tokens: Optional[int] = None,
+        temperature: Optional[float] = None,
+        **extra: Any,
+    ) -> ChatResult:
+        """Run a chat completion off the event loop and return the parsed response."""
+        spec = get_model(model) if model else self.default_model
+        payload: Dict[str, Any] = {
+            "model": spec.name,
+            "messages": messages,
+            "stream": stream,
+        }
+        payload["max_tokens"] = (
+            max_tokens if max_tokens is not None else spec.default_max_tokens
         )
-        with self._open_raw(request) as response:
-            content, reasoning = [], []
-            for content_delta, reasoning_delta in self._stream_lines(response):
-                content.append(content_delta)
-                reasoning.append(reasoning_delta)
-            return ChatResult(
-                content="".join(content),
-                reasoning="".join(reasoning),
-                model=payload["model"],
-            )
+        payload["temperature"] = (
+            temperature if temperature is not None else spec.default_temperature
+        )
+        payload.update(extra)
 
-    def _open_raw(self, request: urllib.request.Request):
+        if stream:
+            return await asyncio.to_thread(self._stream, payload)
+        data = await asyncio.to_thread(self._post, "/chat/completions", payload)
+        return self._chat_result(data)
+
+    async def complete(
+        self,
+        prompt: str,
+        *,
+        model: Optional[str] = None,
+        system: Optional[str] = None,
+        **kwargs: Any,
+    ) -> ChatResult:
+        """Wrap *prompt* in a single user message and run a chat completion."""
+        messages: List[Dict[str, str]] = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        messages.append({"role": "user", "content": prompt})
+        return await self.chat(messages, model=model, **kwargs)
+
+    async def structured(
+        self,
+        prompt: str,
+        schema: Type[T],
+        *,
+        model: Optional[str] = None,
+        system: Optional[str] = None,
+        **kwargs: Any,
+    ) -> T:
+        """Run a chat completion and validate the response against *schema*."""
+        messages: List[Dict[str, str]] = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        messages.append({"role": "user", "content": prompt})
+
+        response_format = {
+            "type": "json_schema",
+            "json_schema": {
+                "name": schema.__name__,
+                "schema": schema.model_json_schema(),
+            },
+        }
+
+        result = await self.chat(
+            messages,
+            model=model,
+            response_format=response_format,
+            **kwargs,
+        )
+
         try:
-            return urllib.request.urlopen(request, timeout=self.timeout)
-        except urllib.error.HTTPError as exc:
-            raise HTTPError(exc.code, exc.read().decode("utf-8", "replace")) from exc
-        except urllib.error.URLError as exc:
-            raise ClientError(f"cannot reach {request.full_url}: {exc.reason}") from exc
+            data = json.loads(result.content)
+        except json.JSONDecodeError as exc:
+            raise StructuredOutputError(
+                f"model returned invalid JSON: {result.content!r}"
+            ) from exc
 
-    def _stream_lines(self, response) -> Iterator[Tuple[str, str]]:
-        """Parse SSE ``data:`` lines into ``(content_delta, reasoning_delta)`` tuples."""
-        for raw in response:
-            line = raw.decode("utf-8").strip()
-            if not line.startswith("data:"):
-                continue
-            data = line[len("data:") :].strip()
-            if data == "[DONE]":
-                return
-            try:
-                chunk = json.loads(data)
-            except json.JSONDecodeError:
-                continue
-            for choice in chunk.get("choices", []):
-                delta = choice.get("delta", {})
-                yield (
-                    delta.get("content", ""),
-                    delta.get("reasoning_content", ""),
-                )
+        try:
+            return schema.model_validate(data)
+        except ValidationError as exc:
+            raise StructuredOutputError(
+                f"model response did not match {schema.__name__}: {exc}"
+            ) from exc
+
+    async def vision(
+        self,
+        prompt: str,
+        image_path: Union[str, Path],
+        *,
+        model: str = VISION_MODEL,
+        system: Optional[str] = None,
+        **kwargs: Any,
+    ) -> ChatResult:
+        """Ask a vision-capable model about a local image."""
+        mime_type = await asyncio.to_thread(detect_image_mime, image_path)
+        encoded = await asyncio.to_thread(
+            lambda: base64.b64encode(Path(image_path).read_bytes()).decode("ascii")
+        )
+
+        messages: List[Dict[str, Any]] = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        messages.append(
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{mime_type};base64,{encoded}"},
+                    },
+                ],
+            }
+        )
+
+        return await self.chat(messages, model=model, **kwargs)
+
+    async def stream(self, prompt: str, **kwargs: Any) -> AsyncIterator[Tuple[str, str]]:
+        """Yield ``(content_delta, reasoning_delta)`` tuples for *prompt*."""
+        response = await asyncio.to_thread(self._open_stream, prompt, kwargs)
+        try:
+            lines = self._stream_lines(response)
+            while True:
+                item = await asyncio.to_thread(next, lines, None)
+                if item is None:
+                    return
+                yield item
+        finally:
+            await asyncio.to_thread(response.close)
+
+    async def list_models(self) -> List[Dict[str, Any]]:
+        """Ask the server which models it is serving."""
+        return (await asyncio.to_thread(self._get, "/models")).get("data", [])
+
+    async def health(self) -> bool:
+        """Return True if the server answers a models request."""
+        try:
+            await self.list_models()
+        except ClientError:
+            return False
+        return True
+
+    # -- async context manager ----------------------------------------
+
+    async def __aenter__(self) -> "AsyncClient":
+        """Return the client itself so ``async with`` binds cleanly."""
+        return self
+
+    async def __aexit__(self, *exc_info: Any) -> None:
+        """Close the client on the way out of an ``async with`` block."""
+        await self.aclose()
+
+    async def aclose(self) -> None:
+        """Release the underlying connection, if it exposes ``close``."""
+        close = getattr(self, "close", None)
+        if close is None:
+            return
+        if asyncio.iscoroutinefunction(close):
+            await close()
+        else:
+            await asyncio.to_thread(close)

@@ -1,6 +1,7 @@
 """Client SDK for a local OpenAI-compatible inference server."""
 
 from local_sdk.client import (
+    AsyncClient,
     Client,
     ClientError,
     HTTPError,
@@ -15,11 +16,13 @@ from local_sdk.tools import (
     ToolLimitExceeded,
     ToolRegistry,
     ToolRunResult,
+    async_run_tool_loop,
     run_tool_loop,
     tool_schema,
 )
 
 __all__ = [
+    "AsyncClient",
     "Client",
     "ClientError",
     "HTTPError",
@@ -32,6 +35,7 @@ __all__ = [
     "ToolLimitExceeded",
     "ToolRegistry",
     "ToolRunResult",
+    "async_run_tool_loop",
     "detect_image_mime",
     "get_model",
     "list_models",
