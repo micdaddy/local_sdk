@@ -62,7 +62,7 @@ _REGISTRY: Dict[str, ModelSpec] = {
             aliases=("gemma-4",),
             default_max_tokens=4096,
             default_temperature=0.7,
-            tags=("chat", "general"),
+            tags=("chat", "general", "fast", "vision"),
         ),
         ModelSpec(
             name="qwen3.5-9b",
