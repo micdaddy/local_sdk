@@ -1,8 +1,9 @@
 import json
 
 import pytest
+from pydantic import BaseModel
 
-from local_sdk.client import Client, ClientError, HTTPError
+from local_sdk.client import Client, ClientError, HTTPError, StructuredOutputError
 
 
 class FakeResponse:
@@ -178,3 +179,113 @@ def test_stream_collects_reasoning(monkeypatch):
 
     assert result.content == "42"
     assert result.reasoning == "let me think"
+
+
+class Answer(BaseModel):
+    text: str
+    confidence: float
+
+
+def test_structured_returns_validated_instance(captured, monkeypatch):
+    """Test that structured() returns a validated Pydantic model instance."""
+    def fake_urlopen(request, timeout=None):
+        captured["url"] = request.full_url
+        captured["body"] = json.loads(request.data.decode("utf-8"))
+        captured["timeout"] = timeout
+        return FakeResponse(
+            {
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": '{"text": "hello", "confidence": 0.95}',
+                        }
+                    }
+                ]
+            }
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+
+    client = Client()
+    result = client.structured("greet", Answer)
+
+    assert isinstance(result, Answer)
+    assert result.text == "hello"
+    assert result.confidence == 0.95
+
+
+def test_structured_passes_response_format(captured, monkeypatch):
+    """Test that structured() includes response_format in the request."""
+    def fake_urlopen(request, timeout=None):
+        captured["url"] = request.full_url
+        captured["body"] = json.loads(request.data.decode("utf-8"))
+        captured["timeout"] = timeout
+        return FakeResponse(
+            {
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": '{"text": "hi", "confidence": 0.5}',
+                        }
+                    }
+                ]
+            }
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+
+    client = Client()
+    client.structured("test", Answer)
+
+    assert "response_format" in captured["body"]
+    assert captured["body"]["response_format"]["type"] == "json_schema"
+    assert captured["body"]["response_format"]["json_schema"]["name"] == "Answer"
+    assert "schema" in captured["body"]["response_format"]["json_schema"]
+
+
+def test_structured_raises_on_invalid_json(monkeypatch):
+    """Test that structured() raises StructuredOutputError for invalid JSON."""
+    def fake_urlopen(request, timeout=None):
+        return FakeResponse(
+            {
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": "not valid json",
+                        }
+                    }
+                ]
+            }
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+
+    client = Client()
+    with pytest.raises(StructuredOutputError, match="invalid JSON"):
+        client.structured("test", Answer)
+
+
+def test_structured_raises_on_validation_error(monkeypatch):
+    """Test that structured() raises StructuredOutputError for schema mismatch."""
+    def fake_urlopen(request, timeout=None):
+        return FakeResponse(
+            {
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": '{"text": "hello"}',  # missing confidence
+                        }
+                    }
+                ]
+            }
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+
+    client = Client()
+    with pytest.raises(StructuredOutputError, match="did not match Answer"):
+        client.structured("test", Answer)

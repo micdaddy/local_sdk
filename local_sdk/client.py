@@ -4,7 +4,9 @@ import json
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple, Type, TypeVar
+
+from pydantic import BaseModel, ValidationError
 
 from local_sdk.models import Model, ModelSpec, get_model
 
@@ -27,6 +29,13 @@ class HTTPError(ClientError):
 
 class TimeoutError(ClientError):
     """The request did not complete within the client timeout."""
+
+
+class StructuredOutputError(ClientError):
+    """The model response could not be parsed into the requested schema."""
+
+
+T = TypeVar("T", bound=BaseModel)
 
 
 @dataclass
@@ -110,6 +119,60 @@ class Client:
             messages.append({"role": "system", "content": system})
         messages.append({"role": "user", "content": prompt})
         return self.chat(messages, model=model, **kwargs)
+
+    def structured(
+        self,
+        prompt: str,
+        schema: Type[T],
+        *,
+        model: Optional[str] = None,
+        system: Optional[str] = None,
+        **kwargs: Any,
+    ) -> T:
+        """Run a chat completion and validate the response against *schema*.
+
+        The schema is passed to the server via ``response_format`` so the model
+        is encouraged to emit conforming JSON. The returned content is then
+        parsed and validated with Pydantic.
+
+        >>> class Answer(BaseModel):
+        ...     text: str
+        >>> client.structured("hi", Answer).text
+        'ok'
+        """
+        messages: List[Dict[str, str]] = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        messages.append({"role": "user", "content": prompt})
+
+        response_format = {
+            "type": "json_schema",
+            "json_schema": {
+                "name": schema.__name__,
+                "schema": schema.model_json_schema(),
+            },
+        }
+
+        result = self.chat(
+            messages,
+            model=model,
+            response_format=response_format,
+            **kwargs,
+        )
+
+        try:
+            data = json.loads(result.content)
+        except json.JSONDecodeError as exc:
+            raise StructuredOutputError(
+                f"model returned invalid JSON: {result.content!r}"
+            ) from exc
+
+        try:
+            return schema.model_validate(data)
+        except ValidationError as exc:
+            raise StructuredOutputError(
+                f"model response did not match {schema.__name__}: {exc}"
+            ) from exc
 
     def stream(self, prompt: str, **kwargs: Any) -> Iterator[Tuple[str, str]]:
         """Yield ``(content_delta, reasoning_delta)`` tuples for *prompt*."""
