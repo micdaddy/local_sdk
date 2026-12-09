@@ -1,0 +1,13 @@
+README.md
+pyproject.toml
+local_sdk/__init__.py
+local_sdk/client.py
+local_sdk/models.py
+local_sdk/py.typed
+local_sdk.egg-info/PKG-INFO
+local_sdk.egg-info/SOURCES.txt
+local_sdk.egg-info/dependency_links.txt
+local_sdk.egg-info/requires.txt
+local_sdk.egg-info/top_level.txt
+tests/test_client.py
+tests/test_models.py
