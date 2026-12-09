@@ -11,6 +11,14 @@ from local_sdk.client import (
 )
 from local_sdk.mcp import MCPError, MCPToolSpec, StdioMCPClient
 from local_sdk.models import Model, ModelSpec, get_model, list_models
+from local_sdk.orchestrator import (
+    OrchestrationError,
+    OrchestrationResult,
+    PlannerWorkerOrchestrator,
+    PlanStep,
+    StepResult,
+    WorkerSpec,
+)
 from local_sdk.tools import (
     ToolCall,
     ToolError,
@@ -35,7 +43,12 @@ __all__ = [
     "MCPToolSpec",
     "Model",
     "ModelSpec",
+    "OrchestrationError",
+    "OrchestrationResult",
+    "PlanStep",
+    "PlannerWorkerOrchestrator",
     "StdioMCPClient",
+    "StepResult",
     "StructuredOutputError",
     "TimeoutError",
     "ToolCall",
@@ -45,6 +58,7 @@ __all__ = [
     "ToolRunResult",
     "ToolStreamEvent",
     "ToolStreamLimitExceeded",
+    "WorkerSpec",
     "async_run_tool_loop",
     "async_stream_tool_loop",
     "detect_image_mime",
