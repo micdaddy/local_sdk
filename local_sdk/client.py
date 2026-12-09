@@ -3,7 +3,8 @@
 import json
 import urllib.error
 import urllib.request
-from typing import Any, Dict, Iterator, List, Optional
+from dataclasses import dataclass, field
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from local_sdk.models import Model, ModelSpec, get_model
 
@@ -26,6 +27,16 @@ class HTTPError(ClientError):
 
 class TimeoutError(ClientError):
     """The request did not complete within the client timeout."""
+
+
+@dataclass
+class ChatResult:
+    """Holds the parsed result of a chat completion."""
+
+    content: str = ""
+    reasoning: str = ""
+    model: str = ""
+    raw: Dict[str, Any] = field(default_factory=dict)
 
 
 class Client:
@@ -83,7 +94,7 @@ class Client:
 
         if stream:
             return self._stream(payload)
-        return self._post("/chat/completions", payload)
+        return self._chat_result(self._post("/chat/completions", payload))
 
     def complete(
         self,
@@ -100,8 +111,8 @@ class Client:
         messages.append({"role": "user", "content": prompt})
         return self.chat(messages, model=model, **kwargs)
 
-    def stream(self, prompt: str, **kwargs: Any) -> Iterator[str]:
-        """Yield content deltas for *prompt* as they arrive."""
+    def stream(self, prompt: str, **kwargs: Any) -> Iterator[Tuple[str, str]]:
+        """Yield ``(content_delta, reasoning_delta)`` tuples for *prompt*."""
         return self._stream_lines(self._open_stream(prompt, kwargs))
 
     def list_models(self) -> List[Dict[str, Any]]:
@@ -155,6 +166,18 @@ class Client:
         except json.JSONDecodeError as exc:
             raise ClientError(f"invalid JSON from {request.full_url}") from exc
 
+    @staticmethod
+    def _chat_result(data: Dict[str, Any]) -> ChatResult:
+        """Extract content and reasoning_content from a chat completion response."""
+        choice = (data.get("choices") or [{}])[0]
+        message = choice.get("message", {})
+        return ChatResult(
+            content=message.get("content", ""),
+            reasoning=message.get("reasoning_content", ""),
+            model=data.get("model", ""),
+            raw=data,
+        )
+
     def _open_stream(self, prompt: str, kwargs: Any):
         messages = [{"role": "user", "content": prompt}]
         spec = get_model(kwargs.pop("model")) if kwargs.get("model") else self.default_model
@@ -177,8 +200,8 @@ class Client:
         except urllib.error.URLError as exc:
             raise ClientError(f"cannot reach {request.full_url}: {exc.reason}") from exc
 
-    def _stream(self, payload: Dict[str, Any]) -> Dict[str, Any]:
-        """Collect a streamed response into a single result dict."""
+    def _stream(self, payload: Dict[str, Any]) -> ChatResult:
+        """Collect a streamed response into a single :class:`ChatResult`."""
         request = urllib.request.Request(
             self._url("/chat/completions"),
             data=json.dumps(payload).encode("utf-8"),
@@ -187,13 +210,14 @@ class Client:
         )
         with self._open_raw(request) as response:
             content, reasoning = [], []
-            for delta in self._stream_lines(response):
-                content.append(delta)
-            return {
-                "content": "".join(content),
-                "reasoning": "".join(reasoning),
-                "model": payload["model"],
-            }
+            for content_delta, reasoning_delta in self._stream_lines(response):
+                content.append(content_delta)
+                reasoning.append(reasoning_delta)
+            return ChatResult(
+                content="".join(content),
+                reasoning="".join(reasoning),
+                model=payload["model"],
+            )
 
     def _open_raw(self, request: urllib.request.Request):
         try:
@@ -203,8 +227,8 @@ class Client:
         except urllib.error.URLError as exc:
             raise ClientError(f"cannot reach {request.full_url}: {exc.reason}") from exc
 
-    def _stream_lines(self, response) -> Iterator[str]:
-        """Parse SSE ``data:`` lines into content deltas."""
+    def _stream_lines(self, response) -> Iterator[Tuple[str, str]]:
+        """Parse SSE ``data:`` lines into ``(content_delta, reasoning_delta)`` tuples."""
         for raw in response:
             line = raw.decode("utf-8").strip()
             if not line.startswith("data:"):
@@ -218,5 +242,7 @@ class Client:
                 continue
             for choice in chunk.get("choices", []):
                 delta = choice.get("delta", {})
-                if delta.get("content"):
-                    yield delta["content"]
+                yield (
+                    delta.get("content", ""),
+                    delta.get("reasoning_content", ""),
+                )

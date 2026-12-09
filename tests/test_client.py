@@ -89,3 +89,92 @@ def test_unreachable_server_raises(monkeypatch):
     monkeypatch.setattr("urllib.request.urlopen", boom)
     with pytest.raises(ClientError):
         Client().chat([{"role": "user", "content": "hi"}])
+
+
+def test_chat_returns_chat_result(captured):
+    client = Client()
+    result = client.chat([{"role": "user", "content": "hi"}])
+
+    assert result.content == "ok"
+    assert result.reasoning == ""
+    assert result.model == ""
+
+
+def test_chat_extracts_reasoning_content(monkeypatch):
+    def fake_urlopen(request, timeout=None):
+        return FakeResponse(
+            {
+                "model": "qwen4-think",
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": "final answer",
+                            "reasoning_content": "thinking hard",
+                        }
+                    }
+                ],
+            }
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    result = Client().chat([{"role": "user", "content": "hi"}])
+
+    assert result.content == "final answer"
+    assert result.reasoning == "thinking hard"
+    assert result.model == "qwen4-think"
+
+
+def test_stream_yields_content_and_reasoning(monkeypatch):
+    class FakeStreamResponse:
+        def __init__(self):
+            self._lines = [
+                b'data: {"choices":[{"delta":{"content":"hello","reasoning_content":"think"}}]}',
+                b'data: {"choices":[{"delta":{"content":" world"}}]}',
+                b"data: [DONE]",
+            ]
+
+        def __iter__(self):
+            return iter(self._lines)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr("urllib.request.urlopen", lambda req, timeout=None: FakeStreamResponse())
+    chunks = list(Client().stream("hi"))
+
+    assert chunks == [
+        ("hello", "think"),
+        (" world", ""),
+    ]
+
+
+def test_stream_collects_reasoning(monkeypatch):
+    class FakeStreamResponse:
+        def __init__(self):
+            self._lines = [
+                b'data: {"choices":[{"delta":{"reasoning_content":"let me think"}}]}',
+                b'data: {"choices":[{"delta":{"content":"42"}}]}',
+                b"data: [DONE]",
+            ]
+
+        def __iter__(self):
+            return iter(self._lines)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr("urllib.request.urlopen", lambda req, timeout=None: FakeStreamResponse())
+    result = Client().chat(
+        [{"role": "user", "content": "hi"}],
+        stream=True,
+    )
+
+    assert result.content == "42"
+    assert result.reasoning == "let me think"
