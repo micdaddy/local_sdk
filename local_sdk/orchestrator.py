@@ -7,8 +7,9 @@ registered for it, and the planner's JSON is validated before anything runs.
 """
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional
 
 from local_sdk.client import Client, ClientError
 from local_sdk.models import get_model, route

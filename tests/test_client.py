@@ -7,7 +7,6 @@ from pydantic import BaseModel
 from local_sdk.client import (
     Client,
     ClientError,
-    HTTPError,
     StructuredOutputError,
     detect_image_mime,
 )

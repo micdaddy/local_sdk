@@ -8,14 +8,13 @@ Every coroutine is driven with ``asyncio.run()`` so the suite needs no
 import asyncio
 import json
 import urllib.request
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 import pytest
 from pydantic import BaseModel
 
 from local_sdk import AsyncClient, ClientError, StructuredOutputError
 from local_sdk.tools import ToolLimitExceeded, ToolRegistry, async_run_tool_loop
-
 
 # -- transport fakes --------------------------------------------------
 

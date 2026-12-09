@@ -19,7 +19,7 @@ from typing import Any, Optional
 
 from pydantic import BaseModel
 
-from local_sdk.client import AsyncClient, Client, ClientError, DEFAULT_BASE_URL
+from local_sdk.client import DEFAULT_BASE_URL, AsyncClient, Client, ClientError
 from local_sdk.tools import (
     ToolRegistry,
     async_run_tool_loop,

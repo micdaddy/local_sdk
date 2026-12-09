@@ -14,15 +14,13 @@ from typing import Any, Dict, List
 
 import pytest
 
-from local_sdk.client import _ToolCallAccumulator, AsyncClient, Client
+from local_sdk.client import AsyncClient, Client, _ToolCallAccumulator
 from local_sdk.tools import (
-    ToolLimitExceeded,
     ToolRegistry,
     ToolStreamLimitExceeded,
     async_stream_tool_loop,
     stream_tool_loop,
 )
-
 
 # -- transport fakes --------------------------------------------------
 

@@ -9,19 +9,16 @@ Requires a running OpenAI-compatible server; point at it with ``LOCAL_SDK_BASE_U
     python examples/mcp_smoke_test.py
 """
 
-import json
 import os
-import platform
-import subprocess
 import sys
 from pathlib import Path
 
 # Allow running straight from a checkout without installing the package.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from local_sdk.client import Client  # noqa: E402
-from local_sdk.mcp import StdioMCPClient  # noqa: E402
-from local_sdk.tools import ToolRegistry, run_tool_loop  # noqa: E402
+from local_sdk.client import Client
+from local_sdk.mcp import StdioMCPClient
+from local_sdk.tools import ToolRegistry, run_tool_loop
 
 MODEL = "qwen4"
 BASE_URL = os.getenv("LOCAL_SDK_BASE_URL", "http://localhost:8080/v1")

@@ -2,7 +2,7 @@
 
 import json
 import subprocess
-from typing import Any, Dict, List
+from typing import Any, List
 from unittest.mock import MagicMock, patch
 
 import pytest

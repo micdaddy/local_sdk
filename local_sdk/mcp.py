@@ -7,8 +7,9 @@ stdin/stdout, and exposes helpers to list and call remote tools.
 import json
 import subprocess
 import threading
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional
 
 from local_sdk.client import ClientError
 from local_sdk.tools import ToolError, ToolRegistry
@@ -94,7 +95,7 @@ class StdioMCPClient:
         self._send_notification("notifications/initialized", {})
         return self
 
-    def __exit__(self, *exc_info: Any) -> None:
+    def __exit__(self, *exc_info: object) -> None:
         if self._proc is not None:
             try:
                 self._proc.stdin.close()  # type: ignore[union-attr]
