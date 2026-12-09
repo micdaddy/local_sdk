@@ -8,6 +8,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Callable
 from typing import (
     Any,
     AsyncIterator,
@@ -101,6 +102,39 @@ class ChatResult:
     model: str = ""
     tool_calls: List[Dict[str, Any]] = field(default_factory=list)
     raw: Dict[str, Any] = field(default_factory=dict)
+
+
+class _ToolCallAccumulator:
+    """Merge incremental ``delta.tool_calls`` chunks into wire-format calls.
+
+    Servers stream a tool call across several chunks: the first carries ``id``
+    and ``type``, later ones carry ``function.name`` and ``function.arguments``
+    fragments. ``index`` ties the fragments together.
+    """
+
+    def __init__(self) -> None:
+        self._by_index: Dict[int, Dict[str, Any]] = {}
+
+    def merge(self, chunks: Any) -> None:
+        """Fold one chunk's ``tool_calls`` list into the accumulated state."""
+        for chunk in chunks or []:
+            if not isinstance(chunk, dict):
+                continue
+            index = chunk.get("index", len(self._by_index))
+            call = self._by_index.setdefault(index, {"id": "", "type": "function", "function": {}})
+            for key in ("id", "type"):
+                if chunk.get(key):
+                    call[key] = chunk[key]
+            function = chunk.get("function") or {}
+            target = call["function"]
+            if function.get("name"):
+                target["name"] = (target.get("name") or "") + function["name"]
+            if function.get("arguments"):
+                target["arguments"] = (target.get("arguments") or "") + function["arguments"]
+
+    def calls(self) -> List[Dict[str, Any]]:
+        """Return the accumulated calls in wire format, ordered by ``index``."""
+        return [self._by_index[index] for index in sorted(self._by_index)]
 
 
 class _ClientBase:
@@ -220,17 +254,24 @@ class _ClientBase:
         )
         with self._open_raw(request) as response:
             content, reasoning = [], []
-            for content_delta, reasoning_delta in self._stream_lines(response):
+            accumulator = _ToolCallAccumulator()
+            for content_delta, reasoning_delta, tool_calls in self._stream_lines(response):
                 content.append(content_delta)
                 reasoning.append(reasoning_delta)
+                accumulator.merge(tool_calls)
             return ChatResult(
                 content="".join(content),
                 reasoning="".join(reasoning),
                 model=payload["model"],
+                tool_calls=accumulator.calls(),
             )
 
-    def _stream_lines(self, response) -> Iterator[Tuple[str, str]]:
-        """Parse SSE ``data:`` lines into ``(content_delta, reasoning_delta)`` tuples."""
+    def _stream_lines(self, response) -> Iterator[Tuple[str, str, Any]]:
+        """Parse SSE ``data:`` lines into ``(content, reasoning, tool_calls)`` tuples.
+
+        ``tool_calls`` is the chunk's raw ``delta.tool_calls`` list, empty when
+        the chunk carries none.
+        """
         for raw in response:
             line = raw.decode("utf-8").strip()
             if not line.startswith("data:"):
@@ -247,7 +288,73 @@ class _ClientBase:
                 yield (
                     delta.get("content", ""),
                     delta.get("reasoning_content", ""),
+                    delta.get("tool_calls") or [],
                 )
+
+    def _stream_tool_loop(
+        self,
+        messages: List[Dict[str, Any]],
+        payload: Dict[str, Any],
+        dispatch: Callable[[Dict[str, Any]], Any],
+        *,
+        max_steps: int = 8,
+        model: str = "",
+    ) -> Iterator[Tuple[str, Any, ChatResult]]:
+        """Run a streamed tool loop, yielding ``(event, value, result)`` triples.
+
+        ``event`` is ``"reasoning"``, ``"content"`` or ``"tool_call"``; ``value``
+        is the text delta or the pending tool call. ``result`` is the
+        :class:`ChatResult` for the step that just finished.
+        """
+        for _ in range(max_steps):
+            request = urllib.request.Request(
+                self._url("/chat/completions"),
+                data=json.dumps(payload).encode("utf-8"),
+                headers=self._headers(),
+                method="POST",
+            )
+            content, reasoning, accumulator = [], [], _ToolCallAccumulator()
+            with self._open_raw(request) as response:
+                for content_delta, reasoning_delta, tool_calls in self._stream_lines(response):
+                    if content_delta:
+                        content.append(content_delta)
+                        yield "content", content_delta, None
+                    if reasoning_delta:
+                        reasoning.append(reasoning_delta)
+                        yield "reasoning", reasoning_delta, None
+                    accumulator.merge(tool_calls)
+
+            calls = accumulator.calls()
+            result = ChatResult(
+                content="".join(content),
+                reasoning="".join(reasoning),
+                model=model or payload["model"],
+                tool_calls=calls,
+            )
+            yield "step", None, result
+
+            if not calls:
+                return
+
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": result.content,
+                    "tool_calls": calls,
+                }
+            )
+            for call in calls:
+                yield "tool_call", call, result
+                name = (call.get("function") or {}).get("name", "")
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call.get("id", ""),
+                        "name": name,
+                        "content": dispatch(call),
+                    }
+                )
+            payload["messages"] = messages
 
 
 class Client(_ClientBase):
@@ -393,8 +500,53 @@ class Client(_ClientBase):
         return self.chat(messages, model=model, **kwargs)
 
     def stream(self, prompt: str, **kwargs: Any) -> Iterator[Tuple[str, str]]:
-        """Yield ``(content_delta, reasoning_delta)`` tuples for *prompt*."""
-        return self._stream_lines(self._open_stream(prompt, kwargs))
+        """Yield ``(content_delta, reasoning_delta)`` tuples for *prompt*.
+
+        Tool-call chunks are consumed internally and never surface here, so the
+        public shape stays a 2-tuple.
+        """
+        for content, reasoning, _ in self._stream_lines(self._open_stream(prompt, kwargs)):
+            if not content and not reasoning:
+                continue
+            yield content, reasoning
+
+    def stream_tool_loop(
+        self,
+        messages: List[Dict[str, Any]],
+        dispatch: Callable[[Dict[str, Any]], Any],
+        *,
+        max_steps: int = 8,
+        model: Optional[str] = None,
+        system: Optional[str] = None,
+        **kwargs: Any,
+    ) -> Iterator[Tuple[str, Any, ChatResult]]:
+        """Stream a tool loop, yielding ``(event, value, result)`` triples.
+
+        ``event`` is ``"reasoning"``, ``"content"``, ``"tool_call"`` or ``"done"``.
+        Text deltas carry the fragment in ``value``; ``"tool_call"`` carries the
+        pending call; ``"done"`` carries the final :class:`ChatResult`.
+        """
+        history: List[Dict[str, Any]] = []
+        if system:
+            history.append({"role": "system", "content": system})
+        history.extend(messages)
+
+        spec = get_model(model) if model else self.default_model
+        payload: Dict[str, Any] = {
+            "model": spec.name,
+            "messages": history,
+            "stream": True,
+            "max_tokens": spec.default_max_tokens,
+            "temperature": spec.default_temperature,
+        }
+        payload.update(kwargs)
+
+        for event, value, result in self._stream_tool_loop(
+            history, payload, dispatch, max_steps=max_steps, model=spec.name
+        ):
+            yield event, value, result
+
+        yield "done", None, result
 
     def list_models(self) -> List[Dict[str, Any]]:
         """Ask the server which models it is serving."""
@@ -621,7 +773,11 @@ class AsyncClient(_ClientBase):
         return await self.chat(messages, model=model, **kwargs)
 
     async def stream(self, prompt: str, **kwargs: Any) -> AsyncIterator[Tuple[str, str]]:
-        """Yield ``(content_delta, reasoning_delta)`` tuples for *prompt*."""
+        """Yield ``(content_delta, reasoning_delta)`` tuples for *prompt*.
+
+        Tool-call chunks are consumed internally and never surface here, so the
+        public shape stays a 2-tuple.
+        """
         response = await asyncio.to_thread(self._open_stream, prompt, kwargs)
         try:
             lines = self._stream_lines(response)
@@ -629,9 +785,54 @@ class AsyncClient(_ClientBase):
                 item = await asyncio.to_thread(next, lines, None)
                 if item is None:
                     return
-                yield item
+                content, reasoning, _ = item
+                if not content and not reasoning:
+                    continue
+                yield content, reasoning
         finally:
             await asyncio.to_thread(response.close)
+
+    async def stream_tool_loop(
+        self,
+        messages: List[Dict[str, Any]],
+        dispatch: Callable[[Dict[str, Any]], Any],
+        *,
+        max_steps: int = 8,
+        model: Optional[str] = None,
+        system: Optional[str] = None,
+        **kwargs: Any,
+    ) -> AsyncIterator[Tuple[str, Any, ChatResult]]:
+        """Async counterpart of :meth:`Client.stream_tool_loop`.
+
+        ``dispatch`` may be a plain callable or a coroutine function; sync ones
+        run on a worker thread so a slow tool cannot block the event loop.
+        """
+        history: List[Dict[str, Any]] = []
+        if system:
+            history.append({"role": "system", "content": system})
+        history.extend(messages)
+
+        spec = get_model(model) if model else self.default_model
+        payload: Dict[str, Any] = {
+            "model": spec.name,
+            "messages": history,
+            "stream": True,
+            "max_tokens": spec.default_max_tokens,
+            "temperature": spec.default_temperature,
+        }
+        payload.update(kwargs)
+
+        loop = self._stream_tool_loop(
+            history, payload, dispatch, max_steps=max_steps, model=spec.name
+        )
+        try:
+            while True:
+                item = await asyncio.to_thread(next, loop, None)
+                if item is None:
+                    return
+                yield item
+        finally:
+            loop.close()
 
     async def list_models(self) -> List[Dict[str, Any]]:
         """Ask the server which models it is serving."""

@@ -170,4 +170,55 @@ asyncio.run(main())
 
 It returns the same `ToolRunResult` as `run_tool_loop`.
 
+### Streaming tool calling
+
+`stream_tool_loop` runs the same loop but yields `ToolStreamEvent` items as they
+happen instead of waiting for the final answer:
+
+| `event.type` | Carries |
+| --- | --- |
+| `reasoning` | A live `reasoning_content` delta. |
+| `content` | A live content delta. |
+| `tool_call` | The wire-format call before the tool runs. |
+| `tool_result` | The same call after the tool returned. |
+| `done` | The complete `ToolRunResult`. |
+
+```python
+from local_sdk import Client
+from local_sdk.tools import ToolRegistry, stream_tool_loop
+
+
+for event in stream_tool_loop("What is 20 + 22?", ToolRegistry([add])):
+    if event.type == "content":
+        print(event.delta, end="", flush=True)
+    elif event.type == "tool_call":
+        print(f"\n[calling {event.call['function']['name']}]", flush=True)
+```
+
+Incremental `delta.tool_calls` chunks are merged by index, so a call streamed
+across several chunks is dispatched once, with the full argument blob.
+
+`async_stream_tool_loop` is the async counterpart and accepts coroutine tools
+alongside plain functions:
+
+```python
+from local_sdk import AsyncClient
+from local_sdk.tools import ToolRegistry, async_stream_tool_loop
+
+
+async def main():
+    async with AsyncClient() as client:
+        async for event in async_stream_tool_loop(
+            client, "What is 6 * 7?", ToolRegistry([multiply])
+        ):
+            if event.type == "done":
+                print(event.result.content)
+
+
+asyncio.run(main())
+```
+
+Both raise `ToolStreamLimitExceeded` when the model keeps asking for tools past
+`max_steps`.
+
 See `CONVENTIONS.md` before contributing.

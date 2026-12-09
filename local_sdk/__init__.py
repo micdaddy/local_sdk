@@ -16,8 +16,12 @@ from local_sdk.tools import (
     ToolLimitExceeded,
     ToolRegistry,
     ToolRunResult,
+    ToolStreamEvent,
+    ToolStreamLimitExceeded,
     async_run_tool_loop,
+    async_stream_tool_loop,
     run_tool_loop,
+    stream_tool_loop,
     tool_schema,
 )
 
@@ -35,11 +39,15 @@ __all__ = [
     "ToolLimitExceeded",
     "ToolRegistry",
     "ToolRunResult",
+    "ToolStreamEvent",
+    "ToolStreamLimitExceeded",
     "async_run_tool_loop",
+    "async_stream_tool_loop",
     "detect_image_mime",
     "get_model",
     "list_models",
     "run_tool_loop",
+    "stream_tool_loop",
     "tool_schema",
 ]
 

@@ -12,7 +12,17 @@ import inspect
 import json
 import types
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import (
+    Any,
+    AsyncIterator,
+    Callable,
+    Dict,
+    Iterator,
+    List,
+    Optional,
+    Sequence,
+    Tuple,
+)
 
 from pydantic import BaseModel
 
@@ -38,6 +48,10 @@ class ToolError(ClientError):
 
 class ToolLimitExceeded(ToolError):
     """The tool-calling loop did not converge within ``max_steps``."""
+
+
+class ToolStreamLimitExceeded(ToolError):
+    """The streaming tool loop did not converge within ``max_steps``."""
 
 
 def _resolve(annotation: Any) -> Any:
@@ -221,6 +235,23 @@ class ToolRunResult:
     raw: Dict[str, Any] = field(default_factory=dict)
 
 
+@dataclass
+class ToolStreamEvent:
+    """One item emitted by :func:`stream_tool_loop` or :func:`async_stream_tool_loop`.
+
+    type: One of ``"reasoning"``, ``"content"``, ``"tool_call"``, ``"tool_result"``
+        or ``"done"``.
+    delta: The text fragment for ``"reasoning"`` and ``"content"`` events.
+    call: The pending tool call for ``"tool_call"`` and ``"tool_result"`` events.
+    result: The :class:`ToolRunResult` carried by the final ``"done"`` event.
+    """
+
+    type: str
+    delta: str = ""
+    call: Optional[Dict[str, Any]] = None
+    result: Optional[ToolRunResult] = None
+
+
 class ToolRegistry:
     """An ordered collection of callables exposed to the model as tools."""
 
@@ -263,6 +294,20 @@ class ToolRegistry:
             raise
         except Exception as exc:  # surfaced back to the model as a tool error
             raise ToolError(f"tool {name!r} failed: {exc}") from exc
+
+    def dispatch_wire(self, call: Dict[str, Any]) -> str:
+        """Execute the tool call *call* and return its serialised result.
+
+        Errors are folded into the returned string so a failing tool never
+        aborts the loop; the model sees them as ordinary tool output.
+        """
+        function = call.get("function") or {}
+        name = function.get("name", "")
+        try:
+            arguments = _coerce_arguments(function.get("arguments"))
+            return _tool_message(self.dispatch(name, arguments))
+        except ToolError as exc:
+            return f"error: {exc}"
 
 
 def _coerce_arguments(raw: Any) -> Dict[str, Any]:
@@ -541,13 +586,331 @@ async def _dispatch_async(
         raise ToolError(f"tool {name!r} failed: {exc}") from exc
 
 
+def _tool_call_name(call: Dict[str, Any]) -> str:
+    """Read the tool name out of a wire-format tool call."""
+    function = call.get("function") or {}
+    return function.get("name", "")
+
+
+def _tool_call_arguments(call: Dict[str, Any]) -> Dict[str, Any]:
+    """Coerce the argument blob of a wire-format tool call into a dict."""
+    function = call.get("function") or {}
+    return _coerce_arguments(function.get("arguments"))
+
+
+def _as_wire_call(value: Any) -> Dict[str, Any]:
+    """Normalise a tool call into wire format."""
+    if isinstance(value, dict):
+        return value
+    if value is None:
+        return {}
+    if hasattr(value, "model_dump"):
+        return value.model_dump()
+    if hasattr(value, "__dict__"):
+        return {k: v for k, v in vars(value).items() if not k.startswith("_")}
+    return {}
+
+
+def _as_wire_result(value: Any) -> Dict[str, Any]:
+    """Normalise a step result into wire format for ``ToolRunResult.raw``."""
+    if isinstance(value, dict):
+        return value
+    if value is None:
+        return {}
+    if hasattr(value, "model_dump"):
+        return value.model_dump()
+    if hasattr(value, "__dict__"):
+        return {k: v for k, v in vars(value).items() if not k.startswith("_")}
+    raise ToolError(f"unsupported chat response: {value!r}")
+
+
+def _decode_tool_output(output: Any) -> Any:
+    """Best-effort parse of a serialised tool result back into a Python value.
+
+    ``ToolRegistry.dispatch_wire`` returns the ``role: tool`` message string,
+    so JSON payloads come back as real objects while plain text stays text.
+    """
+    if not isinstance(output, str):
+        return output
+    try:
+        return json.loads(output)
+    except (json.JSONDecodeError, ValueError):
+        return output
+
+
+def _stream_events(
+    client: Any,
+    prompt: str,
+    registry: ToolRegistry,
+    *,
+    max_steps: int,
+    model: Optional[str],
+    system: Optional[str],
+    kwargs: Dict[str, Any],
+) -> Iterator[ToolStreamEvent]:
+    """Yield :class:`ToolStreamEvent` items from a streaming tool loop.
+
+    Shared by :func:`stream_tool_loop` and :func:`async_stream_tool_loop`. The
+    loop stops as soon as the model replies without tool calls, or raises
+    :class:`ToolStreamLimitExceeded` after *max_steps* iterations.
+    """
+    if max_steps < 1:
+        raise ToolError("max_steps must be >= 1")
+
+    messages: List[Dict[str, Any]] = [{"role": "user", "content": prompt}]
+
+    # ``messages`` is passed positionally and ``stream``/``model`` are set by
+    # ``stream_tool_loop`` itself, so they must never travel in ``extra`` or the
+    # call below raises ``TypeError: got multiple values for argument 'messages'``.
+    extra: Dict[str, Any] = {
+        key: value for key, value in kwargs.items() if key not in ("messages", "stream")
+    }
+    if system:
+        extra["system"] = system
+
+    tools = registry.schemas()
+    if tools:
+        extra["tools"] = tools
+
+    result = ToolRunResult()
+    steps = 0
+    final: Optional[Any] = None
+    converged = False
+
+    def dispatch(call: Dict[str, Any]) -> str:
+        """Run one tool call, recording its outcome on ``result.calls``.
+
+        The client drives the loop and calls this for every ``tool_calls``
+        entry, so the return value (or error) is captured here rather than
+        being lost inside the transport.
+        """
+        name = _tool_call_name(call)
+        try:
+            arguments = _tool_call_arguments(call)
+        except ToolError as exc:
+            result.calls.append(ToolCall(name=name, arguments={}, error=str(exc)))
+            return f"error: {exc}"
+        try:
+            output = registry.dispatch_wire(call)
+        except ToolError as exc:
+            result.calls.append(ToolCall(name=name, arguments=arguments, error=str(exc)))
+            return f"error: {exc}"
+        result.calls.append(
+            ToolCall(name=name, arguments=arguments, result=_decode_tool_output(output))
+        )
+        return output
+
+    for event, value, step in client.stream_tool_loop(
+        messages, dispatch, max_steps=max_steps, model=model, **extra
+    ):
+        if event == "content":
+            result.content += value
+            yield ToolStreamEvent(type="content", delta=value)
+        elif event == "reasoning":
+            result.reasoning += value
+            yield ToolStreamEvent(type="reasoning", delta=value)
+        elif event == "tool_call":
+            call = _as_wire_call(value)
+            yield ToolStreamEvent(type="tool_call", call=call)
+            # The tool has already run by the time the client reports the
+            # call, so emit the matching tool_result event right away to keep
+            # the same event shape as ``_async_stream_events``.
+            yield ToolStreamEvent(type="tool_result", call=call)
+        elif event == "step":
+            steps += 1
+            result.model = step.model or result.model
+            result.raw = _as_wire_result(step.raw)
+            final = step
+            converged = not step.tool_calls
+        elif event == "done":
+            final = value if value is not None else final
+
+    if final is None or not converged:
+        raise ToolStreamLimitExceeded(
+            f"tool loop did not finish within {max_steps} steps "
+            f"({len(result.calls)} tool calls made)"
+        )
+
+    result.steps = steps
+    yield ToolStreamEvent(type="done", result=result)
+
+
+def stream_tool_loop(
+    client: Client,
+    prompt: str,
+    registry: ToolRegistry,
+    *,
+    max_steps: int = 8,
+    model: Optional[str] = None,
+    system: Optional[str] = None,
+    **kwargs: Any,
+) -> Iterator[ToolStreamEvent]:
+    """Stream *prompt* against *client*, yielding events until a final answer.
+
+    ``"reasoning"`` and ``"content"`` events carry live text deltas, ``"tool_call"``
+    is emitted before a tool runs and ``"tool_result"`` after it returns, and the
+    generator finishes with a ``"done"`` event carrying the complete
+    :class:`ToolRunResult`. Tool results are fed back to the model until it
+    answers or *max_steps* is exhausted.
+    """
+    if max_steps < 1:
+        raise ToolError("max_steps must be >= 1")
+
+    if not hasattr(client, "stream_tool_loop"):
+        # A client without streaming support still gets the same event stream,
+        # just without live deltas.
+        run = run_tool_loop(
+            client, prompt, registry, max_steps=max_steps, model=model, system=system, **kwargs
+        )
+        yield ToolStreamEvent(type="done", result=run)
+        return
+
+    for event in _stream_events(
+        client, prompt, registry, max_steps=max_steps, model=model, system=system, kwargs=kwargs
+    ):
+        yield event
+
+
+async def _async_stream_events(
+    client: Any,
+    prompt: str,
+    registry: ToolRegistry,
+    *,
+    max_steps: int,
+    model: Optional[str],
+    system: Optional[str],
+    kwargs: Dict[str, Any],
+) -> AsyncIterator[ToolStreamEvent]:
+    """Yield :class:`ToolStreamEvent` items from an async streaming tool loop.
+
+    Drives the loop directly so tool dispatch goes through
+    :func:`_dispatch_async`, which natively handles both sync callables
+    (offloaded to a worker thread) and coroutine callables (awaited on the
+    event loop).
+    """
+    if max_steps < 1:
+        raise ToolError("max_steps must be >= 1")
+
+    messages: List[Dict[str, Any]] = []
+    if system:
+        messages.append({"role": "system", "content": system})
+    messages.append({"role": "user", "content": prompt})
+
+    tools = registry.schemas()
+    result = ToolRunResult()
+
+    for step in range(1, max_steps + 1):
+        response = await _maybe_await(
+            client.chat(messages, model=model, tools=tools, stream=True, **kwargs)
+        )
+        data = _as_dict(response)
+        message = (data.get("choices") or [{}])[0].get("message", {})
+        result.model = data.get("model", "") or result.model
+        result.reasoning = message.get("reasoning_content", "") or result.reasoning
+        result.raw = data
+
+        # Yield the collected content as a single event.
+        content_text = message.get("content", "") or ""
+        reasoning_text = message.get("reasoning_content", "") or ""
+        if reasoning_text:
+            yield ToolStreamEvent(type="reasoning", delta=reasoning_text)
+        if content_text:
+            yield ToolStreamEvent(type="content", delta=content_text)
+
+        tool_calls = message.get("tool_calls") or getattr(response, "tool_calls", None) or []
+        if not tool_calls:
+            result.content = content_text
+            result.steps = step
+            yield ToolStreamEvent(type="done", result=result)
+            return
+
+        messages.append(
+            {
+                "role": "assistant",
+                "content": content_text,
+                "tool_calls": tool_calls,
+            }
+        )
+
+        for call in tool_calls:
+            function = call.get("function", {}) if isinstance(call, dict) else {}
+            name = function.get("name", "")
+            yield ToolStreamEvent(type="tool_call", call=call)
+            try:
+                arguments = _coerce_arguments(function.get("arguments"))
+                value = await _dispatch_async(registry, name, arguments)
+            except ToolError as exc:
+                result.calls.append(ToolCall(name=name, arguments={}, error=str(exc)))
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call.get("id", ""),
+                        "name": name,
+                        "content": f"error: {exc}",
+                    }
+                )
+                yield ToolStreamEvent(type="tool_result", call=call)
+                continue
+
+            result.calls.append(ToolCall(name=name, arguments=arguments, result=value))
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": call.get("id", ""),
+                    "name": name,
+                    "content": _tool_message(value),
+                }
+            )
+            yield ToolStreamEvent(type="tool_result", call=call)
+
+    raise ToolStreamLimitExceeded(
+        f"tool loop did not finish within {max_steps} steps "
+        f"({len(result.calls)} tool calls made)"
+    )
+
+
+async def async_stream_tool_loop(
+    client: Client,
+    prompt: str,
+    registry: ToolRegistry,
+    *,
+    max_steps: int = 8,
+    model: Optional[str] = None,
+    system: Optional[str] = None,
+    **kwargs: Any,
+) -> AsyncIterator[ToolStreamEvent]:
+    """Async counterpart of :func:`stream_tool_loop`.
+
+    Registered callables may be plain functions or coroutine functions: sync ones
+    are dispatched on a worker thread so a slow tool cannot block the event loop.
+    """
+    if max_steps < 1:
+        raise ToolError("max_steps must be >= 1")
+
+    if not hasattr(client, "stream_tool_loop"):
+        run = await async_run_tool_loop(
+            client, prompt, registry, max_steps=max_steps, model=model, system=system, **kwargs
+        )
+        yield ToolStreamEvent(type="done", result=run)
+        return
+
+    async for event in _async_stream_events(
+        client, prompt, registry, max_steps=max_steps, model=model, system=system, kwargs=kwargs
+    ):
+        yield event
+
+
 __all__ = [
     "ToolCall",
     "ToolError",
     "ToolLimitExceeded",
     "ToolRegistry",
     "ToolRunResult",
+    "ToolStreamEvent",
+    "ToolStreamLimitExceeded",
     "async_run_tool_loop",
+    "async_stream_tool_loop",
     "run_tool_loop",
+    "stream_tool_loop",
     "tool_schema",
 ]

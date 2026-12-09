@@ -20,10 +20,15 @@ from typing import Any, Optional
 from pydantic import BaseModel
 
 from local_sdk.client import AsyncClient, Client, ClientError, DEFAULT_BASE_URL
-from local_sdk.tools import ToolRegistry, async_run_tool_loop, run_tool_loop
+from local_sdk.tools import (
+    ToolRegistry,
+    async_run_tool_loop,
+    run_tool_loop,
+    stream_tool_loop,
+)
 
 #: Number of steps the smoke test runs, used by :func:`_step` for progress output.
-TOTAL_STEPS = 5
+TOTAL_STEPS = 6
 
 
 # -- sample tool ------------------------------------------------------
@@ -181,6 +186,29 @@ def step_async_tool_loop(base_url: str, timeout: float) -> None:
     )
 
 
+def step_stream_tool_loop(client: Client) -> None:
+    """Stream the tool loop and report the events the server produced."""
+    _step(client, 6, "stream_tool_loop (add tool)")
+    events = list(
+        stream_tool_loop(
+            client,
+            "What is 20 + 22? Use the add tool.",
+            ToolRegistry([add]),
+            model="qwen4",
+        )
+    )
+    counts: dict = {}
+    for event in events:
+        counts[event.type] = counts.get(event.type, 0) + 1
+    result = events[-1].result if events else None
+    if result is None or not result.calls:
+        print("      WARN the model answered without calling the add tool")
+    _ok(
+        f"steps={result.steps if result else 0} "
+        f"events={counts} content={_preview(result.content if result else '')!r}"
+    )
+
+
 # -- entry point ------------------------------------------------------
 
 
@@ -213,6 +241,7 @@ def main(argv: Optional[list] = None) -> int:
         ("tool loop", step_tool_loop),
         ("reasoning", step_reasoning),
         ("async tool loop", lambda c: step_async_tool_loop(client.base_url, args.timeout)),
+        ("stream tool loop", step_stream_tool_loop),
     )
     failures = 0
     for name, run_step in steps:
