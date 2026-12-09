@@ -224,3 +224,36 @@ Both raise `ToolStreamLimitExceeded` when the model keeps asking for tools past
 `max_steps`.
 
 See `CONVENTIONS.md` before contributing.
+
+## MCP (Model Context Protocol)
+
+`StdioMCPClient` spawns a local stdio MCP server subprocess over newline-delimited JSON-RPC 2.0, discovers its tools, and registers them into `ToolRegistry` with zero runtime dependencies:
+
+```python
+from local_sdk import Client, StdioMCPClient, ToolRegistry, run_tool_loop
+
+registry = ToolRegistry()
+with StdioMCPClient(["python", "-u", "my_mcp_server.py"]) as mcp:
+    mcp.register_into(registry, prefix="mcp_")
+    run = run_tool_loop(Client(), "List the files in this workspace.", registry)
+    print(run.content)
+```
+
+## Orchestration
+
+`PlannerWorkerOrchestrator` uses a reasoning model (`route("planning", prefer_reasoning=True)` by default) to break a goal into ordered steps and delegates each step to a specialist `WorkerSpec` with its own model and scoped tools:
+
+```python
+from local_sdk import Client, PlannerWorkerOrchestrator, WorkerSpec
+
+workers = [
+    WorkerSpec(name="researcher", description="Gathers workspace facts.", model="gemma4", registry=registry),
+    WorkerSpec(name="writer", description="Summarises findings clearly.", model="qwen4"),
+]
+
+orch = PlannerWorkerOrchestrator(Client(), workers)
+result = orch.run("Inspect the workspace files and summarise this project.")
+print(result.answer)
+```
+
+See CONVENTIONS.md before contributing.
