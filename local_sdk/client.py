@@ -4,6 +4,7 @@ import asyncio
 import base64
 import json
 import mimetypes
+import os
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -142,14 +143,15 @@ class _ClientBase:
 
     def __init__(
         self,
-        base_url: str = DEFAULT_BASE_URL,
+        base_url: Optional[str] = None,
         *,
         api_key: Optional[str] = None,
         timeout: float = DEFAULT_TIMEOUT,
         default_model: str = "qwen4",
     ) -> None:
-        self.base_url = base_url.rstrip("/")
-        self.api_key = api_key
+        resolved_url = base_url if base_url is not None else os.getenv("LOCAL_SDK_BASE_URL")
+        self.base_url = (resolved_url or DEFAULT_BASE_URL).rstrip("/")
+        self.api_key = api_key if api_key is not None else os.getenv("LOCAL_SDK_API_KEY")
         self.timeout = timeout
         self.default_model = get_model(default_model)
 

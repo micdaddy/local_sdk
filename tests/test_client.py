@@ -395,3 +395,15 @@ def test_vision_returns_chat_result(captured, image_file):
     result = Client().vision("describe", image_file())
 
     assert result.content == "ok"
+
+def test_env_var_defaults_and_explicit_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LOCAL_SDK_BASE_URL", "http://100.64.0")
+    monkeypatch.setenv("LOCAL_SDK_API_KEY", "tailscale-secret")
+
+    client = Client()
+    assert client.base_url == "http://100.64.0"
+    assert client.api_key == "tailscale-secret"
+
+    explicit = Client(base_url="http://localhost:9000/v1/", api_key="override")
+    assert explicit.base_url == "http://localhost:9000/v1"
+    assert explicit.api_key == "override"
