@@ -17,61 +17,6 @@ from local_sdk.client import ClientError
 from local_sdk.tools import ToolError, ToolRegistry
 
 
-class AsyncStdioMCPClient:
-    """Async counterpart to :class:`StdioMCPClient` backed by :func:`asyncio.to_thread`."""
-
-    def __init__(
-        self,
-        command: Sequence[str],
-        *,
-        env: Optional[Dict[str, str]] = None,
-        cwd: Optional[str] = None,
-    ) -> None:
-        self._sync = StdioMCPClient(command, env=env, cwd=cwd)
-
-    async def __aenter__(self) -> "AsyncStdioMCPClient":
-        await asyncio.to_thread(self._sync.__enter__)
-        return self
-
-    async def __aexit__(self, *exc_info: object) -> None:
-        await asyncio.to_thread(self._sync.__exit__, *exc_info)
-
-    async def list_tools(self) -> List[MCPToolSpec]:
-        """Async counterpart to :meth:`StdioMCPClient.list_tools`."""
-        return await asyncio.to_thread(self._sync.list_tools)
-
-    async def call_tool(self, name: str, arguments: Optional[Dict[str, Any]] = None) -> Any:
-        """Async counterpart to :meth:`StdioMCPClient.call_tool`."""
-        return await asyncio.to_thread(self._sync.call_tool, name, arguments)
-
-    async def register_into(
-        self,
-        registry: ToolRegistry,
-        *,
-        prefix: str = "",
-        include: Optional[Sequence[str]] = None,
-    ) -> List[str]:
-        """Discover MCP tools asynchronously and register async handlers into *registry*."""
-        specs = await self.list_tools()
-        registered: List[str] = []
-        for spec in specs:
-            if include is not None and spec.name not in include:
-                continue
-            full_name = f"{prefix}{spec.name}"
-            schema = spec.to_openai_schema(prefix=prefix)
-            fn = self._make_async_dispatcher(spec.name)
-            registry.register(fn, name=full_name, schema=schema)
-            registered.append(full_name)
-        return registered
-
-    def _make_async_dispatcher(self, tool_name: str) -> Callable[..., Any]:
-        async def _dispatch(**kwargs: Any) -> Any:
-            return await self.call_tool(tool_name, kwargs)
-
-        _dispatch.__name__ = tool_name
-        return _dispatch
-
-
 __all__ = [
     "AsyncStdioMCPClient",
     "MCPError",
@@ -308,6 +253,14 @@ class StdioMCPClient:
             # Notifications or responses to other ids are silently skipped.
 
 
+__all__ = [
+    "AsyncStdioMCPClient",
+    "MCPError",
+    "MCPToolSpec",
+    "StdioMCPClient",
+]
+
+
 class AsyncStdioMCPClient:
     """Async counterpart to :class:`StdioMCPClient` backed by :func:`asyncio.to_thread`."""
 
@@ -361,11 +314,3 @@ class AsyncStdioMCPClient:
 
         _dispatch.__name__ = tool_name
         return _dispatch
-
-
-__all__ = [
-    "AsyncStdioMCPClient",
-    "MCPError",
-    "MCPToolSpec",
-    "StdioMCPClient",
-]
