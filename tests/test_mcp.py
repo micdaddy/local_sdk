@@ -243,7 +243,7 @@ def test_async_stdio_mcp_client_discovers_and_calls_tools() -> None:
         async with AsyncStdioMCPClient([sys.executable, "-u", "-c", server]) as mcp:
             names = await mcp.register_into(reg, prefix="mcp_")
             assert names == ["mcp_ping"]
-            out = await reg.adispatch("mcp_ping", {"msg": "hi"})
+            out = await reg.dispatch("mcp_ping", {"msg": "hi"})
             assert out == "pong:hi"
 
     asyncio.run(_run())
