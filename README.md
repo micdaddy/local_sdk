@@ -296,6 +296,19 @@ result = orch.run("Audit all modules and write a summary.", checkpoint_path=".ch
 result = orch.resume(".checkpoints/audit.json")
 ```
 
+The same behaviour is available from the CLI via the `orchestrate` subcommand, which wires `explorer`, `coder`, and `writer` specialist workers over a shared `build_workspace_registry`:
+
+```bash
+# Plan and run a goal, saving a checkpoint after each wave:
+python -m local_sdk orchestrate "audit the repo" --checkpoint .checkpoints/audit.json
+
+# Resume an interrupted run from the checkpoint (no goal needed):
+python -m local_sdk orchestrate --resume .checkpoints/audit.json
+
+# Options: --planner-model, --worker-model, --edit (allow file edits), --quiet (no progress events)
+python -m local_sdk orchestrate "fix failing tests" --edit --quiet --planner-model qwen4-think
+```
+
 ## CLI & Environment Configuration
 
 `Client` and `AsyncClient` automatically read `LOCAL_SDK_BASE_URL` (default `http://localhost:8080/v1`) and `LOCAL_SDK_API_KEY` from the environment, making it seamless to target a remote GPU host over Tailscale:

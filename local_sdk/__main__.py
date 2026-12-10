@@ -4,7 +4,7 @@ import argparse
 import sys
 from typing import List, Optional
 
-from local_sdk.agent import run_workspace_agent
+from local_sdk.agent import build_workspace_registry, run_workspace_agent
 from local_sdk.client import Client, ClientError
 from local_sdk.models import (
     ModelSpec,
@@ -15,6 +15,11 @@ from local_sdk.models import (
     register_model,
     save_model_to_file,
     scan_model_paths,
+)
+from local_sdk.orchestrator import (
+    OrchestrationEvent,
+    PlannerWorkerOrchestrator,
+    WorkerSpec,
 )
 
 
@@ -61,6 +66,23 @@ def _build_parser() -> argparse.ArgumentParser:
     scan_p.add_argument("--save", action="store_true", help="Persist scanned models to file.")
     scan_p.add_argument("--file", default=None, help="Target JSON config path.")
 
+    orch_p = sub.add_parser("orchestrate", help="Plan a goal into worker waves and execute them.")
+    orch_p.add_argument("goal", nargs="*", help="Goal for the orchestrator.")
+    orch_p.add_argument("--checkpoint", default=None, help="Path to save/resume wave checkpoints.")
+    orch_p.add_argument(
+        "--resume",
+        default=None,
+        help="Resume a checkpoint without repeating the goal.",
+    )
+    orch_p.add_argument("--planner-model", default=None, help="Model used for planning.")
+    orch_p.add_argument("--worker-model", default=None, help="Model used by specialist workers.")
+    orch_p.add_argument(
+        "--edit", action="store_true", help="Allow workers to edit workspace files."
+    )
+    orch_p.add_argument(
+        "--quiet", action="store_true", help="Suppress live wave/step progress events."
+    )
+
     agent_p = sub.add_parser("agent", help="Run a workspace inspection agent with tools.")
     agent_p.add_argument("prompt", nargs="*", help="Task or question for the agent.")
     agent_p.add_argument("-m", "--model", default="qwen4", help="Model name or alias.")
@@ -68,7 +90,62 @@ def _build_parser() -> argparse.ArgumentParser:
     agent_p.add_argument(
         "--edit", action="store_true", help="Allow writing workspace files and running checks."
     )
+    agent_p.add_argument(
+        "--max-steps", type=int, default=24, help="Maximum tool-calling steps (default: 24)."
+    )
     return parser
+
+
+def _print_event(event: OrchestrationEvent) -> None:
+    """Print one live progress event line for wave/step updates."""
+    if event.type == "plan_ready":
+        print(f"plan ready ({len(event.plan or [])} steps) via {event.model}")
+    elif event.type == "step_start" and event.step is not None:
+        print(f"[{event.step.step_id}] {event.step.worker} starting via {event.model}")
+    elif event.type == "step_done" and event.step is not None:
+        print(f"[{event.step.step_id}] {event.step.worker} done via {event.model}")
+    elif event.type == "checkpoint_loaded":
+        print(f"checkpoint loaded ({len(event.plan or [])} steps)")
+    elif event.type == "checkpoint_saved":
+        print("checkpoint saved")
+
+
+def _build_orchestrator(client: Client, args: argparse.Namespace) -> PlannerWorkerOrchestrator:
+    """Wire specialist workers over a shared workspace registry for ``orchestrate``."""
+    registry = build_workspace_registry(allow_edit=args.edit)
+    explorer_tools = ["repo_map", "read_symbol", "read_file", "search_text", "git_inspect"]
+    coder_tools = ["read_symbol", "read_file", "search_text", "run_verify"]
+    if args.edit:
+        coder_tools.extend(["edit_file", "write_file"])
+    workers = [
+        WorkerSpec(
+            name="explorer",
+            description="Explores the workspace and gathers facts with read/search/git tools.",
+            task="fast",
+            model=args.worker_model,
+            registry=registry,
+            allowed_tools=explorer_tools,
+            can_read_state=True,
+            can_write_state=True,
+        ),
+        WorkerSpec(
+            name="coder",
+            description="Reads, edits, and verifies workspace code.",
+            task="code",
+            model=args.worker_model,
+            registry=registry,
+            allowed_tools=coder_tools,
+            can_read_state=True,
+            can_write_state=True,
+        ),
+        WorkerSpec(
+            name="writer",
+            description="Synthesises findings into a clear report.",
+            task="chat",
+            model=args.worker_model,
+        ),
+    ]
+    return PlannerWorkerOrchestrator(client, workers, planner_model=args.planner_model)
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -155,6 +232,22 @@ def main(argv: Optional[List[str]] = None) -> int:
             names = ", ".join(s.name for s in found) if found else "(none new)"
             print(f"Scanned: {names}")
             return 0
+        if args.command == "orchestrate":
+            if args.resume:
+                orch = _build_orchestrator(client, args)
+                on_event = None if args.quiet else _print_event
+                result = orch.resume(args.resume, on_event=on_event)
+            else:
+                goal = " ".join(args.goal).strip()
+                if not goal:
+                    print("error: provide a goal or pass --resume", file=sys.stderr)
+                    return 2
+                orch = _build_orchestrator(client, args)
+                on_event = None if args.quiet else _print_event
+                result = orch.run(goal, on_event=on_event, checkpoint_path=args.checkpoint)
+            print(result.answer)
+            return 0
+
         if args.command == "agent":
             task = " ".join(args.prompt) or "Check git status and summarize recent changes."
             run_workspace_agent(
@@ -164,6 +257,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 api_key=args.api_key,
                 show_reasoning=args.show_reasoning,
                 allow_edit=args.edit,
+                max_steps=args.max_steps,
             )
             return 0
     except ClientError as exc:

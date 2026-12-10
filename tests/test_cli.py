@@ -37,6 +37,50 @@ def test_cli_handles_client_error(monkeypatch, capsys) -> None:
     assert "error: connection refused" in capsys.readouterr().err
 
 
+def test_cli_orchestrate_checkpoint(monkeypatch, capsys, tmp_path) -> None:
+    from local_sdk.orchestrator import OrchestrationResult, PlannerWorkerOrchestrator
+
+    ckpt = str(tmp_path / "wave.json")
+    captured = {}
+
+    def fake_run(self, goal, *, on_event=None, initial_state=None, checkpoint_path=None):
+        captured["goal"] = goal
+        captured["checkpoint_path"] = checkpoint_path
+        captured["workers"] = self.worker_names
+        return OrchestrationResult(goal=goal, answer="done")
+
+    monkeypatch.setattr(PlannerWorkerOrchestrator, "run", fake_run)
+    code = cli.main(["orchestrate", "audit", "the", "repo", "--checkpoint", ckpt, "--quiet"])
+    assert code == 0
+    assert captured["goal"] == "audit the repo"
+    assert captured["checkpoint_path"] == ckpt
+    assert captured["workers"] == ["explorer", "coder", "writer"]
+    assert capsys.readouterr().out.strip() == "done"
+
+
+def test_cli_orchestrate_resume(monkeypatch, capsys, tmp_path) -> None:
+    from local_sdk.orchestrator import OrchestrationResult, PlannerWorkerOrchestrator
+
+    ckpt = str(tmp_path / "wave.json")
+    captured = {}
+
+    def fake_resume(self, checkpoint_path, *, on_event=None):
+        captured["checkpoint_path"] = checkpoint_path
+        return OrchestrationResult(goal="saved goal", answer="resumed")
+
+    monkeypatch.setattr(PlannerWorkerOrchestrator, "resume", fake_resume)
+    code = cli.main(["orchestrate", "--resume", ckpt])
+    assert code == 0
+    assert captured["checkpoint_path"] == ckpt
+    assert capsys.readouterr().out.strip() == "resumed"
+
+
+def test_cli_orchestrate_requires_goal(capsys) -> None:
+    code = cli.main(["orchestrate"])
+    assert code == 2
+    assert "error: provide a goal or pass --resume" in capsys.readouterr().err
+
+
 def test_cli_add_model_and_discover(tmp_path: object, monkeypatch: object, capsys: object) -> None:
     import io
     from pathlib import Path

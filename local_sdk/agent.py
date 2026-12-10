@@ -164,7 +164,7 @@ def run_workspace_agent(
     base_url: Optional[str] = None,
     api_key: Optional[str] = None,
     timeout: float = 900.0,
-    max_steps: int = 16,
+    max_steps: int = 24,
     show_reasoning: bool = False,
     allow_edit: bool = False,
 ) -> None:
