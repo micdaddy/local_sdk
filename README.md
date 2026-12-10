@@ -295,6 +295,32 @@ python -m local_sdk models
 python -m local_sdk chat "Explain TCP in one paragraph." --model gemma4
 ```
 
+## Workspace Agent & Reusable Tools
+
+`build_workspace_registry` exposes a ready-to-use set of workspace inspection and verification tools (`repo_map`, `read_symbol`, `read_file`, `search_text`, `git_inspect`, `run_verify`, plus opt-in `edit_file` and `write_file` when `allow_edit=True`) that can be shared across any `WorkerSpec` or run directly from the CLI:
+
+```bash
+# Read-only workspace inspection with any registered or discovered model
+python -m local_sdk agent "Inspect local_sdk/models.py and summarise edge cases"
+python -m local_sdk agent -m qwen4-think --show-reasoning "Audit the latest git diff"
+
+# Opt-in edit + verification mode
+python -m local_sdk agent --edit "Update docstrings and run run_verify"
+```
+
+Reuse the same toolset across specialist workers in `PlannerWorkerOrchestrator`:
+
+```python
+from local_sdk import Client, PlannerWorkerOrchestrator, WorkerSpec, build_workspace_registry
+
+tools = build_workspace_registry(allow_edit=True)
+workers = [
+    WorkerSpec(name="explorer", task="fast", registry=tools, allowed_tools=["repo_map", "read_symbol", "search_text"]),
+    WorkerSpec(name="coder", task="code", registry=tools, allowed_tools=["read_symbol", "edit_file", "run_verify"]),
+]
+result = PlannerWorkerOrchestrator(Client(), workers).run("Find and fix edge cases in models.py")
+```
+
 ## Async MCP & Orchestration
 
 `AsyncStdioMCPClient` mirrors `StdioMCPClient` on top of `asyncio.to_thread`, and `PlannerWorkerOrchestrator` supports both live `on_event` progress callbacks (`OrchestrationEvent`) and `await orch.async_run(...)`:
