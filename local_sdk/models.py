@@ -78,6 +78,36 @@ _REGISTRY: Dict[str, ModelSpec] = {
             default_temperature=0.7,
             tags=("chat", "small"),
         ),
+        ModelSpec(
+            name="qwen4-full",
+            aliases=("qwen-4-full", "qwen4-large"),
+            reasoning=True,
+            default_max_tokens=16384,
+            default_temperature=0.6,
+            tags=("chat", "reasoning", "heavy"),
+        ),
+        ModelSpec(
+            name="qwen-coder",
+            aliases=("qwen2.5-coder", "qwen3-coder", "coder"),
+            default_max_tokens=8192,
+            default_temperature=0.2,
+            tags=("code", "chat"),
+        ),
+        ModelSpec(
+            name="deepseek-r1",
+            aliases=("deepseek-r1-32b", "r1"),
+            reasoning=True,
+            default_max_tokens=8192,
+            default_temperature=0.6,
+            tags=("reasoning", "critic"),
+        ),
+        ModelSpec(
+            name="phi4-mini",
+            aliases=("gemma3-4b", "qwen3-4b", "mini"),
+            default_max_tokens=2048,
+            default_temperature=0.5,
+            tags=("fast", "small", "chat"),
+        ),
     )
 }
 
