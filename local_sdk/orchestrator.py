@@ -1,16 +1,20 @@
 """Planner -> Worker orchestration built on :mod:`local_sdk.tools`.
 
-A planner model turns a free-form goal into an ordered list of steps, each
-bound to a named worker. Workers are executed sequentially with
-:func:`~local_sdk.tools.run_tool_loop`, so a worker may only use the tools
-registered for it, and the planner's JSON is validated before anything runs.
+A planner model turns a free-form goal into a DAG of steps, each bound to a
+named worker. Independent steps run concurrently in waves, and workers may
+optionally attach a critic worker to review and request revisions before a
+step completes.
 """
 
+import asyncio
+import concurrent.futures
 import json
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set, Tuple
 
+#: Maximum characters of a previous draft quoted back into a revision prompt.
 from local_sdk.client import Client, ClientError
 from local_sdk.models import get_model, route
 from local_sdk.tools import (
@@ -24,7 +28,6 @@ from local_sdk.tools import (
 __all__ = [
     "OrchestrationError",
     "OrchestrationEvent",
-    "OrchestrationEvent",
     "OrchestrationResult",
     "PlanStep",
     "PlannerWorkerOrchestrator",
@@ -32,8 +35,14 @@ __all__ = [
     "WorkerSpec",
 ]
 
+#: Maximum character length of a previous draft quoted in revision prompts.
+_MAX_REVISION_DRAFT_CHARS = 4000
+
 #: Task tag used when routing the planner model.
 _PLANNING_TASK = "chat"
+
+#: Fence pattern stripped when extracting JSON from chat responses.
+_JSON_FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.DOTALL)
 
 
 class OrchestrationError(ClientError):
@@ -71,6 +80,15 @@ class WorkerSpec:
     max_steps: int = 8
     """Upper bound on tool-calling iterations for one step."""
 
+    reviewer: Optional[str] = None
+    """Optional registered worker name that critiques this worker's output."""
+
+    review_criteria: Optional[str] = None
+    """Optional rubric given to ``reviewer`` when evaluating drafts."""
+
+    max_revisions: int = 2
+    """Maximum revision loops allowed when ``reviewer`` rejects a draft."""
+
 
 @dataclass
 class PlanStep:
@@ -85,13 +103,18 @@ class PlanStep:
     instruction: str
     """Natural-language instruction handed to the worker."""
 
+    depends_on: List[int] = field(default_factory=list)
+    """Prerequisite ``step_id`` values that must finish before this step runs."""
+
+    _explicit_deps: bool = field(default=False, repr=False, compare=False)
+
 
 @dataclass
 class StepResult:
-    """Outcome of a single :class:`PlanStep`."""
+    """Outcome of running a single :class:`PlanStep`."""
 
     step: PlanStep
-    """The step that produced this result."""
+    """The step that was executed."""
 
     model: str = ""
     """Model that answered the step."""
@@ -101,6 +124,9 @@ class StepResult:
 
     tool_calls: List[ToolCall] = field(default_factory=list)
     """Tool invocations the worker made while answering."""
+
+    revisions: int = 0
+    """Number of critic-driven revision passes performed for this step."""
 
 
 @dataclass
@@ -114,7 +140,7 @@ class OrchestrationResult:
     """Every step the planner produced."""
 
     steps: List[StepResult] = field(default_factory=list)
-    """Per-step outcomes, in execution order."""
+    """Per-step outcomes, in completion order."""
 
     answer: str = ""
     """Synthesized answer, or the last step output when synthesis is off."""
@@ -125,13 +151,13 @@ class OrchestrationEvent:
     """Progress event emitted during :meth:`PlannerWorkerOrchestrator.run`."""
 
     type: str
-    """Event kind: ``plan_ready``, ``step_start``, ``step_done``, or ``final``."""
+    """Event kind (``plan_ready``, ``step_start``, ``step_revision``, ``step_done``, ``final``)."""
 
     plan: Optional[List[PlanStep]] = None
     """Populated on ``plan_ready``."""
 
     step: Optional[PlanStep] = None
-    """Populated on ``step_start`` and ``step_done``."""
+    """Populated on ``step_start``, ``step_revision``, and ``step_done``."""
 
     model: str = ""
     """Resolved model name associated with the event."""
@@ -142,9 +168,15 @@ class OrchestrationEvent:
     result: Optional[OrchestrationResult] = None
     """Populated on ``final``."""
 
+    feedback: str = ""
+    """Reviewer critique populated on ``step_revision``."""
+
+    attempt: int = 0
+    """Revision attempt number (1-based) populated on ``step_revision``."""
+
 
 class PlannerWorkerOrchestrator:
-    """Plan a goal into worker steps and execute them in order.
+    """Plan a goal into a DAG of worker steps and execute them in waves.
 
     Usage::
 
@@ -160,25 +192,44 @@ class PlannerWorkerOrchestrator:
         planner_model: Optional[str] = None,
         max_plan_steps: int = 6,
         synthesize: bool = True,
+        max_parallel_workers: int = 4,
     ) -> None:
-        """Bind *client* to *workers* and resolve every model through the registry."""
+        """Bind *client* to *workers* and validate worker and reviewer references."""
         if max_plan_steps < 1:
             raise OrchestrationError("max_plan_steps must be >= 1")
+        if max_parallel_workers < 1:
+            raise OrchestrationError("max_parallel_workers must be >= 1")
 
         self._client = client
         self._workers: Dict[str, WorkerSpec] = {}
         for worker in workers:
             if worker.name in self._workers:
                 raise OrchestrationError(f"duplicate worker name: {worker.name!r}")
+            if worker.max_revisions < 0:
+                raise OrchestrationError(f"worker {worker.name!r} max_revisions must be >= 0")
             self._workers[worker.name] = worker
         if not self._workers:
             raise OrchestrationError("at least one worker is required")
 
+        for worker in self._workers.values():
+            if worker.reviewer is not None:
+                if worker.reviewer not in self._workers:
+                    known = ", ".join(sorted(self._workers))
+                    raise OrchestrationError(
+                        f"worker {worker.name!r} references unknown reviewer "
+                        f"{worker.reviewer!r}; expected one of: {known}"
+                    )
+                if worker.reviewer == worker.name:
+                    raise OrchestrationError(f"worker {worker.name!r} cannot be its own reviewer")
+
+        # Build scoped registries up front so an unknown ``allowed_tools`` entry fails
+        # here rather than inside a worker thread mid-run.
+        self._registries: Dict[str, ToolRegistry] = {}
+
         self._planner_model = planner_model or route(_PLANNING_TASK, prefer_reasoning=True).name
         self._max_plan_steps = max_plan_steps
         self._synthesize = synthesize
-
-    # -- public API -------------------------------------------------------
+        self._max_parallel_workers = max_parallel_workers
 
     @property
     def planner_model(self) -> str:
@@ -191,7 +242,8 @@ class PlannerWorkerOrchestrator:
         return list(self._workers)
 
     def plan(self, goal: str) -> List[PlanStep]:
-        """Ask the planner model for a step list and validate it."""
+        """Ask the planner model for a step DAG and validate it."""
+        self._validate_registries()
         if not goal.strip():
             raise OrchestrationError("goal must not be empty")
 
@@ -199,30 +251,14 @@ class PlannerWorkerOrchestrator:
             self._planner_messages(goal),
             model=self._planner_model,
         )
-        payload = self._extract_json(response)
-        raw_steps = payload.get("steps")
-        if not isinstance(raw_steps, list) or not raw_steps:
-            raise OrchestrationError("planner returned no steps")
-        if len(raw_steps) > self._max_plan_steps:
-            raise OrchestrationError(
-                f"planner returned {len(raw_steps)} steps; max_plan_steps is {self._max_plan_steps}"
-            )
+        return self._parse_plan(response)
 
-        steps: List[PlanStep] = []
-        for index, raw in enumerate(raw_steps, start=1):
-            if not isinstance(raw, dict):
-                raise OrchestrationError(f"plan step {index} is not an object")
-            worker_name = str(raw.get("worker", "")).strip()
-            instruction = str(raw.get("instruction", "")).strip()
-            if not instruction:
-                raise OrchestrationError(f"plan step {index} has no instruction")
-            if worker_name not in self._workers:
-                known = ", ".join(sorted(self._workers))
-                raise OrchestrationError(
-                    f"planner referenced unknown worker {worker_name!r}; expected one of: {known}"
-                )
-            steps.append(PlanStep(step_id=index, worker=worker_name, instruction=instruction))
-        return steps
+    def _validate_registries(self) -> None:
+        """Build and validate scoped tool registries for every worker."""
+        if not self._registries:
+            self._registries = {
+                name: self._scoped_registry(worker) for name, worker in self._workers.items()
+            }
 
     def run(
         self,
@@ -230,30 +266,61 @@ class PlannerWorkerOrchestrator:
         *,
         on_event: Optional[Callable[[OrchestrationEvent], None]] = None,
     ) -> OrchestrationResult:
-        """Plan *goal*, execute every step, and synthesize a final answer."""
+        """Plan *goal*, execute ready step waves, and synthesize a final answer."""
+        self._validate_registries()
         plan = self.plan(goal)
         self._emit(
             on_event,
             OrchestrationEvent(type="plan_ready", plan=list(plan), model=self._planner_model),
         )
         result = OrchestrationResult(goal=goal, plan=plan)
+        completed: Dict[int, StepResult] = {}
+        remaining: List[PlanStep] = list(plan)
 
-        for step in plan:
-            worker_model = self._resolve_model(self._workers[step.worker])
-            self._emit(
-                on_event, OrchestrationEvent(type="step_start", step=step, model=worker_model)
-            )
-            step_result = self._run_step(step, result.steps)
-            result.steps.append(step_result)
-            self._emit(
-                on_event,
-                OrchestrationEvent(
-                    type="step_done",
-                    step=step,
-                    model=step_result.model,
-                    step_result=step_result,
-                ),
-            )
+        while remaining:
+            if not any(s._explicit_deps for s in plan):
+                wave = [remaining[0]]
+            else:
+                wave = [
+                    step for step in remaining if all(dep in completed for dep in step.depends_on)
+                ]
+            if not wave:
+                raise OrchestrationError("unresolvable step dependencies in plan")
+
+            for step in wave:
+                worker_model = self._resolve_model(self._workers[step.worker])
+                self._emit(
+                    on_event, OrchestrationEvent(type="step_start", step=step, model=worker_model)
+                )
+
+            if len(wave) == 1:
+                step = wave[0]
+                wave_results = [self._run_step(step, completed)]
+            else:
+                workers_count = min(len(wave), self._max_parallel_workers)
+                with concurrent.futures.ThreadPoolExecutor(max_workers=workers_count) as pool:
+                    futures = [pool.submit(self._run_step, step, dict(completed)) for step in wave]
+                    wave_results = [fut.result() for fut in futures]
+
+            for step_result, step_events in wave_results:
+                completed[step_result.step.step_id] = step_result
+                result.steps.append(step_result)
+                # Emitted here, on the calling thread, so ``on_event`` is never invoked
+                # concurrently from worker threads.
+                for event in step_events:
+                    self._emit(on_event, event)
+                self._emit(
+                    on_event,
+                    OrchestrationEvent(
+                        type="step_done",
+                        step=step_result.step,
+                        model=step_result.model,
+                        step_result=step_result,
+                    ),
+                )
+
+            done_ids = {step.step_id for step in wave}
+            remaining = [step for step in remaining if step.step_id not in done_ids]
 
         if self._synthesize:
             result.answer = self._synthesize_answer(goal, result)
@@ -266,6 +333,7 @@ class PlannerWorkerOrchestrator:
 
     async def async_plan(self, goal: str) -> List[PlanStep]:
         """Async counterpart to :meth:`plan` for :class:`~local_sdk.client.AsyncClient`."""
+        self._validate_registries()
         if not goal.strip():
             raise OrchestrationError("goal must not be empty")
 
@@ -282,29 +350,56 @@ class PlannerWorkerOrchestrator:
         on_event: Optional[Callable[[OrchestrationEvent], None]] = None,
     ) -> OrchestrationResult:
         """Async counterpart to :meth:`run` for :class:`~local_sdk.client.AsyncClient`."""
+        self._validate_registries()
         plan = await self.async_plan(goal)
         self._emit(
             on_event,
             OrchestrationEvent(type="plan_ready", plan=list(plan), model=self._planner_model),
         )
         result = OrchestrationResult(goal=goal, plan=plan)
+        completed: Dict[int, StepResult] = {}
+        remaining: List[PlanStep] = list(plan)
+        semaphore = asyncio.Semaphore(self._max_parallel_workers)
 
-        for step in plan:
-            worker_model = self._resolve_model(self._workers[step.worker])
-            self._emit(
-                on_event, OrchestrationEvent(type="step_start", step=step, model=worker_model)
-            )
-            step_result = await self._async_run_step(step, result.steps)
-            result.steps.append(step_result)
-            self._emit(
-                on_event,
-                OrchestrationEvent(
-                    type="step_done",
-                    step=step,
-                    model=step_result.model,
-                    step_result=step_result,
-                ),
-            )
+        async def _bounded_step(step: PlanStep) -> Tuple[StepResult, List[OrchestrationEvent]]:
+            async with semaphore:
+                return await self._async_run_step(step, dict(completed))
+
+        while remaining:
+            if not any(s._explicit_deps for s in plan):
+                wave = [remaining[0]]
+            else:
+                wave = [
+                    step for step in remaining if all(dep in completed for dep in step.depends_on)
+                ]
+            if not wave:
+                raise OrchestrationError("unresolvable step dependencies in plan")
+
+            for step in wave:
+                worker_model = self._resolve_model(self._workers[step.worker])
+                self._emit(
+                    on_event, OrchestrationEvent(type="step_start", step=step, model=worker_model)
+                )
+
+            wave_results = await asyncio.gather(*(_bounded_step(step) for step in wave))
+
+            for step_result, step_events in wave_results:
+                completed[step_result.step.step_id] = step_result
+                result.steps.append(step_result)
+                for event in step_events:
+                    self._emit(on_event, event)
+                self._emit(
+                    on_event,
+                    OrchestrationEvent(
+                        type="step_done",
+                        step=step_result.step,
+                        model=step_result.model,
+                        step_result=step_result,
+                    ),
+                )
+
+            done_ids = {step.step_id for step in wave}
+            remaining = [step for step in remaining if step.step_id not in done_ids]
 
         if self._synthesize:
             result.answer = await self._async_synthesize_answer(goal, result)
@@ -325,7 +420,7 @@ class PlannerWorkerOrchestrator:
             on_event(event)
 
     def _parse_plan(self, response: Any) -> List[PlanStep]:
-        """Validate a planner response into ordered :class:`PlanStep` items."""
+        """Validate a planner response into a cycle-free list of :class:`PlanStep` items."""
         payload = self._extract_json(response)
         raw_steps = payload.get("steps")
         if not isinstance(raw_steps, list) or not raw_steps:
@@ -336,41 +431,152 @@ class PlannerWorkerOrchestrator:
             )
 
         steps: List[PlanStep] = []
+        seen_ids: Set[int] = set()
         for index, raw in enumerate(raw_steps, start=1):
             if not isinstance(raw, dict):
                 raise OrchestrationError(f"plan step {index} is not an object")
+            raw_id = raw.get("step_id", index)
+            if not isinstance(raw_id, int) or isinstance(raw_id, bool) or raw_id < 1:
+                raise OrchestrationError(f"plan step {index} has invalid step_id: {raw_id!r}")
+            if raw_id in seen_ids:
+                raise OrchestrationError(f"duplicate step_id {raw_id} in plan")
+            seen_ids.add(raw_id)
+
             worker_name = str(raw.get("worker", "")).strip()
             instruction = str(raw.get("instruction", "")).strip()
             if not instruction:
-                raise OrchestrationError(f"plan step {index} has no instruction")
+                raise OrchestrationError(f"plan step {raw_id} has no instruction")
             if worker_name not in self._workers:
                 known = ", ".join(sorted(self._workers))
                 raise OrchestrationError(
                     f"planner referenced unknown worker {worker_name!r}; expected one of: {known}"
                 )
-            steps.append(PlanStep(step_id=index, worker=worker_name, instruction=instruction))
+
+            explicit_deps = "depends_on" in raw
+            raw_deps = raw.get("depends_on", [])
+            if raw_deps is None:
+                raw_deps = []
+            if not isinstance(raw_deps, list):
+                raise OrchestrationError(f"plan step {raw_id} depends_on must be a list")
+            deps: List[int] = []
+            for dep in raw_deps:
+                if not isinstance(dep, int) or isinstance(dep, bool):
+                    raise OrchestrationError(
+                        f"plan step {raw_id} has non-integer dependency {dep!r}"
+                    )
+                if dep == raw_id:
+                    raise OrchestrationError(f"plan step {raw_id} cannot depend on itself")
+                if dep not in deps:
+                    deps.append(dep)
+
+            steps.append(
+                PlanStep(
+                    step_id=raw_id,
+                    worker=worker_name,
+                    instruction=instruction,
+                    depends_on=deps,
+                    _explicit_deps=explicit_deps,
+                )
+            )
+
+        self._validate_dag(steps)
         return steps
 
-    async def _async_run_step(self, step: PlanStep, prior: Sequence[StepResult]) -> StepResult:
-        """Async counterpart to :meth:`_run_step`."""
-        worker = self._workers[step.worker]
-        registry = self._scoped_registry(worker)
-        prompt = self._step_prompt(step, prior)
+    @staticmethod
+    def _validate_dag(steps: Sequence[PlanStep]) -> None:
+        """Verify all ``depends_on`` IDs exist and contain no cycles (iterative Kahn)."""
+        by_id = {step.step_id: step for step in steps}
+        for step in steps:
+            for dep in step.depends_on:
+                if dep not in by_id:
+                    raise OrchestrationError(
+                        f"plan step {step.step_id} depends on unknown step {dep}"
+                    )
 
-        run: ToolRunResult = await async_run_tool_loop(
-            self._client,
-            prompt,
-            registry,
-            max_steps=worker.max_steps,
-            model=self._resolve_model(worker),
-            system=self._worker_system(worker),
-        )
-        return StepResult(
-            step=step,
-            model=run.model,
-            output=run.content,
-            tool_calls=list(run.calls),
-        )
+        # Kahn's algorithm: peel off nodes whose dependencies are all resolved. Anything
+        # left over sits on a cycle. Iterative so deep plans cannot exhaust the stack.
+        indegree: Dict[int, int] = {step_id: 0 for step_id in by_id}
+        dependents: Dict[int, List[int]] = {step_id: [] for step_id in by_id}
+        for step in steps:
+            for dep in step.depends_on:
+                indegree[step.step_id] += 1
+                dependents[dep].append(step.step_id)
+
+        ready = [step_id for step_id in by_id if indegree[step_id] == 0]
+        resolved = 0
+        while ready:
+            step_id = ready.pop()
+            resolved += 1
+            for child in dependents[step_id]:
+                indegree[child] -= 1
+                if indegree[child] == 0:
+                    ready.append(child)
+
+        if resolved != len(by_id):
+            raise OrchestrationError("planner returned cyclic step dependencies")
+
+    async def _async_run_step(
+        self,
+        step: PlanStep,
+        completed: Dict[int, StepResult],
+    ) -> Tuple[StepResult, List[OrchestrationEvent]]:
+        """Async counterpart to :meth:`_run_step`, including optional critic revisions."""
+        worker = self._workers[step.worker]
+        registry = self._registries[step.worker]
+        base_prompt = self._step_prompt(step, completed)
+        prompt = base_prompt
+        worker_model = self._resolve_model(worker)
+        all_calls: List[ToolCall] = []
+        revisions = 0
+        events: List[OrchestrationEvent] = []
+
+        while True:
+            run: ToolRunResult = await async_run_tool_loop(
+                self._client,
+                prompt,
+                registry,
+                max_steps=worker.max_steps,
+                model=worker_model,
+                system=self._worker_system(worker),
+            )
+            all_calls.extend(run.calls)
+
+            if worker.reviewer is None or revisions >= worker.max_revisions:
+                return (
+                    StepResult(
+                        step=step,
+                        model=run.model,
+                        output=run.content,
+                        tool_calls=all_calls,
+                        revisions=revisions,
+                    ),
+                    events,
+                )
+
+            approved, feedback = await self._async_review_draft(worker, step, run.content)
+            if approved:
+                return (
+                    StepResult(
+                        step=step,
+                        model=run.model,
+                        output=run.content,
+                        tool_calls=all_calls,
+                        revisions=revisions,
+                    ),
+                    events,
+                )
+
+            revisions += 1
+            events.append(
+                OrchestrationEvent(
+                    type="step_revision",
+                    step=step,
+                    model=run.model,
+                    feedback=feedback,
+                    attempt=revisions,
+                )
+            )
+            prompt = self._revision_prompt(base_prompt, run.content, feedback)
 
     async def _async_synthesize_answer(self, goal: str, result: OrchestrationResult) -> str:
         """Async counterpart to :meth:`_synthesize_answer`."""
@@ -397,24 +603,24 @@ class PlannerWorkerOrchestrator:
         )
         return self._extract_text(response)
 
-    # -- internals --------------------------------------------------------
-
     def _planner_messages(self, goal: str) -> List[Dict[str, Any]]:
-        """Build the planner prompt describing the available workers."""
+        """Build the planner prompt describing the available workers and DAG format."""
         roster = []
         for worker in self._workers.values():
             entry: Dict[str, Any] = {"name": worker.name}
             if worker.description:
                 entry["description"] = worker.description
-            tools = self._scoped_registry(worker).names()
+            tools = self._registries[worker.name].names()
             if tools:
                 entry["tools"] = tools
             roster.append(entry)
 
         system = (
             "You are a planning model. Reply with JSON only, no prose. "
-            'Shape: {"steps": [{"worker": "...", "instruction": "..."}]}. '
-            "Reference only the worker names listed below."
+            'Shape: {"steps": [{"step_id": 1, "worker": "...", "instruction": "...", '
+            '"depends_on": []}]}. '
+            "Use depends_on with prerequisite step_id integers so independent steps run in "
+            "parallel. Reference only the worker names listed below."
         )
         user = json.dumps(
             {"goal": goal, "workers": roster, "max_steps": self._max_plan_steps},
@@ -425,38 +631,173 @@ class PlannerWorkerOrchestrator:
             {"role": "user", "content": user},
         ]
 
-    def _run_step(self, step: PlanStep, prior: Sequence[StepResult]) -> StepResult:
-        """Execute one plan step, feeding prior outputs in as context."""
+    def _run_step(
+        self,
+        step: PlanStep,
+        completed: Dict[int, StepResult],
+    ) -> Tuple[StepResult, List[OrchestrationEvent]]:
+        """Execute one plan step, running critic revision loops when configured.
+
+        Returns the step outcome plus any ``step_revision`` events, which the caller
+        emits so that ``on_event`` is only ever invoked from one thread.
+        """
         worker = self._workers[step.worker]
-        registry = self._scoped_registry(worker)
-        prompt = self._step_prompt(step, prior)
+        registry = self._registries[step.worker]
+        base_prompt = self._step_prompt(step, completed)
+        prompt = base_prompt
+        worker_model = self._resolve_model(worker)
+        all_calls: List[ToolCall] = []
+        revisions = 0
+        events: List[OrchestrationEvent] = []
 
-        run: ToolRunResult = run_tool_loop(
-            self._client,
-            prompt,
-            registry,
-            max_steps=worker.max_steps,
-            model=self._resolve_model(worker),
-            system=self._worker_system(worker),
+        while True:
+            run: ToolRunResult = run_tool_loop(
+                self._client,
+                prompt,
+                registry,
+                max_steps=worker.max_steps,
+                model=worker_model,
+                system=self._worker_system(worker),
+            )
+            all_calls.extend(run.calls)
+
+            if worker.reviewer is None or revisions >= worker.max_revisions:
+                return (
+                    StepResult(
+                        step=step,
+                        model=run.model,
+                        output=run.content,
+                        tool_calls=all_calls,
+                        revisions=revisions,
+                    ),
+                    events,
+                )
+
+            approved, feedback = self._review_draft(worker, step, run.content)
+            if approved:
+                return (
+                    StepResult(
+                        step=step,
+                        model=run.model,
+                        output=run.content,
+                        tool_calls=all_calls,
+                        revisions=revisions,
+                    ),
+                    events,
+                )
+
+            revisions += 1
+            events.append(
+                OrchestrationEvent(
+                    type="step_revision",
+                    step=step,
+                    model=run.model,
+                    feedback=feedback,
+                    attempt=revisions,
+                )
+            )
+            prompt = self._revision_prompt(base_prompt, run.content, feedback)
+
+    def _review_draft(
+        self,
+        worker: WorkerSpec,
+        step: PlanStep,
+        draft: str,
+    ) -> Tuple[bool, str]:
+        """Ask *worker*'s reviewer to approve or critique *draft*."""
+        reviewer_name = worker.reviewer or ""
+        reviewer = self._workers[reviewer_name]
+        messages = self._review_messages(worker, reviewer, step, draft)
+        response = self._client.chat(messages, model=self._resolve_model(reviewer))
+        return self._parse_review(response)
+
+    async def _async_review_draft(
+        self,
+        worker: WorkerSpec,
+        step: PlanStep,
+        draft: str,
+    ) -> Tuple[bool, str]:
+        """Async counterpart to :meth:`_review_draft`."""
+        reviewer_name = worker.reviewer or ""
+        reviewer = self._workers[reviewer_name]
+        messages = self._review_messages(worker, reviewer, step, draft)
+        response = await self._client.chat(messages, model=self._resolve_model(reviewer))
+        return self._parse_review(response)
+
+    def _review_messages(
+        self,
+        worker: WorkerSpec,
+        reviewer: WorkerSpec,
+        step: PlanStep,
+        draft: str,
+    ) -> List[Dict[str, Any]]:
+        """Build the critic prompt for *reviewer*."""
+        system = reviewer.system or (
+            f"You are the {reviewer.name} reviewer. Evaluate the worker's draft against the "
+            "instruction and criteria. Reply with JSON only: "
+            '{"approved": true or false, "feedback": "concise actionable critique"}.'
         )
-        return StepResult(
-            step=step,
-            model=run.model,
-            output=run.content,
-            tool_calls=list(run.calls),
+        payload: Dict[str, Any] = {
+            "worker": worker.name,
+            "instruction": step.instruction,
+            "draft": draft,
+        }
+        if worker.review_criteria:
+            payload["criteria"] = worker.review_criteria
+        return [
+            {"role": "system", "content": system},
+            {"role": "user", "content": json.dumps(payload, default=str)},
+        ]
+
+    def _parse_review(self, response: Any) -> Tuple[bool, str]:
+        """Parse reviewer JSON into ``(approved, feedback)``.
+
+        Malformed reviewer output is treated as a rejection rather than aborting the
+        run, so one bad critique cannot discard an otherwise valid plan.
+        """
+        raw = self._extract_text(response).strip()
+        try:
+            payload = self._extract_json(response)
+        except OrchestrationError:
+            return False, raw or "Please address missing requirements and improve accuracy."
+        approved = bool(payload.get("approved", False))
+        feedback = str(payload.get("feedback", "")).strip()
+        if not approved and not feedback:
+            feedback = "Please address missing requirements and improve accuracy."
+        return approved, feedback
+
+    @staticmethod
+    def _revision_prompt(base_prompt: str, draft: str, feedback: str) -> str:
+        """Append previous draft and critic feedback to *base_prompt*.
+
+        The quoted draft is truncated so repeated revisions cannot push the prompt
+        past the model's context window.
+        """
+        quoted = draft
+        if len(quoted) > _MAX_REVISION_DRAFT_CHARS:
+            quoted = quoted[:_MAX_REVISION_DRAFT_CHARS] + "\n[... draft truncated ...]"
+        return (
+            f"{base_prompt}\n\n"
+            f"Previous draft:\n{quoted}\n\n"
+            f"Reviewer feedback (revise your answer to address this):\n{feedback}"
         )
 
-    def _step_prompt(self, step: PlanStep, prior: Sequence[StepResult]) -> str:
-        """Render the worker instruction plus the outputs of earlier steps."""
+    def _step_prompt(self, step: PlanStep, completed: Dict[int, StepResult]) -> str:
+        """Render the worker instruction plus outputs from prerequisite steps."""
         parts: List[str] = []
-        if prior:
+        if step.depends_on or step._explicit_deps:
+            relevant = [completed[dep] for dep in step.depends_on if dep in completed]
+        else:
+            relevant = [completed[sid] for sid in sorted(completed)]
+
+        if relevant:
             context = [
                 {
                     "step": item.step.step_id,
                     "worker": item.step.worker,
                     "output": item.output,
                 }
-                for item in prior
+                for item in relevant
             ]
             parts.append("Results from earlier steps:\n" + json.dumps(context, default=str))
         parts.append(f"Step {step.step_id}: {step.instruction}")
@@ -471,13 +812,17 @@ class PlannerWorkerOrchestrator:
         return None
 
     def _resolve_model(self, worker: WorkerSpec) -> str:
-        """Resolve the model for *worker* through the registry."""
+        """Resolve *worker*'s explicit model or route via its task tag."""
         if worker.model:
             return get_model(worker.model).name
         return route(worker.task, prefer_reasoning=worker.prefer_reasoning).name
 
     def _scoped_registry(self, worker: WorkerSpec) -> ToolRegistry:
-        """Return the registry *worker* may use, narrowed by ``allowed_tools``."""
+        """Return the registry *worker* may use, narrowed by ``allowed_tools``.
+
+        Called from ``__init__`` so an unknown tool name is reported before any step
+        runs, rather than from inside a worker thread.
+        """
         source = worker.registry
         if source is None:
             return ToolRegistry()
@@ -487,8 +832,6 @@ class PlannerWorkerOrchestrator:
         for name in worker.allowed_tools:
             if name not in source:
                 raise OrchestrationError(f"worker {worker.name!r} allows unknown tool {name!r}")
-            # Re-register the source callable under the same name so the scoped
-            # registry keeps the schema the planner was told about.
             scoped.register(source.dispatch, name=name)
         return scoped
 
