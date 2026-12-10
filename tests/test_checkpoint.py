@@ -26,11 +26,18 @@ class _FakeClient:
     ) -> ChatResult:
         self.calls.append({"messages": messages, "model": model})
         res = self._handler(messages, model)
-        return (
-            res
-            if isinstance(res, ChatResult)
-            else ChatResult(content=res, reasoning="", model=model, tool_calls=[], raw={})
-        )
+        if isinstance(res, ChatResult):
+            return res
+        if isinstance(res, dict):
+            # Preserve the wire payload (usage/timings) so telemetry survives.
+            return ChatResult(
+                content=(res.get("choices") or [{}])[0].get("message", {}).get("content", ""),
+                reasoning="",
+                model=res.get("model", model),
+                tool_calls=[],
+                raw=res,
+            )
+        return ChatResult(content=res, reasoning="", model=model, tool_calls=[], raw={})
 
 
 class _AsyncFakeClient(_FakeClient):
@@ -146,3 +153,50 @@ def test_async_checkpoint_and_error_cases(tmp_path: Path) -> None:
     bad.write_text("{broken", encoding="utf-8")
     with pytest.raises(OrchestrationError, match="corrupt"):
         orch.resume(bad)
+
+
+def test_checkpoint_roundtrip_preserves_telemetry(tmp_path: Path) -> None:
+    ckpt = tmp_path / "telemetry.json"
+    crashed = True
+
+    def handler(msgs: List[Dict[str, Any]], model: str) -> Any:
+        sys_msg = msgs[0]["content"]
+        if "planning model" in sys_msg:
+            return json.dumps(
+                {
+                    "steps": [
+                        {"step_id": 1, "worker": "w1", "instruction": "one", "depends_on": []},
+                        {"step_id": 2, "worker": "w1", "instruction": "two", "depends_on": [1]},
+                    ]
+                }
+            )
+        if "Step 2:" in msgs[-1]["content"] and crashed:
+            raise ClientError("crash after step 1")
+        return {
+            "model": model,
+            "choices": [{"message": {"content": "done"}}],
+            "usage": {"prompt_tokens": 7, "completion_tokens": 11, "total_tokens": 18},
+            "timings": {"predicted_per_second": 33.0},
+        }
+
+    workers = [WorkerSpec(name="w1", description="w1")]
+    orch = PlannerWorkerOrchestrator(_FakeClient(handler), workers, synthesize=False)  # type: ignore[arg-type]
+    with pytest.raises(ClientError, match="crash after step 1"):
+        orch.run("telemetry goal", checkpoint_path=ckpt)
+
+    crashed = False
+    res = PlannerWorkerOrchestrator(  # type: ignore[arg-type]
+        _FakeClient(handler), workers, synthesize=False
+    ).resume(ckpt)
+
+    restored = [s for s in res.steps if s.step.step_id == 1][0]
+    assert restored.prompt_tokens == 7
+    assert restored.completion_tokens == 11
+    assert restored.total_tokens == 18
+    assert restored.tokens_per_sec == 33.0
+    assert restored.duration_ms >= 0
+    # Totals aggregate across restored and freshly executed steps.
+    assert res.total_prompt_tokens == 14
+    assert res.total_completion_tokens == 22
+    assert res.total_tokens == 36
+    assert "2 step(s)" in res.summary()

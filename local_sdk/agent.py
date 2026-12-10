@@ -11,6 +11,15 @@ from local_sdk.tools import ToolRegistry, stream_tool_loop
 _IGNORE_DIRS = {".git", "__pycache__", ".venv", "venv", ".pytest_cache", ".ruff_cache"}
 
 
+def _compact_history(messages: List[dict], keep_last: int = 8) -> None:
+    """Truncate older tool messages in-place so multi-step loops never overflow n_ctx."""
+    tool_idxs = [i for i, m in enumerate(messages) if m.get("role") == "tool"]
+    for idx in tool_idxs[:-keep_last]:
+        content = str(messages[idx].get("content", ""))
+        if len(content) > 400:
+            messages[idx]["content"] = content[:320] + "\n... [compacted earlier tool output]"
+
+
 def build_workspace_registry(
     root: Optional[Path] = None, *, allow_edit: bool = False
 ) -> ToolRegistry:
@@ -164,7 +173,7 @@ def run_workspace_agent(
     base_url: Optional[str] = None,
     api_key: Optional[str] = None,
     timeout: float = 900.0,
-    max_steps: int = 24,
+    max_steps: int = 50,
     show_reasoning: bool = False,
     allow_edit: bool = False,
 ) -> None:
@@ -175,6 +184,13 @@ def run_workspace_agent(
         "You are a concise workspace agent. Prefer repo_map, read_symbol, "
         "search_text, git_inspect, and run_verify, and answer clearly."
     )
+    _orig_chat = client.chat
+
+    def _compacting_chat(messages, **kw):
+        _compact_history(messages)
+        return _orig_chat(messages, **kw)
+
+    client.chat = _compacting_chat  # type: ignore[method-assign]
     for event in stream_tool_loop(
         client, prompt, reg, model=model, max_steps=max_steps, system=sys_prompt
     ):

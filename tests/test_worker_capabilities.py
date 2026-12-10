@@ -176,3 +176,85 @@ def test_async_retry_and_fallback_escalation() -> None:
     assert res.answer == "recovered" and len(seen) == 3
     retries = [e for e in events if e.type == "step_retry"]
     assert len(retries) == 2 and retries[1].model == seen[-1]
+
+
+class _RawDictClient:
+    """Client whose ``chat`` returns a raw wire dict (usage/timings preserved)."""
+
+    def __init__(self, handler: Any) -> None:
+        self._handler = handler
+
+    def chat(
+        self, messages: List[Dict[str, Any]], *, model: str = "qwen4", tools: Any = None, **kw: Any
+    ) -> Any:
+        res = self._handler(messages, model, tools)
+        if isinstance(res, dict):
+            msg = res.get("choices", [{}])[0].get("message", {})
+            return ChatResult(
+                content=msg.get("content", ""),
+                reasoning="",
+                model=model,
+                tool_calls=msg.get("tool_calls", []),
+                raw=res,
+            )
+        return ChatResult(content=res, reasoning="", model=model, tool_calls=[], raw={})
+
+
+class _AsyncRawDictClient(_RawDictClient):
+    async def chat(
+        self, messages: List[Dict[str, Any]], *, model: str = "qwen4", tools: Any = None, **kw: Any
+    ) -> Any:
+        await asyncio.sleep(0.01)
+        return super().chat(messages, model=model, tools=tools, **kw)
+
+
+def test_step_and_run_telemetry_sync() -> None:
+    def handler(msgs: List[Dict[str, Any]], model: str, tools: Any) -> Any:
+        if "planning model" in msgs[0]["content"]:
+            return json.dumps({"steps": [{"step_id": 1, "worker": "w1", "instruction": "work"}]})
+        return {
+            "model": model,
+            "choices": [{"message": {"content": "done"}}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 20, "total_tokens": 30},
+            "timings": {"predicted_per_second": 42.0},
+        }
+
+    res = PlannerWorkerOrchestrator(
+        _RawDictClient(handler), [WorkerSpec(name="w1")], synthesize=False
+    ).run("telemetry")  # type: ignore[arg-type]
+    step = res.steps[0]
+    assert step.prompt_tokens == 10
+    assert step.completion_tokens == 20
+    assert step.total_tokens == 30
+    assert step.tokens_per_sec == 42.0
+    assert step.duration_ms > 0
+    assert res.total_prompt_tokens == 10
+    assert res.total_completion_tokens == 20
+    assert res.total_tokens == 30
+    assert res.total_duration_ms == step.duration_ms
+    summary = res.summary()
+    assert "1 step(s)" in summary and "total=30" in summary
+
+
+def test_step_telemetry_fallback_tokens_per_sec_and_async() -> None:
+    def handler(msgs: List[Dict[str, Any]], model: str, tools: Any) -> Any:
+        if "planning model" in msgs[0]["content"]:
+            return json.dumps({"steps": [{"step_id": 1, "worker": "w1", "instruction": "work"}]})
+        return {
+            "model": model,
+            "choices": [{"message": {"content": "done"}}],
+            "usage": {"prompt_tokens": 5, "completion_tokens": 10, "total_tokens": 15},
+        }
+
+    res = asyncio.run(
+        PlannerWorkerOrchestrator(
+            _AsyncRawDictClient(handler), [WorkerSpec(name="w1")], synthesize=False
+        ).async_run("telemetry")
+    )  # type: ignore[arg-type]
+    step = res.steps[0]
+    assert step.prompt_tokens == 5 and step.completion_tokens == 10 and step.total_tokens == 15
+    assert step.duration_ms > 0
+    # No server-reported rate: fallback is completion_tokens / seconds.
+    expected = step.completion_tokens / (step.duration_ms / 1000)
+    assert step.tokens_per_sec == pytest.approx(expected, rel=1e-6)
+    assert (res.total_prompt_tokens, res.total_completion_tokens, res.total_tokens) == (5, 10, 15)

@@ -55,7 +55,9 @@ def test_cli_orchestrate_checkpoint(monkeypatch, capsys, tmp_path) -> None:
     assert captured["goal"] == "audit the repo"
     assert captured["checkpoint_path"] == ckpt
     assert captured["workers"] == ["explorer", "coder", "writer"]
-    assert capsys.readouterr().out.strip() == "done"
+    out = capsys.readouterr().out
+    assert out.splitlines()[0] == "done"
+    assert "step(s)" in out and "tokens" in out
 
 
 def test_cli_orchestrate_resume(monkeypatch, capsys, tmp_path) -> None:
@@ -72,7 +74,9 @@ def test_cli_orchestrate_resume(monkeypatch, capsys, tmp_path) -> None:
     code = cli.main(["orchestrate", "--resume", ckpt])
     assert code == 0
     assert captured["checkpoint_path"] == ckpt
-    assert capsys.readouterr().out.strip() == "resumed"
+    out = capsys.readouterr().out
+    assert out.splitlines()[0] == "resumed"
+    assert "step(s)" in out and "tokens" in out
 
 
 def test_cli_orchestrate_requires_goal(capsys) -> None:

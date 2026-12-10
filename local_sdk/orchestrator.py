@@ -11,6 +11,7 @@ import concurrent.futures
 import json
 import re
 import threading
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -152,6 +153,21 @@ class StepResult:
     parsed: Any = None
     """Parsed JSON payload when :attr:`WorkerSpec.output_schema` is set."""
 
+    duration_ms: float = 0.0
+    """Wall-clock milliseconds spent executing the step (all iterations)."""
+
+    prompt_tokens: int = 0
+    """Total prompt tokens reported across every worker iteration."""
+
+    completion_tokens: int = 0
+    """Total completion tokens reported across every worker iteration."""
+
+    total_tokens: int = 0
+    """Total tokens reported across every worker iteration."""
+
+    tokens_per_sec: float = 0.0
+    """Completion throughput, preferring the server-reported prediction rate."""
+
 
 @dataclass
 class OrchestrationResult:
@@ -171,6 +187,27 @@ class OrchestrationResult:
 
     state: Dict[str, Any] = field(default_factory=dict)
     """Final snapshot of the shared blackboard state."""
+
+    total_duration_ms: float = 0.0
+    """Sum of every step's wall-clock duration in milliseconds."""
+
+    total_prompt_tokens: int = 0
+    """Sum of prompt tokens across all steps."""
+
+    total_completion_tokens: int = 0
+    """Sum of completion tokens across all steps."""
+
+    total_tokens: int = 0
+    """Sum of total tokens across all steps."""
+
+    def summary(self) -> str:
+        """Human-readable one-line telemetry summary of the run."""
+        return (
+            f"{len(self.steps)} step(s) | "
+            f"{self.total_duration_ms:.0f} ms | "
+            f"prompt={self.total_prompt_tokens} completion={self.total_completion_tokens} "
+            f"total={self.total_tokens} tokens"
+        )
 
 
 @dataclass
@@ -390,6 +427,10 @@ class PlannerWorkerOrchestrator:
             result.answer = self._synthesize_answer(goal, result)
         else:
             result.answer = result.steps[-1].output if result.steps else ""
+        result.total_duration_ms = sum(s.duration_ms for s in result.steps)
+        result.total_prompt_tokens = sum(s.prompt_tokens for s in result.steps)
+        result.total_completion_tokens = sum(s.completion_tokens for s in result.steps)
+        result.total_tokens = sum(s.total_tokens for s in result.steps)
         self._emit(
             on_event, OrchestrationEvent(type="final", model=self._planner_model, result=result)
         )
@@ -496,6 +537,10 @@ class PlannerWorkerOrchestrator:
             result.answer = await self._async_synthesize_answer(goal, result)
         else:
             result.answer = result.steps[-1].output if result.steps else ""
+        result.total_duration_ms = sum(s.duration_ms for s in result.steps)
+        result.total_prompt_tokens = sum(s.prompt_tokens for s in result.steps)
+        result.total_completion_tokens = sum(s.completion_tokens for s in result.steps)
+        result.total_tokens = sum(s.total_tokens for s in result.steps)
         self._emit(
             on_event, OrchestrationEvent(type="final", model=self._planner_model, result=result)
         )
@@ -686,6 +731,25 @@ class PlannerWorkerOrchestrator:
         if resolved != len(by_id):
             raise OrchestrationError("planner returned cyclic step dependencies")
 
+    @staticmethod
+    def _step_telemetry(raw: Any, duration_ms: float) -> Tuple[int, int, int, float]:
+        """Extract usage counters and tokens/sec from a raw worker response."""
+        inner = getattr(raw, "raw", raw)
+        if isinstance(inner, dict) and isinstance(inner.get("raw"), dict):
+            inner = inner["raw"]
+        payload = inner if isinstance(inner, dict) else {}
+        usage = payload.get("usage")
+        usage = usage if isinstance(usage, dict) else {}
+        prompt = int(usage.get("prompt_tokens", 0) or 0)
+        completion = int(usage.get("completion_tokens", 0) or 0)
+        total = int(usage.get("total_tokens", 0) or 0)
+        timings = payload.get("timings")
+        timings = timings if isinstance(timings, dict) else {}
+        tps = timings.get("predicted_per_second")
+        if tps is None:
+            tps = completion / (duration_ms / 1000) if duration_ms > 0 and completion else 0.0
+        return prompt, completion, total, float(tps)
+
     async def _async_run_step(
         self,
         step: PlanStep,
@@ -708,6 +772,9 @@ class PlannerWorkerOrchestrator:
         all_calls: List[ToolCall] = []
         revisions = 0
         events: List[OrchestrationEvent] = []
+        t0 = time.perf_counter()
+        prompt_tokens = completion_tokens = total_tokens = 0
+        tokens_per_sec = 0.0
 
         def _on_retry(attempt: int, retry_model: str, err: str) -> None:
             events.append(
@@ -733,6 +800,12 @@ class PlannerWorkerOrchestrator:
                 on_retry=_on_retry,
             )
             all_calls.extend(run.calls)
+            elapsed_ms = (time.perf_counter() - t0) * 1000
+            p, c, t, tps = self._step_telemetry(run.raw or {}, elapsed_ms)
+            prompt_tokens += p
+            completion_tokens += c
+            total_tokens += t
+            tokens_per_sec = tps
 
             parsed, schema_err = self._check_output_schema(worker, run.content)
             if schema_err is not None:
@@ -762,6 +835,11 @@ class PlannerWorkerOrchestrator:
                         tool_calls=all_calls,
                         revisions=revisions,
                         parsed=parsed,
+                        duration_ms=elapsed_ms,
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=completion_tokens,
+                        total_tokens=total_tokens,
+                        tokens_per_sec=tokens_per_sec,
                     ),
                     events,
                 )
@@ -776,6 +854,11 @@ class PlannerWorkerOrchestrator:
                         tool_calls=all_calls,
                         revisions=revisions,
                         parsed=parsed,
+                        duration_ms=elapsed_ms,
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=completion_tokens,
+                        total_tokens=total_tokens,
+                        tokens_per_sec=tokens_per_sec,
                     ),
                     events,
                 )
@@ -873,6 +956,9 @@ class PlannerWorkerOrchestrator:
         all_calls: List[ToolCall] = []
         revisions = 0
         events: List[OrchestrationEvent] = []
+        t0 = time.perf_counter()
+        prompt_tokens = completion_tokens = total_tokens = 0
+        tokens_per_sec = 0.0
 
         def _on_retry(attempt: int, retry_model: str, err: str) -> None:
             events.append(
@@ -898,6 +984,12 @@ class PlannerWorkerOrchestrator:
                 on_retry=_on_retry,
             )
             all_calls.extend(run.calls)
+            elapsed_ms = (time.perf_counter() - t0) * 1000
+            p, c, t, tps = self._step_telemetry(run.raw or {}, elapsed_ms)
+            prompt_tokens += p
+            completion_tokens += c
+            total_tokens += t
+            tokens_per_sec = tps
 
             parsed, schema_err = self._check_output_schema(worker, run.content)
             if schema_err is not None:
@@ -927,6 +1019,11 @@ class PlannerWorkerOrchestrator:
                         tool_calls=all_calls,
                         revisions=revisions,
                         parsed=parsed,
+                        duration_ms=elapsed_ms,
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=completion_tokens,
+                        total_tokens=total_tokens,
+                        tokens_per_sec=tokens_per_sec,
                     ),
                     events,
                 )
@@ -941,6 +1038,11 @@ class PlannerWorkerOrchestrator:
                         tool_calls=all_calls,
                         revisions=revisions,
                         parsed=parsed,
+                        duration_ms=elapsed_ms,
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=completion_tokens,
+                        total_tokens=total_tokens,
+                        tokens_per_sec=tokens_per_sec,
                     ),
                     events,
                 )

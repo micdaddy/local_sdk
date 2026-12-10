@@ -183,6 +183,11 @@ def _encode_result(result: StepResult) -> Dict[str, Any]:
         ],
         "revisions": result.revisions,
         "parsed": result.parsed,
+        "duration_ms": result.duration_ms,
+        "prompt_tokens": result.prompt_tokens,
+        "completion_tokens": result.completion_tokens,
+        "total_tokens": result.total_tokens,
+        "tokens_per_sec": result.tokens_per_sec,
     }
 
 
@@ -216,4 +221,9 @@ def _decode_result(entry: Dict[str, Any]) -> StepResult:
         tool_calls=tool_calls,
         revisions=revisions,
         parsed=entry.get("parsed"),
+        duration_ms=float(entry.get("duration_ms", 0.0) or 0.0),
+        prompt_tokens=int(entry.get("prompt_tokens", 0) or 0),
+        completion_tokens=int(entry.get("completion_tokens", 0) or 0),
+        total_tokens=int(entry.get("total_tokens", 0) or 0),
+        tokens_per_sec=float(entry.get("tokens_per_sec", 0.0) or 0.0),
     )

@@ -91,7 +91,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--edit", action="store_true", help="Allow writing workspace files and running checks."
     )
     agent_p.add_argument(
-        "--max-steps", type=int, default=24, help="Maximum tool-calling steps (default: 24)."
+        "--max-steps", type=int, default=50, help="Maximum tool-calling steps (default: 50)."
     )
     return parser
 
@@ -246,6 +246,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 on_event = None if args.quiet else _print_event
                 result = orch.run(goal, on_event=on_event, checkpoint_path=args.checkpoint)
             print(result.answer)
+            print(result.summary())
             return 0
 
         if args.command == "agent":

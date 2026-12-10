@@ -435,7 +435,11 @@ def run_tool_loop(
         message = (data.get("choices") or [{}])[0].get("message", {})
         result.model = data.get("model", "") or result.model
         result.reasoning = message.get("reasoning_content", "") or result.reasoning
-        result.raw = data
+        # ``_as_dict`` rebuilds a ChatResult into the wire shape but drops the
+        # original payload, so telemetry (usage/timings) would be lost. Keep the
+        # untouched server payload when the client preserved one, otherwise fall
+        # back to the rebuilt dict.
+        result.raw = _as_wire_result(getattr(response, "raw", None) or data)
 
         tool_calls = message.get("tool_calls") or getattr(response, "tool_calls", None) or []
         if not tool_calls:
@@ -529,7 +533,9 @@ async def async_run_tool_loop(
         message = (data.get("choices") or [{}])[0].get("message", {})
         result.model = data.get("model", "") or result.model
         result.reasoning = message.get("reasoning_content", "") or result.reasoning
-        result.raw = data
+        # Preserve the untouched server payload (usage/timings) so telemetry
+        # survives; ``_as_dict`` rebuilds drop it.
+        result.raw = _as_wire_result(getattr(response, "raw", None) or data)
 
         tool_calls = message.get("tool_calls") or getattr(response, "tool_calls", None) or []
         if not tool_calls:
