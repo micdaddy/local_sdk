@@ -40,7 +40,7 @@ def main() -> None:
         checkpoint_path = Path(tmp) / "orchestration.ckpt.json"
 
         print("=== Run with checkpoint ===")
-        result = orch.run(goal, on_event=_log, checkpoint_path=checkpoint_path)
+        orch.run(goal, on_event=_log, checkpoint_path=checkpoint_path)
 
         print("\n=== Resume from checkpoint ===")
         resumed = orch.resume(checkpoint_path, on_event=_log)

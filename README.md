@@ -356,6 +356,17 @@ python -m local_sdk ui
 python -m local_sdk ui --host 127.0.0.1 --port 8090 --no-browser
 ```
 
+New in v0.7.0:
+
+- **Cooperative run cancellation** — the Stop button aborts the browser fetch
+  via `AbortController` and posts `POST /api/cancel` with the run's
+  `X-Run-Id`; the server sets that run's cancellation flag and the SSE stream
+  stops at its next event with a final `cancelled` event.
+- **Saved-checkpoints dropdown (Orchestrate mode)** — `GET /api/checkpoints`
+  scans `.checkpoints/*.json` (or `LOCAL_SDK_CHECKPOINT_DIR`) and lists each
+  checkpoint's goal and completed-step count, so interrupted runs can be
+  resumed straight from the browser without re-running finished steps.
+
 ## Async MCP & Orchestration
 
 `AsyncStdioMCPClient` mirrors `StdioMCPClient` on top of `asyncio.to_thread`, and `PlannerWorkerOrchestrator` supports both live `on_event` progress callbacks (`OrchestrationEvent`) and `await orch.async_run(...)`:

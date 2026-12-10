@@ -3,8 +3,8 @@
 from local_sdk import (
     Client,
     PlannerWorkerOrchestrator,
-    build_workspace_registry,
     WorkerSpec,
+    build_workspace_registry,
 )
 
 
