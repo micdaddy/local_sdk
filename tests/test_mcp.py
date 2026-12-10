@@ -42,6 +42,7 @@ def _start_client(responses: List[str]) -> StdioMCPClient:
 
 # -- MCPToolSpec -----------------------------------------------------------
 
+
 class TestMCPToolSpec:
     def test_to_openai_schema_basic(self):
         spec = MCPToolSpec(
@@ -62,6 +63,7 @@ class TestMCPToolSpec:
 
 
 # -- StdioMCPClient lifecycle -----------------------------------------------
+
 
 class TestStdioMCPClient:
     def test_initialize_handshake(self):
@@ -85,19 +87,22 @@ class TestStdioMCPClient:
     def test_list_tools(self):
         responses = [
             _rpc_response(1, {"protocolVersion": "2024-11-05", "capabilities": {}}),
-            _rpc_response(2, {
-                "tools": [
-                    {
-                        "name": "add",
-                        "description": "Add two numbers",
-                        "inputSchema": {
-                            "type": "object",
-                            "properties": {"a": {"type": "integer"}, "b": {"type": "integer"}},
-                            "required": ["a", "b"],
+            _rpc_response(
+                2,
+                {
+                    "tools": [
+                        {
+                            "name": "add",
+                            "description": "Add two numbers",
+                            "inputSchema": {
+                                "type": "object",
+                                "properties": {"a": {"type": "integer"}, "b": {"type": "integer"}},
+                                "required": ["a", "b"],
+                            },
                         },
-                    },
-                ],
-            }),
+                    ],
+                },
+            ),
         ]
         client = _start_client(responses)
         tools = client.list_tools()
@@ -109,9 +114,12 @@ class TestStdioMCPClient:
     def test_call_tool_success(self):
         responses = [
             _rpc_response(1, {"protocolVersion": "2024-11-05", "capabilities": {}}),
-            _rpc_response(2, {
-                "content": [{"type": "text", "text": "hello world"}],
-            }),
+            _rpc_response(
+                2,
+                {
+                    "content": [{"type": "text", "text": "hello world"}],
+                },
+            ),
         ]
         client = _start_client(responses)
         result = client.call_tool("greet", {"name": "world"})
@@ -120,10 +128,13 @@ class TestStdioMCPClient:
     def test_call_tool_is_error_raises_tool_error(self):
         responses = [
             _rpc_response(1, {"protocolVersion": "2024-11-05", "capabilities": {}}),
-            _rpc_response(2, {
-                "isError": True,
-                "content": [{"type": "text", "text": "something went wrong"}],
-            }),
+            _rpc_response(
+                2,
+                {
+                    "isError": True,
+                    "content": [{"type": "text", "text": "something went wrong"}],
+                },
+            ),
         ]
         client = _start_client(responses)
         with pytest.raises(ToolError, match="something went wrong"):
@@ -141,12 +152,23 @@ class TestStdioMCPClient:
     def test_register_into(self):
         responses = [
             _rpc_response(1, {"protocolVersion": "2024-11-05", "capabilities": {}}),
-            _rpc_response(2, {
-                "tools": [
-                    {"name": "alpha", "description": "First", "inputSchema": {"type": "object"}},
-                    {"name": "beta", "description": "Second", "inputSchema": {"type": "object"}},
-                ],
-            }),
+            _rpc_response(
+                2,
+                {
+                    "tools": [
+                        {
+                            "name": "alpha",
+                            "description": "First",
+                            "inputSchema": {"type": "object"},
+                        },
+                        {
+                            "name": "beta",
+                            "description": "Second",
+                            "inputSchema": {"type": "object"},
+                        },
+                    ],
+                },
+            ),
         ]
         client = _start_client(responses)
         registry = ToolRegistry()
@@ -160,12 +182,15 @@ class TestStdioMCPClient:
     def test_register_into_with_include_filter(self):
         responses = [
             _rpc_response(1, {"protocolVersion": "2024-11-05", "capabilities": {}}),
-            _rpc_response(2, {
-                "tools": [
-                    {"name": "alpha", "inputSchema": {"type": "object"}},
-                    {"name": "beta", "inputSchema": {"type": "object"}},
-                ],
-            }),
+            _rpc_response(
+                2,
+                {
+                    "tools": [
+                        {"name": "alpha", "inputSchema": {"type": "object"}},
+                        {"name": "beta", "inputSchema": {"type": "object"}},
+                    ],
+                },
+            ),
         ]
         client = _start_client(responses)
         registry = ToolRegistry()
@@ -190,3 +215,34 @@ class TestStdioMCPClient:
             client = StdioMCPClient(["fake-server"])
             with pytest.raises(MCPError, match="closed stdout"):
                 client.__enter__()
+
+
+def test_async_stdio_mcp_client_discovers_and_calls_tools() -> None:
+    import asyncio
+
+    from local_sdk import AsyncStdioMCPClient, ToolRegistry
+
+    server = (
+        "import json, sys\n"
+        "for line in sys.stdin:\n"
+        "    m = json.loads(line)\n"
+        "    if 'id' not in m: continue\n"
+        "    if m['method'] == 'initialize': res = {'protocolVersion': '2024-11-05'}\n"
+        "    elif m['method'] == 'tools/list':\n"
+        "        res = {'tools': [{'name': 'ping', 'description': 'Ping', "
+        "'inputSchema': {'type': 'object', 'properties': {'msg': {'type': 'string'}}}}]}\n"
+        "    elif m['method'] == 'tools/call':\n"
+        "        res = {'content': [{'type': 'text', 'text': 'pong:' + m['params']['arguments']['msg']}]}\n"
+        "    sys.stdout.write(json.dumps({'jsonrpc': '2.0', 'id': m['id'], 'result': res}) + '\\n')\n"
+        "    sys.stdout.flush()\n"
+    )
+
+    async def _run() -> None:
+        reg = ToolRegistry()
+        async with AsyncStdioMCPClient([sys.executable, "-u", "-c", server]) as mcp:
+            names = await mcp.register_into(reg, prefix="mcp_")
+            assert names == ["mcp_ping"]
+            out = await reg.adispatch("mcp_ping", {"msg": "hi"})
+            assert out == "pong:hi"
+
+    asyncio.run(_run())

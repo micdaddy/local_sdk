@@ -1,3 +1,5 @@
+import asyncio
+
 """Stdio MCP (Model Context Protocol) client built on the standard library.
 
 Spawns an MCP server as a subprocess, performs the JSON-RPC handshake over
@@ -14,7 +16,64 @@ from typing import Any, Callable, Dict, List, Optional
 from local_sdk.client import ClientError
 from local_sdk.tools import ToolError, ToolRegistry
 
+
+class AsyncStdioMCPClient:
+    """Async counterpart to :class:`StdioMCPClient` backed by :func:`asyncio.to_thread`."""
+
+    def __init__(
+        self,
+        command: Sequence[str],
+        *,
+        env: Optional[Dict[str, str]] = None,
+        cwd: Optional[str] = None,
+    ) -> None:
+        self._sync = StdioMCPClient(command, env=env, cwd=cwd)
+
+    async def __aenter__(self) -> "AsyncStdioMCPClient":
+        await asyncio.to_thread(self._sync.__enter__)
+        return self
+
+    async def __aexit__(self, *exc_info: object) -> None:
+        await asyncio.to_thread(self._sync.__exit__, *exc_info)
+
+    async def list_tools(self) -> List[MCPToolSpec]:
+        """Async counterpart to :meth:`StdioMCPClient.list_tools`."""
+        return await asyncio.to_thread(self._sync.list_tools)
+
+    async def call_tool(self, name: str, arguments: Optional[Dict[str, Any]] = None) -> Any:
+        """Async counterpart to :meth:`StdioMCPClient.call_tool`."""
+        return await asyncio.to_thread(self._sync.call_tool, name, arguments)
+
+    async def register_into(
+        self,
+        registry: ToolRegistry,
+        *,
+        prefix: str = "",
+        include: Optional[Sequence[str]] = None,
+    ) -> List[str]:
+        """Discover MCP tools asynchronously and register async handlers into *registry*."""
+        specs = await self.list_tools()
+        registered: List[str] = []
+        for spec in specs:
+            if include is not None and spec.name not in include:
+                continue
+            full_name = f"{prefix}{spec.name}"
+            schema = spec.to_openai_schema(prefix=prefix)
+            fn = self._make_async_dispatcher(spec.name)
+            registry.register(fn, name=full_name, schema=schema)
+            registered.append(full_name)
+        return registered
+
+    def _make_async_dispatcher(self, tool_name: str) -> Callable[..., Any]:
+        async def _dispatch(**kwargs: Any) -> Any:
+            return await self.call_tool(tool_name, kwargs)
+
+        _dispatch.__name__ = tool_name
+        return _dispatch
+
+
 __all__ = [
+    "AsyncStdioMCPClient",
     "MCPError",
     "MCPToolSpec",
     "StdioMCPClient",
@@ -87,11 +146,14 @@ class StdioMCPClient:
         except Exception as exc:
             raise MCPError(f"failed to start MCP server: {exc}") from exc
 
-        self._send_request("initialize", {
-            "protocolVersion": self.PROTOCOL_VERSION,
-            "capabilities": {},
-            "clientInfo": {"name": "local_sdk", "version": "0.1.0"},
-        })
+        self._send_request(
+            "initialize",
+            {
+                "protocolVersion": self.PROTOCOL_VERSION,
+                "capabilities": {},
+                "clientInfo": {"name": "local_sdk", "version": "0.1.0"},
+            },
+        )
         self._send_notification("notifications/initialized", {})
         return self
 
@@ -115,11 +177,13 @@ class StdioMCPClient:
         tools_raw = result.get("tools", []) if isinstance(result, dict) else []
         specs: List[MCPToolSpec] = []
         for t in tools_raw:
-            specs.append(MCPToolSpec(
-                name=t.get("name", ""),
-                description=t.get("description", ""),
-                input_schema=t.get("inputSchema", {}),
-            ))
+            specs.append(
+                MCPToolSpec(
+                    name=t.get("name", ""),
+                    description=t.get("description", ""),
+                    input_schema=t.get("inputSchema", {}),
+                )
+            )
         return specs
 
     def call_tool(self, name: str, arguments: Optional[Dict[str, Any]] = None) -> Any:
@@ -127,10 +191,13 @@ class StdioMCPClient:
 
         Raises :class:`ToolError` when the server responds with ``isError: true``.
         """
-        result = self._send_request("tools/call", {
-            "name": name,
-            "arguments": arguments or {},
-        })
+        result = self._send_request(
+            "tools/call",
+            {
+                "name": name,
+                "arguments": arguments or {},
+            },
+        )
         if isinstance(result, dict) and result.get("isError"):
             text_parts = [
                 block.get("text", "")
@@ -175,8 +242,10 @@ class StdioMCPClient:
 
     def _make_dispatcher(self, tool_name: str) -> Callable[..., Any]:
         """Return a callable that forwards to :meth:`call_tool`."""
+
         def _dispatch(**kwargs: Any) -> Any:
             return self.call_tool(tool_name, kwargs)
+
         _dispatch.__name__ = tool_name
         return _dispatch
 
@@ -234,14 +303,68 @@ class StdioMCPClient:
             if msg.get("id") == expected_id:
                 if "error" in msg:
                     err = msg["error"]
-                    raise MCPError(
-                        f"MCP error {err.get('code', '?')}: {err.get('message', '?')}"
-                    )
+                    raise MCPError(f"MCP error {err.get('code', '?')}: {err.get('message', '?')}")
                 return msg.get("result")
             # Notifications or responses to other ids are silently skipped.
 
 
+class AsyncStdioMCPClient:
+    """Async counterpart to :class:`StdioMCPClient` backed by :func:`asyncio.to_thread`."""
+
+    def __init__(
+        self,
+        command: Sequence[str],
+        *,
+        env: Optional[Dict[str, str]] = None,
+        cwd: Optional[str] = None,
+    ) -> None:
+        self._sync = StdioMCPClient(command, env=env, cwd=cwd)
+
+    async def __aenter__(self) -> "AsyncStdioMCPClient":
+        await asyncio.to_thread(self._sync.__enter__)
+        return self
+
+    async def __aexit__(self, *exc_info: object) -> None:
+        await asyncio.to_thread(self._sync.__exit__, *exc_info)
+
+    async def list_tools(self) -> List[MCPToolSpec]:
+        """Async counterpart to :meth:`StdioMCPClient.list_tools`."""
+        return await asyncio.to_thread(self._sync.list_tools)
+
+    async def call_tool(self, name: str, arguments: Optional[Dict[str, Any]] = None) -> Any:
+        """Async counterpart to :meth:`StdioMCPClient.call_tool`."""
+        return await asyncio.to_thread(self._sync.call_tool, name, arguments)
+
+    async def register_into(
+        self,
+        registry: ToolRegistry,
+        *,
+        prefix: str = "",
+        include: Optional[Sequence[str]] = None,
+    ) -> List[str]:
+        """Discover MCP tools asynchronously and register async handlers into *registry*."""
+        specs = await self.list_tools()
+        registered: List[str] = []
+        for spec in specs:
+            if include is not None and spec.name not in include:
+                continue
+            full_name = f"{prefix}{spec.name}"
+            schema = spec.to_openai_schema(prefix=prefix)
+            fn = self._make_async_dispatcher(spec.name)
+            registry.register(fn, name=full_name, schema=schema)
+            registered.append(full_name)
+        return registered
+
+    def _make_async_dispatcher(self, tool_name: str) -> Callable[..., Any]:
+        async def _dispatch(**kwargs: Any) -> Any:
+            return await self.call_tool(tool_name, kwargs)
+
+        _dispatch.__name__ = tool_name
+        return _dispatch
+
+
 __all__ = [
+    "AsyncStdioMCPClient",
     "MCPError",
     "MCPToolSpec",
     "StdioMCPClient",

@@ -9,7 +9,7 @@ from local_sdk.client import (
     TimeoutError,
     detect_image_mime,
 )
-from local_sdk.mcp import MCPError, MCPToolSpec, StdioMCPClient
+from local_sdk.mcp import AsyncStdioMCPClient, MCPError, MCPToolSpec, StdioMCPClient
 from local_sdk.models import Model, ModelSpec, get_model, list_models
 from local_sdk.orchestrator import (
     OrchestrationError,
@@ -40,6 +40,7 @@ __all__ = [
     "Client",
     "ClientError",
     "HTTPError",
+    "AsyncStdioMCPClient",
     "MCPError",
     "MCPToolSpec",
     "Model",
