@@ -219,6 +219,7 @@ class TestStdioMCPClient:
 
 def test_async_stdio_mcp_client_discovers_and_calls_tools() -> None:
     import asyncio
+    import sys
 
     from local_sdk import AsyncStdioMCPClient, ToolRegistry
 
