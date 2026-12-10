@@ -13,6 +13,7 @@ from local_sdk.mcp import MCPError, MCPToolSpec, StdioMCPClient
 from local_sdk.models import Model, ModelSpec, get_model, list_models
 from local_sdk.orchestrator import (
     OrchestrationError,
+    OrchestrationEvent,
     OrchestrationResult,
     PlannerWorkerOrchestrator,
     PlanStep,
@@ -44,6 +45,8 @@ __all__ = [
     "Model",
     "ModelSpec",
     "OrchestrationError",
+    "OrchestrationEvent",
+    "OrchestrationEvent",
     "OrchestrationResult",
     "PlanStep",
     "PlannerWorkerOrchestrator",

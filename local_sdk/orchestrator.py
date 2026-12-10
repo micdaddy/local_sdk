@@ -7,7 +7,7 @@ registered for it, and the planner's JSON is validated before anything runs.
 """
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
@@ -17,11 +17,14 @@ from local_sdk.tools import (
     ToolCall,
     ToolRegistry,
     ToolRunResult,
+    async_run_tool_loop,
     run_tool_loop,
 )
 
 __all__ = [
     "OrchestrationError",
+    "OrchestrationEvent",
+    "OrchestrationEvent",
     "OrchestrationResult",
     "PlanStep",
     "PlannerWorkerOrchestrator",
@@ -101,6 +104,64 @@ class StepResult:
 
 
 @dataclass
+class OrchestrationEvent:
+    """Progress event emitted during :meth:`PlannerWorkerOrchestrator.run`."""
+
+    type: str
+    """Event kind: ``plan_ready``, ``step_start``, ``step_done``, or ``final``."""
+
+    plan: Optional[List[PlanStep]] = None
+    """Populated on ``plan_ready``."""
+
+    step: Optional[PlanStep] = None
+    """Populated on ``step_start`` and ``step_done``."""
+
+    model: str = ""
+    """Resolved model name associated with the event."""
+
+    step_result: Optional[StepResult] = None
+    """Populated on ``step_done``."""
+
+    result: Optional[OrchestrationResult] = None
+    """Populated on ``final``."""
+
+
+@dataclass
+class OrchestrationEvent:
+    """Progress event emitted during :meth:`PlannerWorkerOrchestrator.run`."""
+
+    type: str
+    """Event kind: ``plan_ready``, ``step_start``, ``step_done``, or ``final``."""
+
+    plan: Optional[List[PlanStep]] = None
+    """Populated on ``plan_ready``."""
+
+    step: Optional[PlanStep] = None
+    """Populated on ``step_start`` and ``step_done``."""
+
+    model: str = ""
+    """Resolved model name associated with the event."""
+
+    step_result: Optional[StepResult] = None
+    """Populated on ``step_done``."""
+
+    result: Optional[OrchestrationResult] = None
+    """Populated on ``final``."""
+
+
+@dataclass
+class OrchestrationEvent:
+    "Progress event emitted during orchestration."
+
+    type: str
+    plan: Optional[List[PlanStep]] = None
+    step: Optional[PlanStep] = None
+    model: str = ""
+    step_result: Optional[StepResult] = None
+    result: Optional[OrchestrationResult] = None
+
+
+@dataclass
 class OrchestrationResult:
     """Outcome of :meth:`PlannerWorkerOrchestrator.run`."""
 
@@ -148,9 +209,7 @@ class PlannerWorkerOrchestrator:
         if not self._workers:
             raise OrchestrationError("at least one worker is required")
 
-        self._planner_model = planner_model or route(
-            _PLANNING_TASK, prefer_reasoning=True
-        ).name
+        self._planner_model = planner_model or route(_PLANNING_TASK, prefer_reasoning=True).name
         self._max_plan_steps = max_plan_steps
         self._synthesize = synthesize
 
@@ -181,8 +240,7 @@ class PlannerWorkerOrchestrator:
             raise OrchestrationError("planner returned no steps")
         if len(raw_steps) > self._max_plan_steps:
             raise OrchestrationError(
-                f"planner returned {len(raw_steps)} steps; max_plan_steps is "
-                f"{self._max_plan_steps}"
+                f"planner returned {len(raw_steps)} steps; max_plan_steps is {self._max_plan_steps}"
             )
 
         steps: List[PlanStep] = []
@@ -196,28 +254,183 @@ class PlannerWorkerOrchestrator:
             if worker_name not in self._workers:
                 known = ", ".join(sorted(self._workers))
                 raise OrchestrationError(
-                    f"planner referenced unknown worker {worker_name!r}; "
-                    f"expected one of: {known}"
+                    f"planner referenced unknown worker {worker_name!r}; expected one of: {known}"
                 )
-            steps.append(
-                PlanStep(step_id=index, worker=worker_name, instruction=instruction)
-            )
+            steps.append(PlanStep(step_id=index, worker=worker_name, instruction=instruction))
         return steps
 
-    def run(self, goal: str) -> OrchestrationResult:
+    def run(
+        self,
+        goal: str,
+        *,
+        on_event: Optional[Callable[[OrchestrationEvent], None]] = None,
+    ) -> OrchestrationResult:
         """Plan *goal*, execute every step, and synthesize a final answer."""
         plan = self.plan(goal)
+        self._emit(
+            on_event,
+            OrchestrationEvent(type="plan_ready", plan=list(plan), model=self._planner_model),
+        )
         result = OrchestrationResult(goal=goal, plan=plan)
 
         for step in plan:
+            worker_model = self._resolve_model(self._workers[step.worker])
+            self._emit(
+                on_event, OrchestrationEvent(type="step_start", step=step, model=worker_model)
+            )
             step_result = self._run_step(step, result.steps)
             result.steps.append(step_result)
+            self._emit(
+                on_event,
+                OrchestrationEvent(
+                    type="step_done",
+                    step=step,
+                    model=step_result.model,
+                    step_result=step_result,
+                ),
+            )
 
         if self._synthesize:
             result.answer = self._synthesize_answer(goal, result)
         else:
             result.answer = result.steps[-1].output if result.steps else ""
+        self._emit(
+            on_event, OrchestrationEvent(type="final", model=self._planner_model, result=result)
+        )
         return result
+
+    async def async_plan(self, goal: str) -> List[PlanStep]:
+        """Async counterpart to :meth:`plan` for :class:`~local_sdk.client.AsyncClient`."""
+        if not goal.strip():
+            raise OrchestrationError("goal must not be empty")
+
+        response = await self._client.chat(
+            self._planner_messages(goal),
+            model=self._planner_model,
+        )
+        return self._parse_plan(response)
+
+    async def async_run(
+        self,
+        goal: str,
+        *,
+        on_event: Optional[Callable[[OrchestrationEvent], None]] = None,
+    ) -> OrchestrationResult:
+        """Async counterpart to :meth:`run` for :class:`~local_sdk.client.AsyncClient`."""
+        plan = await self.async_plan(goal)
+        self._emit(
+            on_event,
+            OrchestrationEvent(type="plan_ready", plan=list(plan), model=self._planner_model),
+        )
+        result = OrchestrationResult(goal=goal, plan=plan)
+
+        for step in plan:
+            worker_model = self._resolve_model(self._workers[step.worker])
+            self._emit(
+                on_event, OrchestrationEvent(type="step_start", step=step, model=worker_model)
+            )
+            step_result = await self._async_run_step(step, result.steps)
+            result.steps.append(step_result)
+            self._emit(
+                on_event,
+                OrchestrationEvent(
+                    type="step_done",
+                    step=step,
+                    model=step_result.model,
+                    step_result=step_result,
+                ),
+            )
+
+        if self._synthesize:
+            result.answer = await self._async_synthesize_answer(goal, result)
+        else:
+            result.answer = result.steps[-1].output if result.steps else ""
+        self._emit(
+            on_event, OrchestrationEvent(type="final", model=self._planner_model, result=result)
+        )
+        return result
+
+    @staticmethod
+    def _emit(
+        on_event: Optional[Callable[[OrchestrationEvent], None]],
+        event: OrchestrationEvent,
+    ) -> None:
+        """Invoke *on_event* when provided."""
+        if on_event is not None:
+            on_event(event)
+
+    def _parse_plan(self, response: Any) -> List[PlanStep]:
+        """Validate a planner response into ordered :class:`PlanStep` items."""
+        payload = self._extract_json(response)
+        raw_steps = payload.get("steps")
+        if not isinstance(raw_steps, list) or not raw_steps:
+            raise OrchestrationError("planner returned no steps")
+        if len(raw_steps) > self._max_plan_steps:
+            raise OrchestrationError(
+                f"planner returned {len(raw_steps)} steps; max_plan_steps is {self._max_plan_steps}"
+            )
+
+        steps: List[PlanStep] = []
+        for index, raw in enumerate(raw_steps, start=1):
+            if not isinstance(raw, dict):
+                raise OrchestrationError(f"plan step {index} is not an object")
+            worker_name = str(raw.get("worker", "")).strip()
+            instruction = str(raw.get("instruction", "")).strip()
+            if not instruction:
+                raise OrchestrationError(f"plan step {index} has no instruction")
+            if worker_name not in self._workers:
+                known = ", ".join(sorted(self._workers))
+                raise OrchestrationError(
+                    f"planner referenced unknown worker {worker_name!r}; expected one of: {known}"
+                )
+            steps.append(PlanStep(step_id=index, worker=worker_name, instruction=instruction))
+        return steps
+
+    async def _async_run_step(self, step: PlanStep, prior: Sequence[StepResult]) -> StepResult:
+        """Async counterpart to :meth:`_run_step`."""
+        worker = self._workers[step.worker]
+        registry = self._scoped_registry(worker)
+        prompt = self._step_prompt(step, prior)
+
+        run: ToolRunResult = await async_run_tool_loop(
+            self._client,
+            prompt,
+            registry,
+            max_steps=worker.max_steps,
+            model=self._resolve_model(worker),
+            system=self._worker_system(worker),
+        )
+        return StepResult(
+            step=step,
+            model=run.model,
+            output=run.content,
+            tool_calls=list(run.calls),
+        )
+
+    async def _async_synthesize_answer(self, goal: str, result: OrchestrationResult) -> str:
+        """Async counterpart to :meth:`_synthesize_answer`."""
+        transcript = [
+            {
+                "step": item.step.step_id,
+                "worker": item.step.worker,
+                "output": item.output,
+            }
+            for item in result.steps
+        ]
+        response = await self._client.chat(
+            [
+                {
+                    "role": "system",
+                    "content": "Answer the goal using the step results. Reply with text only.",
+                },
+                {
+                    "role": "user",
+                    "content": json.dumps({"goal": goal, "results": transcript}, default=str),
+                },
+            ],
+            model=self._planner_model,
+        )
+        return self._extract_text(response)
 
     # -- internals --------------------------------------------------------
 
@@ -247,9 +460,7 @@ class PlannerWorkerOrchestrator:
             {"role": "user", "content": user},
         ]
 
-    def _run_step(
-        self, step: PlanStep, prior: Sequence[StepResult]
-    ) -> StepResult:
+    def _run_step(self, step: PlanStep, prior: Sequence[StepResult]) -> StepResult:
         """Execute one plan step, feeding prior outputs in as context."""
         worker = self._workers[step.worker]
         registry = self._scoped_registry(worker)
@@ -282,9 +493,7 @@ class PlannerWorkerOrchestrator:
                 }
                 for item in prior
             ]
-            parts.append(
-                "Results from earlier steps:\n" + json.dumps(context, default=str)
-            )
+            parts.append("Results from earlier steps:\n" + json.dumps(context, default=str))
         parts.append(f"Step {step.step_id}: {step.instruction}")
         return "\n\n".join(parts)
 
@@ -312,9 +521,7 @@ class PlannerWorkerOrchestrator:
         scoped = ToolRegistry()
         for name in worker.allowed_tools:
             if name not in source:
-                raise OrchestrationError(
-                    f"worker {worker.name!r} allows unknown tool {name!r}"
-                )
+                raise OrchestrationError(f"worker {worker.name!r} allows unknown tool {name!r}")
             # Re-register the source callable under the same name so the scoped
             # registry keeps the schema the planner was told about.
             scoped.register(source.dispatch, name=name)
@@ -338,9 +545,7 @@ class PlannerWorkerOrchestrator:
                 },
                 {
                     "role": "user",
-                    "content": json.dumps(
-                        {"goal": goal, "results": transcript}, default=str
-                    ),
+                    "content": json.dumps({"goal": goal, "results": transcript}, default=str),
                 },
             ],
             model=self._planner_model,
@@ -358,9 +563,7 @@ class PlannerWorkerOrchestrator:
         try:
             payload = json.loads(text)
         except (json.JSONDecodeError, ValueError) as exc:
-            raise OrchestrationError(
-                f"planner did not return valid JSON: {text!r}"
-            ) from exc
+            raise OrchestrationError(f"planner did not return valid JSON: {text!r}") from exc
         if not isinstance(payload, dict):
             raise OrchestrationError(
                 f"planner JSON must be an object, got {type(payload).__name__}"

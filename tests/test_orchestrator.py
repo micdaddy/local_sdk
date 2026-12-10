@@ -400,3 +400,43 @@ class TestRun:
         assert isinstance(result.steps[0], StepResult)
         assert result.steps[0].step == result.plan[0]
         assert result.steps[0].model == "qwen4"
+
+
+class FakeAsyncClient:
+    def __init__(self, responses):
+        self._responses = list(responses)
+
+    async def chat(self, messages, **kwargs):
+        return self._responses.pop(0)
+
+
+def test_run_emits_progress_events_in_order() -> None:
+    events = []
+    client = FakeClient(
+        [
+            ChatResult(content=_plan_payload(("a", "go")), model=PLANNER_MODEL),
+            ChatResult(content="facts", model="qwen4"),
+            ChatResult(content="final", model=PLANNER_MODEL),
+        ]
+    )
+    orch = _orchestrator(client, [WorkerSpec(name="a")])
+    orch.run("go", on_event=events.append)
+    assert [e.type for e in events] == ["plan_ready", "step_start", "step_done", "final"]
+    assert events[-1].result is not None and events[-1].result.answer == "final"
+
+
+def test_async_run_executes_plan_and_emits_events() -> None:
+    import asyncio
+
+    events = []
+    client = FakeAsyncClient(
+        [
+            ChatResult(content=_plan_payload(("a", "step 1")), model=PLANNER_MODEL),
+            ChatResult(content="out", model="qwen4"),
+            ChatResult(content="async ok", model=PLANNER_MODEL),
+        ]
+    )
+    orch = PlannerWorkerOrchestrator(client, [WorkerSpec(name="a")])
+    result = asyncio.run(orch.async_run("async goal", on_event=events.append))
+    assert result.answer == "async ok"
+    assert [e.type for e in events] == ["plan_ready", "step_start", "step_done", "final"]
