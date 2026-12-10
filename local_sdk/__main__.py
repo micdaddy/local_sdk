@@ -4,6 +4,7 @@ import argparse
 import sys
 from typing import List, Optional
 
+from local_sdk.agent import run_workspace_agent
 from local_sdk.client import Client, ClientError
 from local_sdk.models import (
     ModelSpec,
@@ -59,6 +60,14 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     scan_p.add_argument("--save", action="store_true", help="Persist scanned models to file.")
     scan_p.add_argument("--file", default=None, help="Target JSON config path.")
+
+    agent_p = sub.add_parser("agent", help="Run a workspace inspection agent with tools.")
+    agent_p.add_argument("prompt", nargs="*", help="Task or question for the agent.")
+    agent_p.add_argument("-m", "--model", default="qwen4", help="Model name or alias.")
+    agent_p.add_argument("--show-reasoning", action="store_true", help="Print thinking tokens.")
+    agent_p.add_argument(
+        "--edit", action="store_true", help="Allow writing workspace files and running checks."
+    )
     return parser
 
 
@@ -146,11 +155,34 @@ def main(argv: Optional[List[str]] = None) -> int:
             names = ", ".join(s.name for s in found) if found else "(none new)"
             print(f"Scanned: {names}")
             return 0
+        if args.command == "agent":
+            task = " ".join(args.prompt) or "Check git status and summarize recent changes."
+            run_workspace_agent(
+                task,
+                model=args.model,
+                base_url=args.base_url,
+                api_key=args.api_key,
+                show_reasoning=args.show_reasoning,
+                allow_edit=args.edit,
+            )
+            return 0
     except ClientError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
     return 0
+
+
+def main_qwen4(argv: Optional[List[str]] = None) -> int:
+    """Convenience entry point for ``qwen4`` workspace agent."""
+    raw = sys.argv[1:] if argv is None else argv
+    return main(["agent", "--model", "qwen4", *raw])
+
+
+def main_qwen4_think(argv: Optional[List[str]] = None) -> int:
+    """Convenience entry point for ``qwen4-think`` reasoning workspace agent."""
+    raw = sys.argv[1:] if argv is None else argv
+    return main(["agent", "--model", "qwen4-think", "--show-reasoning", *raw])
 
 
 if __name__ == "__main__":

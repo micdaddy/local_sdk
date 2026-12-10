@@ -7,6 +7,7 @@ matter of adding one :class:`ModelSpec` to ``_REGISTRY``.
 import json
 import os
 import re
+import threading
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -119,16 +120,37 @@ _REGISTRY: Dict[str, ModelSpec] = {
     )
 }
 
+_REGISTRY_LOCK = threading.Lock()
+"""Guards mutations and snapshot reads of :data:`_REGISTRY`."""
+
+
+def _coerce_str_tuple(value: Any) -> tuple:
+    """Coerce a JSON value into a tuple of non-empty stripped strings.
+
+    A bare string (e.g. ``"aliases": "q5"``) becomes a one-element tuple
+    instead of being exploded character by character.
+    """
+    if value is None:
+        return ()
+    if isinstance(value, str):
+        stripped = value.strip()
+        return (stripped,) if stripped else ()
+    if isinstance(value, (list, tuple)):
+        return tuple(str(v).strip() for v in value if str(v).strip())
+    return ()
+
 
 def register_model(spec: ModelSpec) -> ModelSpec:
     """Register or replace *spec* in the global model registry."""
-    _REGISTRY[spec.name] = spec
+    with _REGISTRY_LOCK:
+        _REGISTRY[spec.name] = spec
     return spec
 
 
 def unregister_model(name: str) -> None:
     """Remove *name* from the registry if present."""
-    _REGISTRY.pop(name, None)
+    with _REGISTRY_LOCK:
+        _REGISTRY.pop(name, None)
 
 
 def load_models_file(path: Optional[Union[str, Path]] = None) -> List[ModelSpec]:
@@ -143,17 +165,24 @@ def load_models_file(path: Optional[Union[str, Path]] = None) -> List[ModelSpec]
     file_path = Path(target)
     if not file_path.is_file():
         return []
-    raw = json.loads(file_path.read_text(encoding="utf-8"))
+    try:
+        raw = json.loads(file_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"invalid JSON in {file_path}: {exc}") from exc
     entries = raw.get("models", raw) if isinstance(raw, dict) else raw
+    if not isinstance(entries, list):
+        raise ValueError(f"expected a list of models in {file_path}")
     loaded: List[ModelSpec] = []
-    for item in entries:
+    for idx, item in enumerate(entries):
+        if not isinstance(item, dict) or not str(item.get("name", "")).strip():
+            raise ValueError(f"model entry {idx} in {file_path} must be an object with 'name'")
         spec = ModelSpec(
-            name=item["name"],
-            aliases=tuple(item.get("aliases", ())),
+            name=str(item["name"]).strip(),
+            aliases=_coerce_str_tuple(item.get("aliases")),
             reasoning=bool(item.get("reasoning", False)),
             default_max_tokens=item.get("default_max_tokens"),
             default_temperature=item.get("default_temperature"),
-            tags=tuple(item.get("tags", ("chat",))),
+            tags=_coerce_str_tuple(item.get("tags")) or ("chat",),
             supports_tools=bool(item.get("supports_tools", True)),
         )
         loaded.append(register_model(spec))
@@ -190,7 +219,8 @@ def auto_model_roots() -> List[Path]:
     if os.name == "nt":
         import ctypes
 
-        mask = ctypes.windll.kernel32.GetLogicalDrives()
+        windll = getattr(ctypes, "windll", None)
+        mask = windll.kernel32.GetLogicalDrives() if windll is not None else 0
         for idx in range(26):
             if mask & (1 << idx):
                 drive = Path(f"{chr(ord('A') + idx)}:\\")
@@ -198,10 +228,15 @@ def auto_model_roots() -> List[Path]:
                     _add(drive / sub)
     else:
         for base in (Path("/mnt"), Path("/media"), Path("/Volumes")):
-            if base.is_dir():
-                for mount in base.iterdir():
-                    for sub in _COMMON_DIR_NAMES:
-                        _add(mount / sub)
+            try:
+                if not base.is_dir():
+                    continue
+                mounts = list(base.iterdir())
+            except OSError:
+                continue
+            for mount in mounts:
+                for sub in _COMMON_DIR_NAMES:
+                    _add(mount / sub)
 
     home = Path.home()
     for sub in (
@@ -238,13 +273,30 @@ def save_model_to_file(spec: ModelSpec, path: Optional[Union[str, Path]] = None)
     if spec.default_temperature is not None:
         entry["default_temperature"] = spec.default_temperature
     entries = [e for e in entries if e.get("name") != spec.name] + [entry]
-    tmp = file_path.with_suffix(file_path.suffix + ".tmp")
-    tmp.write_text(json.dumps(entries, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, file_path)
+    tmp = file_path.with_name(f".{file_path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        tmp.write_text(json.dumps(entries, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, file_path)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise
     return file_path
 
 
 _SHARD_RE = re.compile(r"-\d{5}-of-\d{5}$", re.IGNORECASE)
+
+
+def _hf_snapshot_name(dirpath: Path) -> Optional[str]:
+    """Extract a model name from a Hugging Face hub snapshot directory.
+
+    ``.../models--org--name/snapshots/<revision>`` resolves to ``org/name``.
+    Returns ``None`` when *dirpath* is not an HF snapshot directory.
+    """
+    parent = dirpath.parent
+    if parent.name == "snapshots" and parent.parent.name.startswith("models--"):
+        hub = parent.parent.name
+        return hub[len("models--") :].replace("--", "/")
+    return None
 
 
 def _infer_spec(name: str, default_tags: tuple) -> ModelSpec:
@@ -294,8 +346,11 @@ def scan_model_paths(
                     stem = _SHARD_RE.sub("", Path(f).stem)
                     if stem not in seen:
                         seen.append(stem)
-            elif "config.json" in filenames and Path(dirpath) != root:
-                name = Path(dirpath).name
+            elif "config.json" in filenames and (
+                Path(dirpath) != root
+                or (root.parent != root and root.name not in _COMMON_DIR_NAMES)
+            ):
+                name = _hf_snapshot_name(Path(dirpath)) or Path(dirpath).name
                 if name not in seen:
                     seen.append(name)
 
@@ -340,12 +395,15 @@ def discover_models(
 
 def list_models() -> tuple:
     """Return every registered model, in registry order."""
-    return tuple(_REGISTRY[name] for name in _REGISTRY)
+    with _REGISTRY_LOCK:
+        return tuple(_REGISTRY.values())
 
 
 def get_model(name: str) -> ModelSpec:
     """Resolve *name* (or an alias) to a :class:`ModelSpec`."""
-    for spec in _REGISTRY.values():
+    with _REGISTRY_LOCK:
+        specs = list(_REGISTRY.values())
+    for spec in specs:
         if spec.matches(name):
             return spec
     known = ", ".join(sorted(_REGISTRY))
@@ -364,13 +422,16 @@ def route(
     Falls back to ``qwen4`` when nothing matches, so routing never fails on a
     tag typo.
     """
-    candidates = [
-        spec
-        for spec in _REGISTRY.values()
-        if task in spec.tags and (not require_tools or spec.supports_tools)
-    ]
-    if not candidates:
-        return get_model("qwen4")
+    with _REGISTRY_LOCK:
+        candidates = [
+            spec
+            for spec in _REGISTRY.values()
+            if task in spec.tags and (not require_tools or spec.supports_tools)
+        ]
+        if not candidates:
+            if "qwen4" in _REGISTRY:
+                return _REGISTRY["qwen4"]
+            return next(iter(_REGISTRY.values()), ModelSpec(name="qwen4"))
 
     if prefer_reasoning:
         for spec in candidates:

@@ -1,0 +1,188 @@
+"""Reusable workspace toolset and CLI agent for local_sdk."""
+
+import ast
+import subprocess
+from pathlib import Path
+from typing import List, Optional
+
+from local_sdk.client import Client
+from local_sdk.tools import ToolRegistry, stream_tool_loop
+
+_IGNORE_DIRS = {".git", "__pycache__", ".venv", "venv", ".pytest_cache", ".ruff_cache"}
+
+
+def build_workspace_registry(
+    root: Optional[Path] = None, *, allow_edit: bool = False
+) -> ToolRegistry:
+    """Build a :class:`ToolRegistry` of workspace inspection and verification tools."""
+    ws = (root or Path.cwd()).resolve()
+
+    def _resolve_safe(rel_path: str) -> Optional[Path]:
+        target = (ws / rel_path).resolve()
+        return target if (ws in target.parents or target == ws) else None
+
+    def repo_map(subpath: str = ".", include_symbols: bool = True) -> str:
+        """Show workspace file tree and top-level Python class/def signatures."""
+        base = _resolve_safe(subpath)
+        if base is None or not base.exists():
+            return f"error: invalid path {subpath!r}"
+        out: List[str] = []
+        files = [base] if base.is_file() else sorted(p for p in base.rglob("*") if p.is_file())
+        for p in files:
+            if any(part in _IGNORE_DIRS or part.endswith(".egg-info") for part in p.parts):
+                continue
+            rel = str(p.relative_to(ws))
+            if include_symbols and p.suffix == ".py":
+                try:
+                    tree = ast.parse(p.read_text(encoding="utf-8", errors="replace"))
+                    syms = [
+                        f"{'class' if isinstance(n, ast.ClassDef) else 'def'} {n.name}"
+                        for n in tree.body
+                        if isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+                    ]
+                    out.append(f"{rel} ({', '.join(syms)})" if syms else rel)
+                except SyntaxError:
+                    out.append(rel)
+            else:
+                out.append(rel)
+            if len(out) >= 150:
+                out.append("... (truncated)")
+                break
+        return "\n".join(out) or "(empty)"
+
+    def read_symbol(path: str, symbol: str) -> str:
+        """Extract exact source lines of a class, function, or method by name."""
+        target = _resolve_safe(path)
+        if target is None or not target.is_file():
+            return f"error: {path} not found"
+        src = target.read_text(encoding="utf-8", errors="replace")
+        lines = src.splitlines()
+        try:
+            tree = ast.parse(src)
+        except SyntaxError as exc:
+            return f"error: syntax error in {path}: {exc}"
+        matches: List[str] = []
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+                and node.name == symbol
+            ):
+                start, end = node.lineno, getattr(node, "end_lineno", node.lineno) or node.lineno
+                matches.append(
+                    "\n".join(f"{i}: {ln}" for i, ln in enumerate(lines[start - 1 : end], start))
+                )
+        return "\n\n---\n\n".join(matches) if matches else f"symbol {symbol!r} not found in {path}"
+
+    def read_file(path: str, start_line: int = 1, end_line: Optional[int] = None) -> str:
+        """Read numbered lines from a file in the workspace."""
+        target = _resolve_safe(path)
+        if target is None or not target.is_file():
+            return f"error: {path} not found"
+        stop = end_line if end_line is not None else start_line + 299
+        lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
+        return "\n".join(
+            f"{i}: {ln}" for i, ln in enumerate(lines[start_line - 1 : stop], start_line)
+        )
+
+    def search_text(query: str, path: str = ".") -> str:
+        """Search for exact substring *query* across workspace files."""
+        base = _resolve_safe(path)
+        if base is None or not base.exists():
+            return f"error: invalid path {path!r}"
+        hits: List[str] = []
+        files = [base] if base.is_file() else sorted(p for p in base.rglob("*") if p.is_file())
+        for p in files:
+            if any(part in _IGNORE_DIRS or part.endswith(".egg-info") for part in p.parts):
+                continue
+            for idx, ln in enumerate(
+                p.read_text(encoding="utf-8", errors="replace").splitlines(), 1
+            ):
+                if query in ln:
+                    hits.append(f"{p.relative_to(ws)}:{idx}: {ln.strip()}")
+                    if len(hits) >= 60:
+                        return "\n".join(hits)
+        return "\n".join(hits) or "(no matches)"
+
+    def git_inspect(mode: str = "diff", target: str = "") -> str:
+        """Inspect git state: mode is 'status', 'diff', 'staged', or 'log'."""
+        if mode == "status":
+            cmd = ["git", "status", "-s"]
+        elif mode == "staged":
+            cmd = ["git", "diff", "--cached"] + ([target] if target else [])
+        elif mode == "log":
+            cmd = ["git", "log", "-n", "10", "--oneline"]
+        else:
+            status = subprocess.check_output(["git", "status", "-s"], cwd=ws, text=True)
+            diff = subprocess.check_output(
+                ["git", "diff"] + ([target] if target else []), cwd=ws, text=True
+            )
+            return f"=== STATUS ===\n{status}\n=== DIFF ===\n{diff[:20000]}"
+        return subprocess.check_output(cmd, cwd=ws, text=True)
+
+    def run_verify(test_target: str = "") -> str:
+        """Run ruff check and pytest (optionally on one test path) to verify code health."""
+        out: List[str] = []
+        pytest_cmd = ["pytest", "-q"] + ([test_target] if test_target else [])
+        for cmd in (["ruff", "check", "local_sdk", "tests"], pytest_cmd):
+            proc = subprocess.run(cmd, cwd=ws, capture_output=True, text=True)
+            out.append(f"$ {' '.join(cmd)} (rc={proc.returncode})\n{proc.stdout}{proc.stderr}")
+            if proc.returncode != 0:
+                break
+        return "\n".join(out)[-12000:]
+
+    def edit_file(path: str, old_text: str, new_text: str) -> str:
+        """Replace exact *old_text* with *new_text* in *path* inside the workspace."""
+        target = _resolve_safe(path)
+        if target is None or not target.is_file():
+            return f"error: {path} not found"
+        src = target.read_text(encoding="utf-8")
+        if old_text not in src:
+            return "error: old_text not found"
+        target.write_text(src.replace(old_text, new_text, 1), encoding="utf-8")
+        return f"updated {path}"
+
+    def write_file(path: str, content: str) -> str:
+        """Write UTF-8 text *content* to *path* inside the workspace."""
+        target = _resolve_safe(path)
+        if target is None:
+            return "error: path escapes workspace"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        return f"wrote {path} ({len(content)} chars)"
+
+    tools = [repo_map, read_symbol, read_file, search_text, git_inspect, run_verify]
+    if allow_edit:
+        tools.extend([edit_file, write_file])
+    return ToolRegistry(tools)
+
+
+def run_workspace_agent(
+    prompt: str,
+    *,
+    model: str = "qwen4",
+    root: Optional[Path] = None,
+    base_url: Optional[str] = None,
+    api_key: Optional[str] = None,
+    timeout: float = 900.0,
+    max_steps: int = 16,
+    show_reasoning: bool = False,
+    allow_edit: bool = False,
+) -> None:
+    """Stream a tool-enabled workspace inspection session to stdout."""
+    reg = build_workspace_registry(root, allow_edit=allow_edit)
+    client = Client(base_url=base_url, api_key=api_key, timeout=timeout)
+    sys_prompt = (
+        "You are a concise workspace agent. Prefer repo_map, read_symbol, "
+        "search_text, git_inspect, and run_verify, and answer clearly."
+    )
+    for event in stream_tool_loop(
+        client, prompt, reg, model=model, max_steps=max_steps, system=sys_prompt
+    ):
+        if event.type == "tool_call":
+            fn = event.call["function"]
+            print(f"\n[{model} -> {fn['name']}({fn['arguments']})]", flush=True)
+        elif event.type == "reasoning" and show_reasoning:
+            print(event.delta, end="", flush=True)
+        elif event.type == "content":
+            print(event.delta, end="", flush=True)
+    print()

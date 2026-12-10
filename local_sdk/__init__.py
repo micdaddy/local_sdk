@@ -1,5 +1,6 @@
 """Client SDK for a local OpenAI-compatible inference server."""
 
+from local_sdk.agent import build_workspace_registry, run_workspace_agent
 from local_sdk.client import (
     AsyncClient,
     Client,
@@ -77,6 +78,8 @@ __all__ = [
     "WorkerSpec",
     "async_run_tool_loop",
     "async_stream_tool_loop",
+    "build_workspace_registry",
+    "run_workspace_agent",
     "detect_image_mime",
     "discover_models",
     "load_models_file",
