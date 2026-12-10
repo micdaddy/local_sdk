@@ -290,4 +290,19 @@ async def main():
 asyncio.run(main())
 ```
 
+## CLI & Environment Configuration
+
+`Client` and `AsyncClient` read `LOCAL_SDK_BASE_URL` and `LOCAL_SDK_API_KEY` from the environment (ideal for Tailscale):
+
+```bash
+export LOCAL_SDK_BASE_URL=http://100.x.y.z:8080/v1
+python -m local_sdk health
+python -m local_sdk models
+python -m local_sdk chat "Explain TCP in one paragraph." --model gemma4
+```
+
+## Async MCP & Orchestration
+
+`AsyncStdioMCPClient` mirrors `StdioMCPClient` asynchronously, and `PlannerWorkerOrchestrator` supports `on_event` (`OrchestrationEvent`) and `await orch.async_run(...)`.
+
 See CONVENTIONS.md before contributing.
