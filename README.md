@@ -346,6 +346,16 @@ workers = [
 result = PlannerWorkerOrchestrator(Client(), workers).run("Find and fix edge cases in models.py")
 ```
 
+## Local Web Dashboard (`python -m local_sdk ui`)
+
+Launch the zero-dependency browser dashboard to inspect your model catalog, trigger cross-drive scans or `/v1/models` discovery, stream workspace agent or multi-worker orchestrator runs over SSE, and monitor real-time tokens/sec and latency telemetry:
+
+```bash
+python -m local_sdk ui
+# Custom host/port or headless mode:
+python -m local_sdk ui --host 127.0.0.1 --port 8090 --no-browser
+```
+
 ## Async MCP & Orchestration
 
 `AsyncStdioMCPClient` mirrors `StdioMCPClient` on top of `asyncio.to_thread`, and `PlannerWorkerOrchestrator` supports both live `on_event` progress callbacks (`OrchestrationEvent`) and `await orch.async_run(...)`:

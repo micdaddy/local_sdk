@@ -2,6 +2,7 @@
 
 import argparse
 import sys
+import time
 from typing import List, Optional
 
 from local_sdk.agent import build_workspace_registry, run_workspace_agent
@@ -83,6 +84,13 @@ def _build_parser() -> argparse.ArgumentParser:
         "--quiet", action="store_true", help="Suppress live wave/step progress events."
     )
 
+    ui_p = sub.add_parser("ui", help="Serve the local web dashboard.")
+    ui_p.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1).")
+    ui_p.add_argument("--port", type=int, default=8090, help="Bind port (default: 8090).")
+    ui_p.add_argument(
+        "--no-browser", action="store_true", help="Do not open the dashboard in a browser."
+    )
+
     agent_p = sub.add_parser("agent", help="Run a workspace inspection agent with tools.")
     agent_p.add_argument("prompt", nargs="*", help="Task or question for the agent.")
     agent_p.add_argument("-m", "--model", default="qwen4", help="Model name or alias.")
@@ -151,6 +159,25 @@ def _build_orchestrator(client: Client, args: argparse.Namespace) -> PlannerWork
 def main(argv: Optional[List[str]] = None) -> int:
     """Run the ``local_sdk`` CLI and return a process exit code."""
     args = _build_parser().parse_args(argv)
+
+    if args.command == "ui":
+        from local_sdk.ui import serve
+
+        client = Client(base_url=args.base_url, api_key=args.api_key)
+        server = serve(
+            args.host, args.port, client=client, open_browser=not args.no_browser
+        )
+        print(f"dashboard: http://{args.host}:{args.port}/ (ctrl-c to stop)")
+        try:
+            while True:
+                time.sleep(0.5)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.shutdown()
+            server.server_close()
+        return 0
+
     client = Client(base_url=args.base_url, api_key=args.api_key)
 
     try:

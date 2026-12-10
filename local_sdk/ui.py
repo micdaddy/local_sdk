@@ -1,0 +1,639 @@
+"""Zero-dependency local web dashboard for ``python -m local_sdk ui``.
+
+Serves a single-page dark-mode HTML/JS app plus a small JSON/SSE API built
+entirely on the standard library (``http.server``, ``json``, ``threading``).
+"""
+
+import json
+import threading
+import time
+import urllib.error
+import urllib.request
+import webbrowser
+from dataclasses import asdict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
+
+from local_sdk.client import Client
+from local_sdk.models import (
+    auto_model_roots,
+    default_models_file,
+    discover_models,
+    list_models,
+    save_model_to_file,
+    scan_model_paths,
+)
+from local_sdk.orchestrator import OrchestrationEvent
+from local_sdk.tools import stream_tool_loop
+
+__all__ = ["DashboardHandler", "serve"]
+
+#: System prompt used by the "agent" runner mode.
+_AGENT_SYSTEM = (
+    "You are a concise workspace agent. Prefer repo_map, read_symbol, "
+    "search_text, git_inspect, and run_verify, and answer clearly."
+)
+
+#: System prompt used by the "orchestrate" runner mode.
+_ORCHESTRATE_SYSTEM = (
+    "You are a planning model. Reply with JSON only, no prose. "
+    'Shape: {"steps": [{"step_id": 1, "worker": "...", "instruction": "...", '
+    '"depends_on": []}]}. '
+    "Reference only the worker names listed below."
+)
+
+
+def _spec_to_dict(spec) -> Dict[str, Any]:
+    """Serialize a :class:`~local_sdk.models.ModelSpec` for JSON transport."""
+    data = asdict(spec)
+    data["aliases"] = list(spec.aliases)
+    data["tags"] = list(spec.tags)
+    return data
+
+
+def _safe_call(fn: Callable[[], Any]) -> Tuple[Any, Optional[str]]:
+    """Run *fn*, returning ``(value, None)`` or ``(None, error_message)``."""
+    try:
+        return fn(), None
+    except Exception as exc:  # noqa: BLE001 - surfaced to the browser
+        return None, str(exc)
+
+
+def _step_result_to_dict(result) -> Dict[str, Any]:
+    """Serialize a :class:`~local_sdk.orchestrator.StepResult` for telemetry."""
+    return {
+        "step_id": result.step.step_id,
+        "worker": result.step.worker,
+        "model": result.model,
+        "duration_ms": round(result.duration_ms, 1),
+        "prompt_tokens": result.prompt_tokens,
+        "completion_tokens": result.completion_tokens,
+        "total_tokens": result.total_tokens,
+        "tokens_per_sec": round(result.tokens_per_sec, 2),
+        "tool_calls": len(result.tool_calls),
+        "revisions": result.revisions,
+        "output": result.output[:2000],
+    }
+
+
+def _orchestration_event_to_sse(event: OrchestrationEvent) -> Dict[str, Any]:
+    """Map an :class:`OrchestrationEvent` onto the SSE event vocabulary."""
+    if event.type == "plan_ready":
+        return {
+            "type": "plan_ready",
+            "model": event.model,
+            "plan": [
+                {
+                    "step_id": s.step_id,
+                    "worker": s.worker,
+                    "instruction": s.instruction,
+                    "depends_on": s.depends_on,
+                }
+                for s in (event.plan or [])
+            ],
+        }
+    if event.type == "step_start" and event.step is not None:
+        return {
+            "type": "step_start",
+            "step_id": event.step.step_id,
+            "worker": event.step.worker,
+            "model": event.model,
+            "instruction": event.step.instruction,
+        }
+    if event.type == "step_done" and event.step_result is not None:
+        return {"type": "step_done", "telemetry": _step_result_to_dict(event.step_result)}
+    if event.type == "checkpoint_saved":
+        return {"type": "checkpoint_saved", "model": event.model}
+    if event.type == "checkpoint_loaded":
+        return {"type": "checkpoint_loaded", "model": event.model}
+    if event.type == "step_revision":
+        return {
+            "type": "step_revision",
+            "step_id": event.step.step_id if event.step else 0,
+            "worker": event.step.worker if event.step else "",
+            "attempt": event.attempt,
+            "feedback": event.feedback,
+        }
+    if event.type == "step_retry":
+        return {
+            "type": "step_retry",
+            "step_id": event.step.step_id if event.step else 0,
+            "worker": event.step.worker if event.step else "",
+            "attempt": event.attempt,
+            "feedback": event.feedback,
+        }
+    if event.type == "final" and event.result is not None:
+        result = event.result
+        return {
+            "type": "done",
+            "answer": result.answer,
+            "telemetry": {
+                "steps": len(result.steps),
+                "duration_ms": round(result.total_duration_ms, 1),
+                "prompt_tokens": result.total_prompt_tokens,
+                "completion_tokens": result.total_completion_tokens,
+                "total_tokens": result.total_tokens,
+                "tokens_per_sec": (
+                    round(result.total_completion_tokens / (result.total_duration_ms / 1000), 2)
+                    if result.total_duration_ms > 0
+                    else 0.0
+                ),
+            },
+        }
+    return {"type": event.type, "model": event.model}
+
+
+def _agent_events(client: Client, payload: Dict[str, Any]) -> Iterator[Dict[str, Any]]:
+    """Stream one workspace-agent run as SSE-shaped event dicts."""
+    prompt = str(payload.get("prompt", "")).strip()
+    if not prompt:
+        raise ValueError("prompt must not be empty")
+    model = str(payload.get("model") or "qwen4")
+    allow_edit = bool(payload.get("edit"))
+    from local_sdk.agent import build_workspace_registry
+
+    registry = build_workspace_registry(allow_edit=allow_edit)
+    t0 = time.perf_counter()
+    yield {"type": "step_start", "step_id": 1, "worker": "agent", "model": model,
+           "instruction": prompt}
+    final = None
+    for event in stream_tool_loop(
+        client, prompt, registry, model=model, system=_AGENT_SYSTEM, max_steps=50
+    ):
+        if event.type == "content":
+            yield {"type": "content", "delta": event.delta}
+        elif event.type == "reasoning":
+            yield {"type": "reasoning", "delta": event.delta}
+        elif event.type == "tool_call" and event.call:
+            fn = event.call.get("function") or {}
+            yield {"type": "tool_call", "name": fn.get("name", ""),
+                   "arguments": fn.get("arguments", "")}
+        elif event.type == "done":
+            final = event.result
+    elapsed_ms = (time.perf_counter() - t0) * 1000
+    if final is not None:
+        yield {
+            "type": "done",
+            "answer": final.content,
+            "telemetry": {
+                "steps": final.steps,
+                "duration_ms": round(elapsed_ms, 1),
+                "tool_calls": len(final.calls),
+            },
+        }
+
+
+def _orchestrate_events(client: Client, payload: Dict[str, Any]) -> Iterator[Dict[str, Any]]:
+    """Stream one planner/worker orchestration run as SSE-shaped event dicts."""
+    goal = str(payload.get("prompt", "")).strip()
+    if not goal:
+        raise ValueError("prompt must not be empty")
+    model = str(payload.get("model") or "") or None
+    allow_edit = bool(payload.get("edit"))
+    checkpoint = str(payload.get("checkpoint") or "").strip() or None
+    resume = bool(payload.get("resume"))
+
+    from local_sdk.__main__ import _build_orchestrator
+
+    args_namespace = type(
+        "Args", (), {"edit": allow_edit, "worker_model": model, "planner_model": model}
+    )()
+    orch = _build_orchestrator(client, args_namespace)
+    queue: List[Dict[str, Any]] = []
+    done = threading.Event()
+
+    def on_event(event: OrchestrationEvent) -> None:
+        queue.append(_orchestration_event_to_sse(event))
+
+    def worker() -> None:
+        try:
+            if resume and checkpoint:
+                orch.resume(checkpoint, on_event=on_event)
+            else:
+                orch.run(goal, on_event=on_event, checkpoint_path=checkpoint)
+        except Exception as exc:  # noqa: BLE001 - surfaced as an SSE error event
+            queue.append({"type": "error", "message": str(exc)})
+        finally:
+            done.set()
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+    cursor = 0
+    while True:
+        while cursor < len(queue):
+            yield queue[cursor]
+            cursor += 1
+        if done.wait(0.05):
+            while cursor < len(queue):
+                yield queue[cursor]
+                cursor += 1
+            return
+
+
+def run_stream_events(client: Client, payload: Dict[str, Any]) -> Iterator[Dict[str, Any]]:
+    """Yield SSE event dicts for a runner payload (``agent`` or ``orchestrate``)."""
+    mode = str(payload.get("mode") or "agent")
+    if mode == "orchestrate":
+        yield from _orchestrate_events(client, payload)
+    else:
+        yield from _agent_events(client, payload)
+
+
+class DashboardHandler(BaseHTTPRequestHandler):
+    """HTTP handler exposing the dashboard page and its JSON/SSE API."""
+
+    server_version = "LocalSDKUI/0.6"
+
+    def __init__(
+        self,
+        *args,
+        client: Optional[Client] = None,
+        models_dir: Optional[Path] = None,
+        **kwargs,
+    ) -> None:
+        self.client = client if client is not None else Client()
+        self.models_dir = Path(models_dir) if models_dir is not None else default_models_file()
+        super().__init__(*args, **kwargs)
+
+    def log_message(self, fmt: str, *args: Any) -> None:  # noqa: A003 - stdlib signature
+        """Keep test output quiet; the browser is the only audience."""
+
+    # -- verbs ----------------------------------------------------------
+
+    def do_GET(self) -> None:  # noqa: N802 - stdlib signature
+        path = self.path.split("?", 1)[0]
+        if path == "/":
+            self._send_html(INDEX_HTML)
+        elif path == "/api/models":
+            self._send_json(
+                {"models": [_spec_to_dict(s) for s in list_models()]}
+            )
+        elif path == "/api/health":
+            health, err = _safe_call(self.client.health)
+            live, live_err = _safe_call(self.client.list_models)
+            self._send_json(
+                {
+                    "base_url": self.client.base_url,
+                    "ok": bool(health),
+                    "error": err,
+                    "live_models": live or [],
+                    "live_error": live_err,
+                }
+            )
+        else:
+            self._send_json({"error": "not found"}, status=404)
+
+    def do_POST(self) -> None:  # noqa: N802 - stdlib signature
+        path = self.path.split("?", 1)[0]
+        if path == "/api/scan":
+            self._handle_scan()
+        elif path == "/api/discover":
+            self._handle_discover()
+        elif path == "/api/run":
+            self._handle_run()
+        else:
+            self._send_json({"error": "not found"}, status=404)
+
+    # -- endpoints ------------------------------------------------------
+
+    def _handle_scan(self) -> None:
+        found = scan_model_paths([str(p) for p in auto_model_roots()])
+        saved = [str(save_model_to_file(spec, self.models_dir)) for spec in found]
+        self._send_json(
+            {
+                "scanned": [_spec_to_dict(s) for s in found],
+                "saved": saved,
+                "models": [_spec_to_dict(s) for s in list_models()],
+            }
+        )
+
+    def _handle_discover(self) -> None:
+        try:
+            found = discover_models(self.client.base_url, timeout=5.0)
+        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, ValueError) as exc:
+            self._send_json({"error": f"discovery failed: {exc}"}, status=502)
+            return
+        saved = [str(save_model_to_file(spec, self.models_dir)) for spec in found]
+        self._send_json(
+            {
+                "discovered": [_spec_to_dict(s) for s in found],
+                "saved": saved,
+                "models": [_spec_to_dict(s) for s in list_models()],
+            }
+        )
+
+    def _handle_run(self) -> None:
+        payload = self._read_json()
+        if payload is None:
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        try:
+            for event in run_stream_events(self.client, payload):
+                self.wfile.write(_sse_frame(event).encode("utf-8"))
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except Exception as exc:  # noqa: BLE001 - surfaced as an SSE error event
+            try:
+                self.wfile.write(
+                    _sse_frame({"type": "error", "message": str(exc)}).encode("utf-8")
+                )
+                self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+    # -- helpers --------------------------------------------------------
+
+    def _read_json(self) -> Optional[Dict[str, Any]]:
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+            raw = self.rfile.read(length) if length else b"{}"
+            payload = json.loads(raw.decode("utf-8") or "{}")
+            if not isinstance(payload, dict):
+                raise ValueError("body must be a JSON object")
+            return payload
+        except (ValueError, json.JSONDecodeError) as exc:
+            self._send_json({"error": f"invalid JSON body: {exc}"}, status=400)
+            return None
+
+    def _send_json(self, payload: Any, status: int = 200) -> None:
+        body = json.dumps(payload, default=str).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_html(self, html: str) -> None:
+        body = html.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def _sse_frame(event: Dict[str, Any]) -> str:
+    """Format one event dict as an SSE ``data:`` frame."""
+    return f"data: {json.dumps(event, default=str)}\n\n"
+
+
+def serve(
+    host: str = "127.0.0.1",
+    port: int = 8090,
+    *,
+    client: Optional[Client] = None,
+    models_dir: Optional[Path] = None,
+    open_browser: bool = True,
+) -> ThreadingHTTPServer:
+    """Start the dashboard server and return it (already serving in a thread)."""
+    handler = lambda *args, **kwargs: DashboardHandler(  # noqa: E731 - factory closure
+        *args, client=client, models_dir=models_dir, **kwargs
+    )
+    server = ThreadingHTTPServer((host, port), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    if open_browser:
+        try:
+            webbrowser.open(f"http://{host}:{port}/")
+        except Exception:  # noqa: BLE001 - headless environments
+            pass
+    return server
+
+
+# ---------------------------------------------------------------------------
+# Single-page dashboard (dark mode, zero external assets)
+# ---------------------------------------------------------------------------
+
+INDEX_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>local_sdk dashboard</title>
+<style>
+:root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#c9d1d9;--dim:#8b949e;
+--accent:#58a6ff;--green:#3fb950;--red:#f85149;--amber:#d29922;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif}
+header{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;
+align-items:center;gap:12px;background:var(--panel)}
+header h1{font-size:16px;margin:0;color:var(--accent)}
+.badge{padding:2px 10px;border-radius:12px;font-size:12px;border:1px solid var(--border)}
+.badge.ok{color:var(--green);border-color:var(--green)}
+.badge.bad{color:var(--red);border-color:var(--red)}
+main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px;
+max-width:1400px;margin:0 auto}
+section{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:14px}
+section h2{margin:0 0 10px;font-size:13px;text-transform:uppercase;
+letter-spacing:.08em;color:var(--dim)}
+button{background:#21262d;color:var(--text);border:1px solid var(--border);border-radius:6px;
+padding:6px 12px;cursor:pointer;font-size:13px}
+button:hover{border-color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+select,input[type=text]{background:#0d1117;color:var(--text);border:1px solid var(--border);
+border-radius:6px;padding:6px 8px;font-size:13px;width:100%}
+table{width:100%;border-collapse:collapse;font-size:12px;font-family:var(--mono)}
+th,td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+th{color:var(--dim);font-weight:600}
+.tag{display:inline-block;background:#21262d;border:1px solid var(--border);border-radius:10px;
+padding:0 8px;margin:1px;font-size:11px;color:var(--dim)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));
+gap:8px;margin-bottom:10px}
+.stat{background:#0d1117;border:1px solid var(--border);border-radius:6px;
+padding:8px;text-align:center}
+.stat .v{font-size:18px;font-family:var(--mono);color:var(--accent)}
+.stat .k{font-size:11px;color:var(--dim)}
+#events,#out{background:#010409;border:1px solid var(--border);border-radius:6px;
+font-family:var(--mono);font-size:12px;padding:8px;height:220px;overflow-y:auto;white-space:pre-wrap}
+#events .t{color:var(--dim)}
+#events .e-content{color:var(--text)}
+#events .e-reasoning{color:var(--amber)}
+#events .e-tool_call{color:var(--accent)}
+#events .e-error{color:var(--red)}
+#events .e-step_start,#events .e-step_done{color:var(--green)}
+.row{display:flex;gap:8px;margin-bottom:8px;align-items:center}
+.row label{font-size:12px;color:var(--dim);white-space:nowrap}
+textarea{width:100%;background:#0d1117;color:var(--text);border:1px solid var(--border);
+border-radius:6px;padding:8px;font:13px var(--mono);min-height:70px;resize:vertical}
+.switch{display:flex;border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.switch button{border:none;border-radius:0}
+.switch button.on{background:var(--accent);color:#0d1117}
+.wide{grid-column:1/-1}
+</style>
+</head>
+<body>
+<header>
+  <h1>local_sdk</h1>
+  <span class="badge" id="health">checking&hellip;</span>
+  <span class="badge" id="baseurl"></span>
+</header>
+<main>
+  <section>
+    <h2>Model Catalog</h2>
+    <div class="row">
+      <button id="btn-scan">Scan disk</button>
+      <button id="btn-discover">Discover live</button>
+      <button id="btn-refresh">Refresh</button>
+    </div>
+    <table id="catalog"><thead><tr><th>name</th><th>tags</th>
+    <th>reasoning</th><th>tools</th></tr></thead>
+    <tbody></tbody></table>
+  </section>
+  <section>
+    <h2>Runner</h2>
+    <div class="row">
+      <label>model</label><select id="model"></select>
+      <div class="switch">
+        <button id="mode-agent" class="on">agent</button>
+        <button id="mode-orchestrate">orchestrate</button>
+      </div>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="edit"> --edit</label>
+      <input type="text" id="checkpoint" placeholder="checkpoint path (optional)">
+      <button id="btn-resume">Resume</button>
+    </div>
+    <textarea id="prompt" placeholder="prompt or goal&hellip;"></textarea>
+    <div class="row" style="margin-top:8px"><button id="btn-run">Run</button></div>
+  </section>
+  <section class="wide">
+    <h2>Live Telemetry &amp; Event Stream</h2>
+    <div class="stats">
+      <div class="stat"><div class="v" id="s-tps">0</div><div class="k">tokens/sec</div></div>
+      <div class="stat"><div class="v" id="s-prompt">0</div><div class="k">prompt tokens</div></div>
+      <div class="stat"><div class="v" id="s-completion">0</div>
+      <div class="k">completion tokens</div></div>
+      <div class="stat"><div class="v" id="s-total">0</div><div class="k">total tokens</div></div>
+      <div class="stat"><div class="v" id="s-latency">0</div><div class="k">latency (ms)</div></div>
+    </div>
+    <table id="steps"><thead><tr><th>step</th><th>worker</th><th>model</th><th>ms</th>
+    <th>tok/s</th><th>prompt</th><th>compl</th><th>total</th><th>tools</th></tr></thead>
+    <tbody></tbody></table>
+    <div id="events" style="margin-top:10px"></div>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let mode="agent";
+function log(type,text){
+  const el=document.createElement("div");
+  el.className="e-"+type;
+  el.innerHTML='<span class="t">'+new Date().toLocaleTimeString()+"</span> "+
+    text.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+  const box=$("events");box.appendChild(el);box.scrollTop=box.scrollHeight;
+}
+async function refreshHealth(){
+  try{
+    const h=await (await fetch("/api/health")).json();
+    const b=$("health");b.textContent=h.ok?"server ok":"server unreachable";
+    b.className="badge "+(h.ok?"ok":"bad");
+    $("baseurl").textContent=h.base_url||"";
+  }catch(e){$("health").textContent="api error";}
+}
+async function refreshModels(){
+  const data=await (await fetch("/api/models")).json();
+  const tb=$("catalog").querySelector("tbody");tb.innerHTML="";
+  const sel=$("model");const prev=sel.value;sel.innerHTML="";
+  for(const m of data.models||[]){
+    const tr=document.createElement("tr");
+    tr.innerHTML="<td>"+m.name+"</td><td>"+(m.tags||[]).map(t=>'<span class=tag>'+
+      t+"</span>").join("")+"</td><td>"+(m.reasoning?"yes":"")+
+      "</td><td>"+(m.supports_tools?"yes":"")+"</td>";
+    tb.appendChild(tr);
+    const o=document.createElement("option");o.value=m.name;o.textContent=m.name;sel.appendChild(o);
+  }
+  if(prev)sel.value=prev;
+}
+function setMode(m){mode=m;
+  $("mode-agent").className=m==="agent"?"on":"";
+  $("mode-orchestrate").className=m==="orchestrate"?"on":"";}
+$("mode-agent").onclick=()=>setMode("agent");
+$("mode-orchestrate").onclick=()=>setMode("orchestrate");
+$("btn-refresh").onclick=refreshModels;
+$("btn-scan").onclick=async()=>{log("info","scanning disk...");
+  const r=await (await fetch("/api/scan",{method:"POST"})).json();
+  log("info","scan: "+((r.scanned||[]).map(s=>s.name).join(", ")||"(none new)"));refreshModels();};
+$("btn-discover").onclick=async()=>{
+  const r=await (await fetch("/api/discover",{method:"POST"})).json();
+  if(r.error){log("error",r.error);return;}
+  log("info","discovered: "+((r.discovered||[]).map(s=>s.name).join(", ")||"(none new)"));
+  refreshModels();};
+function resetTelemetry(){
+  $("s-tps").textContent="0";$("s-prompt").textContent="0";$("s-completion").textContent="0";
+  $("s-total").textContent="0";$("s-latency").textContent="0";
+  $("steps").querySelector("tbody").innerHTML="";
+}
+function telemetry(t){if(!t)return;
+  if(t.tokens_per_sec!=null)$("s-tps").textContent=t.tokens_per_sec;
+  if(t.prompt_tokens!=null)$("s-prompt").textContent=t.prompt_tokens;
+  if(t.completion_tokens!=null)$("s-completion").textContent=t.completion_tokens;
+  if(t.total_tokens!=null)$("s-total").textContent=t.total_tokens;
+  if(t.duration_ms!=null)$("s-latency").textContent=Math.round(t.duration_ms);
+}
+function stepRow(t){
+  const tr=document.createElement("tr");
+  tr.innerHTML="<td>"+(t.step_id||"")+"</td><td>"+(t.worker||"")+"</td><td>"+(t.model||"")+
+    "</td><td>"+Math.round(t.duration_ms||0)+"</td><td>"+(t.tokens_per_sec||0)+
+    "</td><td>"+(t.prompt_tokens||0)+"</td><td>"+(t.completion_tokens||0)+
+    "</td><td>"+(t.total_tokens||0)+"</td><td>"+(t.tool_calls||0)+"</td>";
+  $("steps").querySelector("tbody").appendChild(tr);
+}
+let running=false;
+async function run(resume){
+  if(running)return;running=true;$("btn-run").disabled=true;
+  resetTelemetry();
+  const body={mode:mode,model:$("model").value,prompt:$("prompt").value,
+    edit:$("edit").checked,checkpoint:$("checkpoint").value,resume:!!resume};
+  if(resume&&!body.checkpoint){log("error","resume needs a checkpoint path");
+    running=false;$("btn-run").disabled=false;return;}
+  log("info","starting "+mode+" run...");
+  try{
+    const resp=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(body)});
+    const reader=resp.body.getReader();const dec=new TextDecoder();let buf="";
+    while(true){
+      const {done,value}=await reader.read();if(done)break;
+      buf+=dec.decode(value,{stream:true});
+      let idx;
+      while((idx=buf.indexOf("\\n\\n"))>=0){
+        const frame=buf.slice(0,idx);buf=buf.slice(idx+2);
+        const line=frame.split("\\n").find(l=>l.startsWith("data: "));
+        if(!line)continue;
+        const ev=JSON.parse(line.slice(6));
+        handleEvent(ev);
+      }
+    }
+  }catch(e){log("error",String(e));}
+  running=false;$("btn-run").disabled=false;
+}
+function handleEvent(ev){
+  switch(ev.type){
+    case "content":log("content",ev.delta);break;
+    case "reasoning":log("reasoning",ev.delta);break;
+    case "tool_call":log("tool_call","tool: "+ev.name+" "+(ev.arguments||""));break;
+    case "step_start":log("step_start","["+ev.step_id+"] "+ev.worker+" via "+ev.model);break;
+    case "step_done":log("step_done","["+ (ev.telemetry.step_id||"") +"] done");
+      if(ev.telemetry){stepRow(ev.telemetry);telemetry(ev.telemetry);}break;
+    case "checkpoint_saved":log("step_done","checkpoint saved");break;
+    case "checkpoint_loaded":log("step_done","checkpoint loaded");break;
+    case "plan_ready":log("info","plan: "+(ev.plan||[]).map(s=>s.step_id+":"+s.worker).join(", "));
+      break;
+    case "telemetry":telemetry(ev);break;
+    case "done":log("content","== done ==");telemetry(ev.telemetry);break;
+    case "error":log("error",ev.message);break;
+    default:log("info",JSON.stringify(ev));
+  }
+}
+$("btn-run").onclick=()=>run(false);
+$("btn-resume").onclick=()=>run(true);
+refreshHealth();refreshModels();setInterval(refreshHealth,10000);
+</script>
+</body>
+</html>
+"""
