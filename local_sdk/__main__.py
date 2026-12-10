@@ -5,7 +5,7 @@ import sys
 from typing import List, Optional
 
 from local_sdk.client import Client, ClientError
-from local_sdk.models import list_models
+from local_sdk.models import ModelSpec, discover_models, list_models, save_model_to_file
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -24,6 +24,19 @@ def _build_parser() -> argparse.ArgumentParser:
     chat_p.add_argument("prompt", help="User prompt to send.")
     chat_p.add_argument("-m", "--model", default=None, help="Model name or alias.")
     chat_p.add_argument("-s", "--system", default=None, help="Optional system prompt.")
+    add_p = sub.add_parser("add-model", help="Register a new model into models.json.")
+    add_p.add_argument("name", help="Model ID exposed by the server.")
+    add_p.add_argument("--aliases", default="", help="Comma-separated aliases.")
+    add_p.add_argument("--tags", default="chat", help="Comma-separated routing tags.")
+    add_p.add_argument("--reasoning", action="store_true", help="Mark as reasoning model.")
+    add_p.add_argument("--no-tools", action="store_true", help="Disable tool routing.")
+    add_p.add_argument("--max-tokens", type=int, default=None, help="Default max_tokens.")
+    add_p.add_argument("--temperature", type=float, default=None, help="Default temperature.")
+    add_p.add_argument("--file", default="models.json", help="Target JSON config path.")
+
+    disc_p = sub.add_parser("discover", help="Auto-register live server models from /v1/models.")
+    disc_p.add_argument("--save", action="store_true", help="Persist discovered models to file.")
+    disc_p.add_argument("--file", default="models.json", help="Target JSON config path.")
     return parser
 
 
@@ -56,6 +69,30 @@ def main(argv: Optional[List[str]] = None) -> int:
             for delta in client.stream(args.prompt, **kwargs):
                 print(delta, end="", flush=True)
             print()
+            return 0
+        if args.command == "add-model":
+            aliases = tuple(a.strip() for a in args.aliases.split(",") if a.strip())
+            tags = tuple(t.strip() for t in args.tags.split(",") if t.strip()) or ("chat",)
+            spec = ModelSpec(
+                name=args.name,
+                aliases=aliases,
+                reasoning=args.reasoning,
+                default_max_tokens=args.max_tokens,
+                default_temperature=args.temperature,
+                tags=tags,
+                supports_tools=not args.no_tools,
+            )
+            out = save_model_to_file(spec, args.file)
+            print(f"Saved {spec.name} -> {out}")
+            return 0
+
+        if args.command == "discover":
+            found = discover_models(client.base_url)
+            if args.save:
+                for spec in found:
+                    save_model_to_file(spec, args.file)
+            names = ", ".join(s.name for s in found) if found else "(none new)"
+            print(f"Discovered: {names}")
             return 0
     except ClientError as exc:
         print(f"error: {exc}", file=sys.stderr)

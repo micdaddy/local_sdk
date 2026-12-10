@@ -4,8 +4,12 @@ Every model the local server exposes is described here. Adding a model is a
 matter of adding one :class:`ModelSpec` to ``_REGISTRY``.
 """
 
+import json
+import os
+import urllib.request
 from dataclasses import dataclass, field
-from typing import Any, Dict, Optional
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Union
 
 
 class UnknownModel(ValueError):
@@ -33,6 +37,9 @@ class ModelSpec:
 
     tags: tuple = ()
     """Free-form labels used by :func:`route`."""
+
+    supports_tools: bool = True
+    """Whether the model supports OpenAI-style function/tool calling."""
 
     def matches(self, name: str) -> bool:
         """Return True if *name* resolves to this model."""
@@ -112,6 +119,98 @@ _REGISTRY: Dict[str, ModelSpec] = {
 }
 
 
+def register_model(spec: ModelSpec) -> ModelSpec:
+    """Register or replace *spec* in the global model registry."""
+    _REGISTRY[spec.name] = spec
+    return spec
+
+
+def unregister_model(name: str) -> None:
+    """Remove *name* from the registry if present."""
+    _REGISTRY.pop(name, None)
+
+
+def load_models_file(path: Optional[Union[str, Path]] = None) -> List[ModelSpec]:
+    """Load model definitions from a JSON file (or ``LOCAL_SDK_MODELS_FILE``)."""
+    target = (
+        path
+        or os.environ.get("LOCAL_SDK_MODELS_FILE")
+        or ("models.json" if Path("models.json").is_file() else None)
+    )
+    if not target:
+        return []
+    file_path = Path(target)
+    if not file_path.is_file():
+        return []
+    raw = json.loads(file_path.read_text(encoding="utf-8"))
+    entries = raw.get("models", raw) if isinstance(raw, dict) else raw
+    loaded: List[ModelSpec] = []
+    for item in entries:
+        spec = ModelSpec(
+            name=item["name"],
+            aliases=tuple(item.get("aliases", ())),
+            reasoning=bool(item.get("reasoning", False)),
+            default_max_tokens=item.get("default_max_tokens"),
+            default_temperature=item.get("default_temperature"),
+            tags=tuple(item.get("tags", ("chat",))),
+            supports_tools=bool(item.get("supports_tools", True)),
+        )
+        loaded.append(register_model(spec))
+    return loaded
+
+
+def save_model_to_file(spec: ModelSpec, path: Union[str, Path] = "models.json") -> Path:
+    """Upsert *spec* into a JSON model config file and register it."""
+    register_model(spec)
+    file_path = Path(path)
+    entries: List[Dict[str, Any]] = []
+    if file_path.is_file():
+        raw = json.loads(file_path.read_text(encoding="utf-8"))
+        entries = list(raw.get("models", raw) if isinstance(raw, dict) else raw)
+    entry: Dict[str, Any] = {
+        "name": spec.name,
+        "aliases": list(spec.aliases),
+        "tags": list(spec.tags),
+        "reasoning": spec.reasoning,
+        "supports_tools": spec.supports_tools,
+    }
+    if spec.default_max_tokens is not None:
+        entry["default_max_tokens"] = spec.default_max_tokens
+    if spec.default_temperature is not None:
+        entry["default_temperature"] = spec.default_temperature
+    entries = [e for e in entries if e.get("name") != spec.name] + [entry]
+    file_path.write_text(json.dumps(entries, indent=2) + "\n", encoding="utf-8")
+    return file_path
+
+
+def discover_models(
+    base_url: str = "http://localhost:8080/v1",
+    *,
+    timeout: float = 2.0,
+    default_tags: tuple = ("chat",),
+) -> List[ModelSpec]:
+    """Query ``GET /v1/models`` and auto-register any unknown server models."""
+    url = base_url.rstrip("/") + "/models"
+    with urllib.request.urlopen(url, timeout=timeout) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+    discovered: List[ModelSpec] = []
+    for entry in payload.get("data", []):
+        mid = str(entry.get("id", "")).strip()
+        if not mid:
+            continue
+        try:
+            get_model(mid)
+            continue
+        except UnknownModel:
+            pass
+        lower = mid.lower()
+        is_reasoning = "think" in lower or "r1" in lower
+        tags = tuple(default_tags) + (("reasoning",) if is_reasoning else ())
+        spec = ModelSpec(name=mid, reasoning=is_reasoning, tags=tags, supports_tools=True)
+        discovered.append(register_model(spec))
+    return discovered
+
+
 def list_models() -> tuple:
     """Return every registered model, in registry order."""
     return tuple(_REGISTRY[name] for name in _REGISTRY)
@@ -131,13 +230,18 @@ def route(
     *,
     prefer_reasoning: bool = False,
     prefer_small: bool = False,
+    require_tools: bool = False,
 ) -> ModelSpec:
     """Pick a model for *task* based on registry tags.
 
     Falls back to ``qwen4`` when nothing matches, so routing never fails on a
     tag typo.
     """
-    candidates = [spec for spec in _REGISTRY.values() if task in spec.tags]
+    candidates = [
+        spec
+        for spec in _REGISTRY.values()
+        if task in spec.tags and (not require_tools or spec.supports_tools)
+    ]
     if not candidates:
         return get_model("qwen4")
 
@@ -178,3 +282,6 @@ class Model:
     def complete(self, prompt: str, **kwargs):
         """Send a single-prompt completion through the owning client."""
         return self.client.complete(prompt, model=self.name, **kwargs)
+
+
+load_models_file()

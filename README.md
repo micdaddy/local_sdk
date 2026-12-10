@@ -39,6 +39,30 @@ print(response.content)
 Aliases resolve to the same model, so config files and call sites can use
 whichever name they already have.
 
+## Plug-and-Play Models
+
+New models work automatically with tools and `PlannerWorkerOrchestrator` workflows without editing Python code. `local_sdk` auto-loads `./models.json` (or `LOCAL_SDK_MODELS_FILE`) at startup and can discover live models from `/v1/models`:
+
+```bash
+# Register a new model and persist it to models.json
+python -m local_sdk add-model qwen4.5-35b --aliases qwen4.5 --tags chat,code --max-tokens 8192
+
+# Auto-discover any newly loaded models from your running inference server
+python -m local_sdk discover --save
+```
+
+Optional PowerShell shortcut for your `$PROFILE`:
+
+```powershell
+function Add-LocalModel {
+    param([Parameter(Mandatory)][string]$Name, [string]$Aliases = "", [string]$Tags = "chat", [switch]$Reasoning)
+    $r = if ($Reasoning) { "--reasoning" } else { "" }
+    python -m local_sdk add-model $Name --aliases $Aliases --tags $Tags $r
+}
+```
+
+Workers routed by `task` (for example `WorkerSpec(name="coder", task="code", registry=reg)`) automatically pick up newly added models that advertise `supports_tools: true`, and support shared blackboard state (`can_read_state`, `can_write_state`), `output_schema` validation, and `max_retries` / `fallback_model` escalation.
+
 ## Routing
 
 ```python

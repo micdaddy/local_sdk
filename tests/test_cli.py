@@ -35,3 +35,44 @@ def test_cli_handles_client_error(monkeypatch, capsys) -> None:
     code = cli.main(["health"])
     assert code == 1
     assert "error: connection refused" in capsys.readouterr().err
+
+
+def test_cli_add_model_and_discover(tmp_path: object, monkeypatch: object, capsys: object) -> None:
+    import io
+    from pathlib import Path
+
+    from local_sdk.__main__ import main
+    from local_sdk.models import get_model, unregister_model
+
+    cfg = Path(str(tmp_path)) / "models.json"
+    try:
+        rc = main(
+            [
+                "add-model",
+                "qwen4.5-cli",
+                "--aliases",
+                "q45",
+                "--tags",
+                "chat,code",
+                "--file",
+                str(cfg),
+            ]
+        )
+        assert rc == 0 and get_model("q45").name == "qwen4.5-cli"
+
+        class _Resp(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        monkeypatch.setattr(
+            "urllib.request.urlopen",
+            lambda u, timeout=2.0: _Resp(b'{"data": [{"id": "auto-disc-1"}]}'),
+        )  # type: ignore[attr-defined]
+        rc2 = main(["discover", "--save", "--file", str(cfg)])
+        assert rc2 == 0 and get_model("auto-disc-1").name == "auto-disc-1"
+    finally:
+        unregister_model("qwen4.5-cli")
+        unregister_model("auto-disc-1")

@@ -59,3 +59,42 @@ def test_route_specialized_models() -> None:
     assert route("critic").name == "deepseek-r1"
     assert route("fast", prefer_small=True).name == "phi4-mini"
     assert route("small").name == "qwen3.5-9b"
+
+
+def test_plug_and_play_json_and_discovery(
+    tmp_path: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import io
+    import json
+
+    from local_sdk.models import discover_models, load_models_file, unregister_model
+
+    cfg = tmp_path / "models.json"  # type: ignore[operator]
+    cfg.write_text(
+        json.dumps(
+            [{"name": "qwen5-test", "aliases": ["q5"], "tags": ["code"], "supports_tools": False}]
+        ),
+        encoding="utf-8",
+    )
+    try:
+        loaded = load_models_file(cfg)
+        assert len(loaded) == 1 and get_model("q5").name == "qwen5-test"
+        assert route("code", require_tools=True).name == "qwen-coder"
+
+        class _FakeResp(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        monkeypatch.setattr(
+            "urllib.request.urlopen",
+            lambda url, timeout=2.0: _FakeResp(b'{"data": [{"id": "new-model-think"}]}'),
+        )
+        found = discover_models()
+        assert [m.name for m in found] == ["new-model-think"]
+        assert get_model("new-model-think").reasoning is True
+    finally:
+        unregister_model("qwen5-test")
+        unregister_model("new-model-think")

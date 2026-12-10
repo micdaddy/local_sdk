@@ -10,7 +10,18 @@ from local_sdk.client import (
     detect_image_mime,
 )
 from local_sdk.mcp import AsyncStdioMCPClient, MCPError, MCPToolSpec, StdioMCPClient
-from local_sdk.models import Model, ModelSpec, get_model, list_models
+from local_sdk.models import (
+    Model,
+    ModelSpec,
+    discover_models,
+    get_model,
+    list_models,
+    load_models_file,
+    register_model,
+    route,
+    save_model_to_file,
+    unregister_model,
+)
 from local_sdk.orchestrator import (
     OrchestrationError,
     OrchestrationEvent,
@@ -66,6 +77,12 @@ __all__ = [
     "async_run_tool_loop",
     "async_stream_tool_loop",
     "detect_image_mime",
+    "discover_models",
+    "load_models_file",
+    "register_model",
+    "route",
+    "save_model_to_file",
+    "unregister_model",
     "get_model",
     "list_models",
     "run_tool_loop",

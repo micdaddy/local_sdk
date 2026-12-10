@@ -10,19 +10,24 @@ import asyncio
 import concurrent.futures
 import json
 import re
+import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 #: Maximum characters of a previous draft quoted back into a revision prompt.
+from local_sdk._worker_runtime import (
+    async_run_with_fallback,
+    build_runtime_registry,
+    run_with_fallback,
+    validate_json_schema,
+)
 from local_sdk.client import Client, ClientError
 from local_sdk.models import get_model, route
 from local_sdk.tools import (
     ToolCall,
     ToolRegistry,
     ToolRunResult,
-    async_run_tool_loop,
-    run_tool_loop,
 )
 
 __all__ = [
@@ -87,7 +92,22 @@ class WorkerSpec:
     """Optional rubric given to ``reviewer`` when evaluating drafts."""
 
     max_revisions: int = 2
-    """Maximum revision loops allowed when ``reviewer`` rejects a draft."""
+    """Maximum total revision passes across ``output_schema`` and ``reviewer`` checks."""
+
+    can_read_state: bool = False
+    """Expose ``state_keys`` and ``state_read`` blackboard tools."""
+
+    can_write_state: bool = False
+    """Expose ``state_write`` blackboard tool."""
+
+    output_schema: Optional[Dict[str, Any]] = None
+    """Optional JSON Schema dict the worker output must conform to."""
+
+    max_retries: int = 0
+    """Retries on :class:`ClientError` before failing or escalating."""
+
+    fallback_model: Optional[str] = None
+    """Optional model name used if primary attempts fail."""
 
 
 @dataclass
@@ -128,6 +148,9 @@ class StepResult:
     revisions: int = 0
     """Number of critic-driven revision passes performed for this step."""
 
+    parsed: Any = None
+    """Parsed JSON payload when :attr:`WorkerSpec.output_schema` is set."""
+
 
 @dataclass
 class OrchestrationResult:
@@ -144,6 +167,9 @@ class OrchestrationResult:
 
     answer: str = ""
     """Synthesized answer, or the last step output when synthesis is off."""
+
+    state: Dict[str, Any] = field(default_factory=dict)
+    """Final snapshot of the shared blackboard state."""
 
 
 @dataclass
@@ -207,6 +233,10 @@ class PlannerWorkerOrchestrator:
                 raise OrchestrationError(f"duplicate worker name: {worker.name!r}")
             if worker.max_revisions < 0:
                 raise OrchestrationError(f"worker {worker.name!r} max_revisions must be >= 0")
+            if worker.max_retries < 0:
+                raise OrchestrationError(f"worker {worker.name!r} max_retries must be >= 0")
+            if worker.fallback_model is not None:
+                get_model(worker.fallback_model)
             self._workers[worker.name] = worker
         if not self._workers:
             raise OrchestrationError("at least one worker is required")
@@ -265,6 +295,7 @@ class PlannerWorkerOrchestrator:
         goal: str,
         *,
         on_event: Optional[Callable[[OrchestrationEvent], None]] = None,
+        initial_state: Optional[Dict[str, Any]] = None,
     ) -> OrchestrationResult:
         """Plan *goal*, execute ready step waves, and synthesize a final answer."""
         self._validate_registries()
@@ -273,7 +304,9 @@ class PlannerWorkerOrchestrator:
             on_event,
             OrchestrationEvent(type="plan_ready", plan=list(plan), model=self._planner_model),
         )
-        result = OrchestrationResult(goal=goal, plan=plan)
+        board: Dict[str, Any] = dict(initial_state) if initial_state else {}
+        board_lock = threading.Lock()
+        result = OrchestrationResult(goal=goal, plan=plan, state=board)
         completed: Dict[int, StepResult] = {}
         remaining: List[PlanStep] = list(plan)
 
@@ -295,11 +328,14 @@ class PlannerWorkerOrchestrator:
 
             if len(wave) == 1:
                 step = wave[0]
-                wave_results = [self._run_step(step, completed)]
+                wave_results = [self._run_step(step, completed, board, board_lock)]
             else:
                 workers_count = min(len(wave), self._max_parallel_workers)
                 with concurrent.futures.ThreadPoolExecutor(max_workers=workers_count) as pool:
-                    futures = [pool.submit(self._run_step, step, dict(completed)) for step in wave]
+                    futures = [
+                        pool.submit(self._run_step, step, dict(completed), board, board_lock)
+                        for step in wave
+                    ]
                     wave_results = [fut.result() for fut in futures]
 
             for step_result, step_events in wave_results:
@@ -322,6 +358,8 @@ class PlannerWorkerOrchestrator:
             done_ids = {step.step_id for step in wave}
             remaining = [step for step in remaining if step.step_id not in done_ids]
 
+        with board_lock:
+            result.state = dict(board)
         if self._synthesize:
             result.answer = self._synthesize_answer(goal, result)
         else:
@@ -348,6 +386,7 @@ class PlannerWorkerOrchestrator:
         goal: str,
         *,
         on_event: Optional[Callable[[OrchestrationEvent], None]] = None,
+        initial_state: Optional[Dict[str, Any]] = None,
     ) -> OrchestrationResult:
         """Async counterpart to :meth:`run` for :class:`~local_sdk.client.AsyncClient`."""
         self._validate_registries()
@@ -356,14 +395,16 @@ class PlannerWorkerOrchestrator:
             on_event,
             OrchestrationEvent(type="plan_ready", plan=list(plan), model=self._planner_model),
         )
-        result = OrchestrationResult(goal=goal, plan=plan)
+        board: Dict[str, Any] = dict(initial_state) if initial_state else {}
+        board_lock = threading.Lock()
+        result = OrchestrationResult(goal=goal, plan=plan, state=board)
         completed: Dict[int, StepResult] = {}
         remaining: List[PlanStep] = list(plan)
         semaphore = asyncio.Semaphore(self._max_parallel_workers)
 
         async def _bounded_step(step: PlanStep) -> Tuple[StepResult, List[OrchestrationEvent]]:
             async with semaphore:
-                return await self._async_run_step(step, dict(completed))
+                return await self._async_run_step(step, dict(completed), board, board_lock)
 
         while remaining:
             if not any(s._explicit_deps for s in plan):
@@ -401,6 +442,8 @@ class PlannerWorkerOrchestrator:
             done_ids = {step.step_id for step in wave}
             remaining = [step for step in remaining if step.step_id not in done_ids]
 
+        with board_lock:
+            result.state = dict(board)
         if self._synthesize:
             result.answer = await self._async_synthesize_answer(goal, result)
         else:
@@ -519,10 +562,18 @@ class PlannerWorkerOrchestrator:
         self,
         step: PlanStep,
         completed: Dict[int, StepResult],
+        board: Optional[Dict[str, Any]] = None,
+        board_lock: Optional[threading.Lock] = None,
     ) -> Tuple[StepResult, List[OrchestrationEvent]]:
-        """Async counterpart to :meth:`_run_step`, including optional critic revisions."""
+        """Execute one plan step with blackboard tools, schema checks, and retries."""
         worker = self._workers[step.worker]
-        registry = self._registries[step.worker]
+        registry = build_runtime_registry(
+            self._registries[step.worker],
+            board,
+            board_lock,
+            can_read=worker.can_read_state,
+            can_write=worker.can_write_state,
+        )
         base_prompt = self._step_prompt(step, completed)
         prompt = base_prompt
         worker_model = self._resolve_model(worker)
@@ -530,16 +581,49 @@ class PlannerWorkerOrchestrator:
         revisions = 0
         events: List[OrchestrationEvent] = []
 
+        def _on_retry(attempt: int, retry_model: str, err: str) -> None:
+            events.append(
+                OrchestrationEvent(
+                    type="step_retry",
+                    step=step,
+                    model=retry_model,
+                    feedback=err,
+                    attempt=attempt,
+                )
+            )
+
         while True:
-            run: ToolRunResult = await async_run_tool_loop(
+            run: ToolRunResult = await async_run_with_fallback(
                 self._client,
                 prompt,
                 registry,
+                primary_model=worker_model,
+                max_retries=worker.max_retries,
+                fallback_model=worker.fallback_model,
                 max_steps=worker.max_steps,
-                model=worker_model,
                 system=self._worker_system(worker),
+                on_retry=_on_retry,
             )
             all_calls.extend(run.calls)
+
+            parsed, schema_err = self._check_output_schema(worker, run.content)
+            if schema_err is not None:
+                if revisions >= worker.max_revisions:
+                    raise OrchestrationError(
+                        f"step {step.step_id} ({worker.name}) failed output_schema: {schema_err}"
+                    )
+                revisions += 1
+                events.append(
+                    OrchestrationEvent(
+                        type="step_revision",
+                        step=step,
+                        model=run.model,
+                        feedback=schema_err,
+                        attempt=revisions,
+                    )
+                )
+                prompt = self._revision_prompt(base_prompt, run.content, schema_err)
+                continue
 
             if worker.reviewer is None or revisions >= worker.max_revisions:
                 return (
@@ -549,6 +633,7 @@ class PlannerWorkerOrchestrator:
                         output=run.content,
                         tool_calls=all_calls,
                         revisions=revisions,
+                        parsed=parsed,
                     ),
                     events,
                 )
@@ -562,6 +647,7 @@ class PlannerWorkerOrchestrator:
                         output=run.content,
                         tool_calls=all_calls,
                         revisions=revisions,
+                        parsed=parsed,
                     ),
                     events,
                 )
@@ -610,9 +696,15 @@ class PlannerWorkerOrchestrator:
             entry: Dict[str, Any] = {"name": worker.name}
             if worker.description:
                 entry["description"] = worker.description
-            tools = self._registries[worker.name].names()
+            tools = list(self._registries[worker.name].names())
+            if worker.can_read_state:
+                tools.extend(["state_keys", "state_read"])
+            if worker.can_write_state:
+                tools.append("state_write")
             if tools:
                 entry["tools"] = tools
+            if worker.output_schema is not None:
+                entry["output_schema"] = worker.output_schema
             roster.append(entry)
 
         system = (
@@ -635,14 +727,18 @@ class PlannerWorkerOrchestrator:
         self,
         step: PlanStep,
         completed: Dict[int, StepResult],
+        board: Optional[Dict[str, Any]] = None,
+        board_lock: Optional[threading.Lock] = None,
     ) -> Tuple[StepResult, List[OrchestrationEvent]]:
-        """Execute one plan step, running critic revision loops when configured.
-
-        Returns the step outcome plus any ``step_revision`` events, which the caller
-        emits so that ``on_event`` is only ever invoked from one thread.
-        """
+        """Execute one plan step with blackboard tools, schema checks, and retries."""
         worker = self._workers[step.worker]
-        registry = self._registries[step.worker]
+        registry = build_runtime_registry(
+            self._registries[step.worker],
+            board,
+            board_lock,
+            can_read=worker.can_read_state,
+            can_write=worker.can_write_state,
+        )
         base_prompt = self._step_prompt(step, completed)
         prompt = base_prompt
         worker_model = self._resolve_model(worker)
@@ -650,16 +746,49 @@ class PlannerWorkerOrchestrator:
         revisions = 0
         events: List[OrchestrationEvent] = []
 
+        def _on_retry(attempt: int, retry_model: str, err: str) -> None:
+            events.append(
+                OrchestrationEvent(
+                    type="step_retry",
+                    step=step,
+                    model=retry_model,
+                    feedback=err,
+                    attempt=attempt,
+                )
+            )
+
         while True:
-            run: ToolRunResult = run_tool_loop(
+            run: ToolRunResult = run_with_fallback(
                 self._client,
                 prompt,
                 registry,
+                primary_model=worker_model,
+                max_retries=worker.max_retries,
+                fallback_model=worker.fallback_model,
                 max_steps=worker.max_steps,
-                model=worker_model,
                 system=self._worker_system(worker),
+                on_retry=_on_retry,
             )
             all_calls.extend(run.calls)
+
+            parsed, schema_err = self._check_output_schema(worker, run.content)
+            if schema_err is not None:
+                if revisions >= worker.max_revisions:
+                    raise OrchestrationError(
+                        f"step {step.step_id} ({worker.name}) failed output_schema: {schema_err}"
+                    )
+                revisions += 1
+                events.append(
+                    OrchestrationEvent(
+                        type="step_revision",
+                        step=step,
+                        model=run.model,
+                        feedback=schema_err,
+                        attempt=revisions,
+                    )
+                )
+                prompt = self._revision_prompt(base_prompt, run.content, schema_err)
+                continue
 
             if worker.reviewer is None or revisions >= worker.max_revisions:
                 return (
@@ -669,6 +798,7 @@ class PlannerWorkerOrchestrator:
                         output=run.content,
                         tool_calls=all_calls,
                         revisions=revisions,
+                        parsed=parsed,
                     ),
                     events,
                 )
@@ -682,6 +812,7 @@ class PlannerWorkerOrchestrator:
                         output=run.content,
                         tool_calls=all_calls,
                         revisions=revisions,
+                        parsed=parsed,
                     ),
                     events,
                 )
@@ -697,6 +828,19 @@ class PlannerWorkerOrchestrator:
                 )
             )
             prompt = self._revision_prompt(base_prompt, run.content, feedback)
+
+    def _check_output_schema(self, worker: WorkerSpec, content: str) -> Tuple[Any, Optional[str]]:
+        """Validate *content* against ``worker.output_schema`` when configured."""
+        if worker.output_schema is None:
+            return None, None
+        try:
+            parsed = self._extract_json(content)
+        except OrchestrationError as exc:
+            return None, f"Output must be valid JSON matching schema: {exc}"
+        err = validate_json_schema(parsed, worker.output_schema)
+        if err is not None:
+            return None, f"Output JSON did not match schema: {err}"
+        return parsed, None
 
     def _review_draft(
         self,
@@ -815,7 +959,14 @@ class PlannerWorkerOrchestrator:
         """Resolve *worker*'s explicit model or route via its task tag."""
         if worker.model:
             return get_model(worker.model).name
-        return route(worker.task, prefer_reasoning=worker.prefer_reasoning).name
+        needs_tools = (
+            bool(self._registries[worker.name].names())
+            or worker.can_read_state
+            or worker.can_write_state
+        )
+        return route(
+            worker.task, prefer_reasoning=worker.prefer_reasoning, require_tools=needs_tools
+        ).name
 
     def _scoped_registry(self, worker: WorkerSpec) -> ToolRegistry:
         """Return the registry *worker* may use, narrowed by ``allowed_tools``.
