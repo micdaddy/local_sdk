@@ -241,7 +241,7 @@ with StdioMCPClient(["python", "-u", "my_mcp_server.py"]) as mcp:
 
 ## Orchestration
 
-`PlannerWorkerOrchestrator` uses a reasoning model (`route("planning", prefer_reasoning=True)` by default) to break a goal into ordered steps and delegates each step to a specialist `WorkerSpec` with its own model and scoped tools:
+`PlannerWorkerOrchestrator` uses a reasoning model (`route("chat", prefer_reasoning=True)` by default) to break a goal into ordered steps and delegates each step to a specialist `WorkerSpec` with its own model and scoped tools:
 
 ```python
 from local_sdk import Client, PlannerWorkerOrchestrator, WorkerSpec
@@ -254,6 +254,40 @@ workers = [
 orch = PlannerWorkerOrchestrator(Client(), workers)
 result = orch.run("Inspect the workspace files and summarise this project.")
 print(result.answer)
+```
+
+## CLI & Environment Configuration
+
+`Client` and `AsyncClient` automatically read `LOCAL_SDK_BASE_URL` (default `http://localhost:8080/v1`) and `LOCAL_SDK_API_KEY` from the environment, making it seamless to target a remote GPU host over Tailscale:
+
+```bash
+export LOCAL_SDK_BASE_URL=http://100.x.y.z:8080/v1
+python -m local_sdk health
+python -m local_sdk models
+python -m local_sdk chat "Explain TCP in one paragraph." --model gemma4
+```
+
+## Async MCP & Orchestration
+
+`AsyncStdioMCPClient` mirrors `StdioMCPClient` on top of `asyncio.to_thread`, and `PlannerWorkerOrchestrator` supports both live `on_event` progress callbacks (`OrchestrationEvent`) and `await orch.async_run(...)`:
+
+```python
+import asyncio
+from local_sdk import AsyncClient, AsyncStdioMCPClient, PlannerWorkerOrchestrator, ToolRegistry, WorkerSpec
+
+async def main():
+    registry = ToolRegistry()
+    async with AsyncStdioMCPClient(["python", "-u", "my_mcp_server.py"]) as mcp:
+        await mcp.register_into(registry, prefix="mcp_")
+        workers = [
+            WorkerSpec(name="researcher", description="Uses MCP tools.", task="fast", registry=registry),
+            WorkerSpec(name="writer", description="Summarises findings.", model="qwen4"),
+        ]
+        orch = PlannerWorkerOrchestrator(AsyncClient(), workers)
+        result = await orch.async_run("Inspect the workspace.", on_event=lambda e: print(e.type, e.model))
+        print(result.answer)
+
+asyncio.run(main())
 ```
 
 See CONVENTIONS.md before contributing.
