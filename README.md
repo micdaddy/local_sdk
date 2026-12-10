@@ -31,6 +31,10 @@ print(response.content)
 | `gemma4` | `gemma-4` | no |
 | `qwen3.5-9b` | `qwen3.5`, `qwen3_5_9b` | no |
 | `qwen3-8b` | `qwen3`, `qwen3_8b` | no |
+| `qwen4-full` | `qwen-4-full`, `qwen4-large` | yes |
+| `qwen-coder` | `qwen2.5-coder`, `qwen3-coder`, `coder` | no |
+| `deepseek-r1` | `deepseek-r1-32b`, `r1` | yes |
+| `phi4-mini` | `gemma3-4b`, `qwen3-4b`, `mini` | no |
 
 Aliases resolve to the same model, so config files and call sites can use
 whichever name they already have.
@@ -290,19 +294,4 @@ async def main():
 asyncio.run(main())
 ```
 
-## CLI & Environment Configuration
-
-`Client` and `AsyncClient` read `LOCAL_SDK_BASE_URL` and `LOCAL_SDK_API_KEY` from the environment (ideal for Tailscale):
-
-```bash
-export LOCAL_SDK_BASE_URL=http://100.x.y.z:8080/v1
-python -m local_sdk health
-python -m local_sdk models
-python -m local_sdk chat "Explain TCP in one paragraph." --model gemma4
-```
-
-## Async MCP & Orchestration
-
-`AsyncStdioMCPClient` mirrors `StdioMCPClient` asynchronously, and `PlannerWorkerOrchestrator` supports `on_event` (`OrchestrationEvent`) and `await orch.async_run(...)`.
-
-See CONVENTIONS.md before contributing.
+See `CONVENTIONS.md` before contributing.
