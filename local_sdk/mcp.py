@@ -1,4 +1,3 @@
-import asyncio
 
 """Stdio MCP (Model Context Protocol) client built on the standard library.
 
@@ -6,6 +5,7 @@ Spawns an MCP server as a subprocess, performs the JSON-RPC handshake over
 stdin/stdout, and exposes helpers to list and call remote tools.
 """
 
+import asyncio
 import json
 import subprocess
 import threading

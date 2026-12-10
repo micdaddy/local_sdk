@@ -233,8 +233,10 @@ def test_async_stdio_mcp_client_discovers_and_calls_tools() -> None:
         "        res = {'tools': [{'name': 'ping', 'description': 'Ping', "
         "'inputSchema': {'type': 'object', 'properties': {'msg': {'type': 'string'}}}}]}\n"
         "    elif m['method'] == 'tools/call':\n"
-        "        msg = m['params']['arguments']['msg']\n" + "        res = {'content': [{'type': 'text', 'text': f'pong:{msg}'}]}\n"
-        "    out = json.dumps({'jsonrpc': '2.0', 'id': m['id'], 'result': res})\n" + "    sys.stdout.write(out + '\\n')\n"
+        "        msg = m['params']['arguments']['msg']\n"
+        "        res = {'content': [{'type': 'text', 'text': f'pong:{msg}'}]}\n"
+        "    out = json.dumps({'jsonrpc': '2.0', 'id': m['id'], 'result': res})\n"
+        "    sys.stdout.write(out + '\\n')\n"
         "    sys.stdout.flush()\n"
     )
 
