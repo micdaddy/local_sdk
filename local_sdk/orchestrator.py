@@ -104,64 +104,6 @@ class StepResult:
 
 
 @dataclass
-class OrchestrationEvent:
-    """Progress event emitted during :meth:`PlannerWorkerOrchestrator.run`."""
-
-    type: str
-    """Event kind: ``plan_ready``, ``step_start``, ``step_done``, or ``final``."""
-
-    plan: Optional[List[PlanStep]] = None
-    """Populated on ``plan_ready``."""
-
-    step: Optional[PlanStep] = None
-    """Populated on ``step_start`` and ``step_done``."""
-
-    model: str = ""
-    """Resolved model name associated with the event."""
-
-    step_result: Optional[StepResult] = None
-    """Populated on ``step_done``."""
-
-    result: Optional[OrchestrationResult] = None
-    """Populated on ``final``."""
-
-
-@dataclass
-class OrchestrationEvent:
-    """Progress event emitted during :meth:`PlannerWorkerOrchestrator.run`."""
-
-    type: str
-    """Event kind: ``plan_ready``, ``step_start``, ``step_done``, or ``final``."""
-
-    plan: Optional[List[PlanStep]] = None
-    """Populated on ``plan_ready``."""
-
-    step: Optional[PlanStep] = None
-    """Populated on ``step_start`` and ``step_done``."""
-
-    model: str = ""
-    """Resolved model name associated with the event."""
-
-    step_result: Optional[StepResult] = None
-    """Populated on ``step_done``."""
-
-    result: Optional[OrchestrationResult] = None
-    """Populated on ``final``."""
-
-
-@dataclass
-class OrchestrationEvent:
-    "Progress event emitted during orchestration."
-
-    type: str
-    plan: Optional[List[PlanStep]] = None
-    step: Optional[PlanStep] = None
-    model: str = ""
-    step_result: Optional[StepResult] = None
-    result: Optional[OrchestrationResult] = None
-
-
-@dataclass
 class OrchestrationResult:
     """Outcome of :meth:`PlannerWorkerOrchestrator.run`."""
 
@@ -176,6 +118,29 @@ class OrchestrationResult:
 
     answer: str = ""
     """Synthesized answer, or the last step output when synthesis is off."""
+
+
+@dataclass
+class OrchestrationEvent:
+    """Progress event emitted during :meth:`PlannerWorkerOrchestrator.run`."""
+
+    type: str
+    """Event kind: ``plan_ready``, ``step_start``, ``step_done``, or ``final``."""
+
+    plan: Optional[List[PlanStep]] = None
+    """Populated on ``plan_ready``."""
+
+    step: Optional[PlanStep] = None
+    """Populated on ``step_start`` and ``step_done``."""
+
+    model: str = ""
+    """Resolved model name associated with the event."""
+
+    step_result: Optional[StepResult] = None
+    """Populated on ``step_done``."""
+
+    result: Optional[OrchestrationResult] = None
+    """Populated on ``final``."""
 
 
 class PlannerWorkerOrchestrator:
