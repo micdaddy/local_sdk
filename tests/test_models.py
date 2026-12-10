@@ -3,8 +3,33 @@ import pytest
 from local_sdk.models import UnknownModel, get_model, list_models, route
 
 
-def test_registry_contains_expected_models() -> None:
-    names = {spec.name for spec in list_models()}
+def test_registry_contains_expected_models(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: object
+) -> None:
+    from local_sdk import models as mod
+
+    monkeypatch.chdir(tmp_path)  # type: ignore[arg-type]
+    monkeypatch.delenv("LOCAL_SDK_MODELS_FILE", raising=False)
+    builtin = {
+        "qwen4",
+        "qwen4-think",
+        "gemma4",
+        "qwen3.5-9b",
+        "qwen3-8b",
+        "qwen4-full",
+        "qwen-coder",
+        "deepseek-r1",
+        "phi4-mini",
+    }
+    saved = dict(mod._REGISTRY)
+    try:
+        for k in list(mod._REGISTRY):
+            if k not in builtin:
+                mod.unregister_model(k)
+        names = {spec.name for spec in list_models()}
+    finally:
+        mod._REGISTRY.clear()
+        mod._REGISTRY.update(saved)
     assert names == {
         "qwen4",
         "qwen4-think",
@@ -98,3 +123,29 @@ def test_plug_and_play_json_and_discovery(
     finally:
         unregister_model("qwen5-test")
         unregister_model("new-model-think")
+
+
+def test_scan_model_paths_collapses_shards_and_skips_cache(
+    tmp_path: pytest.TempPathFactory,
+) -> None:
+    from pathlib import Path
+
+    from local_sdk.models import scan_model_paths, unregister_model
+
+    root = Path(str(tmp_path))
+    model_dir = root / "Qwen4-35B-A3B-BF16-GGUF" / "Qwen4-35B-A3B-bf16"
+    model_dir.mkdir(parents=True)
+    for i in range(1, 5):
+        (model_dir / f"Qwen4-35B-A3B-bf16-0000{i}-of-00004.gguf").write_bytes(b"")
+    (model_dir / "mmproj-model-f16.gguf").write_bytes(b"")
+    cache_dir = root / "Qwen4-35B-A3B-BF16-GGUF" / ".cache"
+    cache_dir.mkdir()
+    (cache_dir / "ignored.gguf").write_bytes(b"")
+
+    try:
+        found = scan_model_paths([root])
+        assert [m.name for m in found] == ["Qwen4-35B-A3B-bf16"]
+        assert "heavy" in found[0].tags and found[0].reasoning is True
+        assert get_model("qwen4-35b-a3b-bf16").name == "Qwen4-35B-A3B-bf16"
+    finally:
+        unregister_model("Qwen4-35B-A3B-bf16")

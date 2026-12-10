@@ -20,6 +20,7 @@ from local_sdk.models import (
     register_model,
     route,
     save_model_to_file,
+    scan_model_paths,
     unregister_model,
 )
 from local_sdk.orchestrator import (
@@ -82,6 +83,7 @@ __all__ = [
     "register_model",
     "route",
     "save_model_to_file",
+    "scan_model_paths",
     "unregister_model",
     "get_model",
     "list_models",

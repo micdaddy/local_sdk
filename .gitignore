@@ -5,3 +5,4 @@ __pycache__/
 .aider*
 start_aider.bat
 localhost
+models.json

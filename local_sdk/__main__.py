@@ -5,7 +5,16 @@ import sys
 from typing import List, Optional
 
 from local_sdk.client import Client, ClientError
-from local_sdk.models import ModelSpec, discover_models, list_models, save_model_to_file
+from local_sdk.models import (
+    ModelSpec,
+    auto_model_roots,
+    default_models_file,
+    discover_models,
+    list_models,
+    register_model,
+    save_model_to_file,
+    scan_model_paths,
+)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -32,11 +41,24 @@ def _build_parser() -> argparse.ArgumentParser:
     add_p.add_argument("--no-tools", action="store_true", help="Disable tool routing.")
     add_p.add_argument("--max-tokens", type=int, default=None, help="Default max_tokens.")
     add_p.add_argument("--temperature", type=float, default=None, help="Default temperature.")
-    add_p.add_argument("--file", default="models.json", help="Target JSON config path.")
+    add_p.add_argument("--file", default=None, help="Target JSON config path.")
 
     disc_p = sub.add_parser("discover", help="Auto-register live server models from /v1/models.")
     disc_p.add_argument("--save", action="store_true", help="Persist discovered models to file.")
-    disc_p.add_argument("--file", default="models.json", help="Target JSON config path.")
+    disc_p.add_argument("--file", default=None, help="Target JSON config path.")
+
+    scan_p = sub.add_parser(
+        "scan", help="Discover local GGUF/HF models on disk without loading them."
+    )
+    scan_p.add_argument("paths", nargs="*", help="Directories or GGUF files to scan.")
+    scan_p.add_argument(
+        "--auto", action="store_true", help="Auto-detect _MODELS folders across all drives."
+    )
+    scan_p.add_argument(
+        "--reasoning", action="store_true", help="Mark scanned models as reasoning."
+    )
+    scan_p.add_argument("--save", action="store_true", help="Persist scanned models to file.")
+    scan_p.add_argument("--file", default=None, help="Target JSON config path.")
     return parser
 
 
@@ -93,6 +115,36 @@ def main(argv: Optional[List[str]] = None) -> int:
                     save_model_to_file(spec, args.file)
             names = ", ".join(s.name for s in found) if found else "(none new)"
             print(f"Discovered: {names}")
+            return 0
+        if args.command == "scan":
+            targets = list(args.paths) if args.paths else []
+            if args.auto:
+                targets.extend(str(p) for p in auto_model_roots())
+            if not targets:
+                print("error: provide one or more paths or pass --auto", file=sys.stderr)
+                return 2
+            found = scan_model_paths(targets)
+            if args.reasoning:
+                found = [
+                    register_model(
+                        ModelSpec(
+                            name=s.name,
+                            aliases=s.aliases,
+                            reasoning=True,
+                            default_max_tokens=s.default_max_tokens,
+                            default_temperature=s.default_temperature,
+                            tags=tuple(dict.fromkeys((*s.tags, "reasoning"))),
+                            supports_tools=s.supports_tools,
+                        )
+                    )
+                    for s in found
+                ]
+            if args.save:
+                target_file = args.file or default_models_file()
+                for spec in found:
+                    save_model_to_file(spec, target_file)
+            names = ", ".join(s.name for s in found) if found else "(none new)"
+            print(f"Scanned: {names}")
             return 0
     except ClientError as exc:
         print(f"error: {exc}", file=sys.stderr)

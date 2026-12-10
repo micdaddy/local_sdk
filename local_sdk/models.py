@@ -6,6 +6,7 @@ matter of adding one :class:`ModelSpec` to ``_REGISTRY``.
 
 import json
 import os
+import re
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -159,10 +160,68 @@ def load_models_file(path: Optional[Union[str, Path]] = None) -> List[ModelSpec]
     return loaded
 
 
-def save_model_to_file(spec: ModelSpec, path: Union[str, Path] = "models.json") -> Path:
+def default_models_file() -> Path:
+    """Return the default persistent ``models.json`` location."""
+    env = os.environ.get("LOCAL_SDK_MODELS_FILE")
+    if env:
+        return Path(env)
+    if Path("models.json").is_file():
+        return Path("models.json")
+    return Path.home() / ".local_sdk" / "models.json"
+
+
+_COMMON_DIR_NAMES = ("_MODELS", "models", "Models", "LLM", "llms", "GGUF")
+
+
+def auto_model_roots() -> List[Path]:
+    """Discover model folders across all drives, mount points, and common caches."""
+    env_dirs = os.environ.get("LOCAL_SDK_MODEL_DIRS")
+    if env_dirs:
+        return [Path(p) for p in env_dirs.split(os.pathsep) if p.strip() and Path(p).exists()]
+    roots: List[Path] = []
+
+    def _add(p: Path) -> None:
+        try:
+            if p.is_dir() and p not in roots:
+                roots.append(p)
+        except OSError:
+            pass
+
+    if os.name == "nt":
+        import ctypes
+
+        mask = ctypes.windll.kernel32.GetLogicalDrives()
+        for idx in range(26):
+            if mask & (1 << idx):
+                drive = Path(f"{chr(ord('A') + idx)}:\\")
+                for sub in _COMMON_DIR_NAMES:
+                    _add(drive / sub)
+    else:
+        for base in (Path("/mnt"), Path("/media"), Path("/Volumes")):
+            if base.is_dir():
+                for mount in base.iterdir():
+                    for sub in _COMMON_DIR_NAMES:
+                        _add(mount / sub)
+
+    home = Path.home()
+    for sub in (
+        "_MODELS",
+        "models",
+        "Models",
+        ".cache/huggingface/hub",
+        ".lmstudio/models",
+        ".cache/lm-studio/models",
+        ".ollama/models",
+    ):
+        _add(home / sub)
+    return roots
+
+
+def save_model_to_file(spec: ModelSpec, path: Optional[Union[str, Path]] = None) -> Path:
     """Upsert *spec* into a JSON model config file and register it."""
     register_model(spec)
-    file_path = Path(path)
+    file_path = Path(path) if path is not None else default_models_file()
+    file_path.parent.mkdir(parents=True, exist_ok=True)
     entries: List[Dict[str, Any]] = []
     if file_path.is_file():
         raw = json.loads(file_path.read_text(encoding="utf-8"))
@@ -179,8 +238,76 @@ def save_model_to_file(spec: ModelSpec, path: Union[str, Path] = "models.json") 
     if spec.default_temperature is not None:
         entry["default_temperature"] = spec.default_temperature
     entries = [e for e in entries if e.get("name") != spec.name] + [entry]
-    file_path.write_text(json.dumps(entries, indent=2) + "\n", encoding="utf-8")
+    tmp = file_path.with_suffix(file_path.suffix + ".tmp")
+    tmp.write_text(json.dumps(entries, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, file_path)
     return file_path
+
+
+_SHARD_RE = re.compile(r"-\d{5}-of-\d{5}$", re.IGNORECASE)
+
+
+def _infer_spec(name: str, default_tags: tuple) -> ModelSpec:
+    lower = name.lower()
+    is_reasoning = bool(re.search(r"(?:^|[-_.])(think(?:ing)?|r1|qwen4)(?:$|[-_.])", lower))
+    tags = list(default_tags)
+    if is_reasoning and "reasoning" not in tags:
+        tags.append("reasoning")
+    if "coder" in lower and "code" not in tags:
+        tags.append("code")
+    if (
+        any(k in lower for k in ("bf16", "fp16", "full", "35b", "70b", "72b"))
+        and "heavy" not in tags
+    ):
+        tags.append("heavy")
+    aliases = (lower,) if lower != name else ()
+    return ModelSpec(
+        name=name, aliases=aliases, reasoning=is_reasoning, tags=tuple(tags), supports_tools=True
+    )
+
+
+def scan_model_paths(
+    paths: List[Union[str, Path]],
+    *,
+    default_tags: tuple = ("chat",),
+) -> List[ModelSpec]:
+    """Scan directories for GGUF files (collapsing shards) or HF folders without loading weights."""
+    seen: List[str] = []
+    for raw_root in paths:
+        root = Path(raw_root)
+        if not root.exists():
+            continue
+        if root.is_file() and root.suffix.lower() == ".gguf":
+            stem = _SHARD_RE.sub("", root.stem)
+            if not stem.lower().startswith("mmproj") and stem not in seen:
+                seen.append(stem)
+            continue
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [d for d in dirnames if not d.startswith(".") and d != "__pycache__"]
+            ggufs = [
+                f
+                for f in filenames
+                if f.lower().endswith(".gguf") and not f.lower().startswith("mmproj")
+            ]
+            if ggufs:
+                for f in sorted(ggufs):
+                    stem = _SHARD_RE.sub("", Path(f).stem)
+                    if stem not in seen:
+                        seen.append(stem)
+            elif "config.json" in filenames and Path(dirpath) != root:
+                name = Path(dirpath).name
+                if name not in seen:
+                    seen.append(name)
+
+    discovered: List[ModelSpec] = []
+    for name in seen:
+        try:
+            get_model(name)
+            continue
+        except UnknownModel:
+            pass
+        discovered.append(register_model(_infer_spec(name, default_tags)))
+    return discovered
 
 
 def discover_models(
@@ -204,7 +331,7 @@ def discover_models(
         except UnknownModel:
             pass
         lower = mid.lower()
-        is_reasoning = "think" in lower or "r1" in lower
+        is_reasoning = bool(re.search(r"(?:^|[-_.])(think(?:ing)?|r1|qwen4)(?:$|[-_.])", lower))
         tags = tuple(default_tags) + (("reasoning",) if is_reasoning else ())
         spec = ModelSpec(name=mid, reasoning=is_reasoning, tags=tags, supports_tools=True)
         discovered.append(register_model(spec))
