@@ -2,11 +2,15 @@
 
 import json
 import threading
+import time
+import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 
 from local_sdk import ui
+from local_sdk._checkpoint import save_checkpoint
 from local_sdk.client import ChatResult
+from local_sdk.orchestrator import PlanStep
 
 
 class FakeClient:
@@ -26,13 +30,17 @@ class FakeClient:
         yield "done", None, ChatResult(content="hello", model="fake")
 
 
-def _start_server(tmp_path, monkeypatch) -> tuple:
+def _start_server(tmp_path, monkeypatch, checkpoint_dir=None) -> tuple:
     """Boot a live dashboard server on an ephemeral port."""
     monkeypatch.setenv("LOCAL_SDK_MODELS_FILE", str(tmp_path / "models.json"))
     server = ThreadingHTTPServer(
         ("127.0.0.1", 0),
         lambda *args, **kwargs: ui.DashboardHandler(
-            *args, client=FakeClient(), models_dir=tmp_path / "models.json", **kwargs
+            *args,
+            client=FakeClient(),
+            models_dir=tmp_path / "models.json",
+            checkpoint_dir=checkpoint_dir,
+            **kwargs
         ),
     )
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -46,11 +54,11 @@ def _get(base_url: str, path: str):
         return resp.status, resp.read().decode("utf-8")
 
 
-def _post(base_url: str, path: str, payload: dict, stream: bool = False):
+def _post(base_url: str, path: str, payload: dict, stream: bool = False, headers: dict = None):
     request = urllib.request.Request(
         f"{base_url}{path}",
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", **(headers or {})},
         method="POST",
     )
     resp = urllib.request.urlopen(request, timeout=10)
@@ -111,7 +119,7 @@ def test_post_api_run_streams_sse_events(tmp_path, monkeypatch) -> None:
         monkeypatch.setattr(
             ui,
             "_agent_events",
-            lambda client, payload: iter(
+            lambda client, payload, cancel_event=None: iter(
                 [
                     {"type": "step_start", "step_id": 1, "worker": "agent", "model": "fake"},
                     {"type": "content", "delta": "hi "},
@@ -134,6 +142,135 @@ def test_post_api_run_streams_sse_events(tmp_path, monkeypatch) -> None:
         assert types == ["step_start", "content", "content", "telemetry", "done"]
         assert events[1]["delta"] == "hi "
         assert events[-1]["answer"] == "hi there"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def _parse_sse(raw: str) -> list:
+    """Decode SSE ``data:`` frames from a raw response body."""
+    return [
+        json.loads(line[len("data: "):])
+        for line in raw.splitlines()
+        if line.startswith("data: ")
+    ]
+
+
+def test_get_api_checkpoints_lists_saved_files(tmp_path, monkeypatch) -> None:
+    server, base = _start_server(tmp_path, monkeypatch, checkpoint_dir=tmp_path / "checkpoints")
+    try:
+        status, body = _get(base, "/api/checkpoints")
+        assert status == 200
+        assert json.loads(body)["checkpoints"] == []
+
+        plan = [PlanStep(step_id=1, worker="explorer", instruction="look around")]
+        save_checkpoint(
+            tmp_path / "checkpoints" / "run-a.json",
+            goal="audit the repo",
+            plan=plan,
+            completed={},
+            board={},
+        )
+        status, body = _get(base, "/api/checkpoints")
+        assert status == 200
+        payload = json.loads(body)
+        assert len(payload["checkpoints"]) == 1
+        entry = payload["checkpoints"][0]
+        assert entry["name"] == "run-a.json"
+        assert entry["goal"] == "audit the repo"
+        assert entry["completed_steps"] == 0
+        assert entry["path"].endswith("run-a.json")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_post_api_run_forwards_resume_payload(tmp_path, monkeypatch) -> None:
+    server, base = _start_server(tmp_path, monkeypatch)
+    try:
+        captured = {}
+
+        def fake_orchestrate(client, payload, cancel_event=None):
+            captured.update(payload)
+            yield {"type": "cancelled", "message": "test"}
+
+        monkeypatch.setattr(ui, "_orchestrate_events", fake_orchestrate)
+        resp = _post(
+            base,
+            "/api/run",
+            {
+                "mode": "orchestrate",
+                "prompt": "audit the repo",
+                "checkpoint_path": str(tmp_path / "run-a.json"),
+                "resume": True,
+            },
+            stream=True,
+        )
+        with resp:
+            resp.read()
+        assert captured["checkpoint_path"] == str(tmp_path / "run-a.json")
+        assert captured["resume"] is True
+        assert captured["mode"] == "orchestrate"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_post_api_cancel_stops_run_with_cancelled_event(tmp_path, monkeypatch) -> None:
+    server, base = _start_server(tmp_path, monkeypatch)
+    try:
+        seen = {}
+
+        def fake_agent(client, payload, cancel_event=None):
+            seen["cancel_event"] = cancel_event
+            yield {"type": "step_start", "step_id": 1, "worker": "agent", "model": "fake"}
+            assert cancel_event is not None
+            while not cancel_event.wait(0.5):
+                yield {"type": "content", "delta": "working..."}
+            yield {"type": "cancelled", "telemetry": {"steps": 1}}
+
+        monkeypatch.setattr(ui, "_agent_events", fake_agent)
+        run_id = "test-run-1"
+        resp = _post(
+            base,
+            "/api/run",
+            {"mode": "agent", "prompt": "hello"},
+            stream=True,
+            headers={"X-Run-Id": run_id},
+        )
+        deadline = time.monotonic() + 5
+        while not seen.get("cancel_event") and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert seen.get("cancel_event") is not None
+        status, payload = _post(base, "/api/cancel", {"run_id": run_id})
+        assert status == 200
+        assert payload == {"ok": True, "run_id": run_id}
+        with resp:
+            events = _parse_sse(resp.read().decode("utf-8"))
+        assert [e["type"] for e in events] == ["step_start", "cancelled"]
+        # The run is released from the active-run registry once it finishes.
+        assert run_id not in ui._ACTIVE_RUNS
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_post_api_cancel_unknown_run_returns_404(tmp_path, monkeypatch) -> None:
+    server, base = _start_server(tmp_path, monkeypatch)
+    try:
+        request = urllib.request.Request(
+            f"{base}/api/cancel",
+            data=json.dumps({"run_id": "does-not-exist"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            urllib.request.urlopen(request, timeout=5)
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 404
+            assert "no active run" in exc.read().decode("utf-8")
+        else:
+            raise AssertionError("expected HTTP 404 for unknown run id")
     finally:
         server.shutdown()
         server.server_close()

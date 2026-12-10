@@ -5,6 +5,7 @@ entirely on the standard library (``http.server``, ``json``, ``threading``).
 """
 
 import json
+import os
 import threading
 import time
 import urllib.error
@@ -28,6 +29,17 @@ from local_sdk.orchestrator import OrchestrationEvent
 from local_sdk.tools import stream_tool_loop
 
 __all__ = ["DashboardHandler", "serve"]
+
+#: Environment variable overriding the saved-checkpoint directory scanned by
+#: ``GET /api/checkpoints`` (defaults to ``.checkpoints`` under the cwd).
+_CHECKPOINT_DIR_ENV = "LOCAL_SDK_CHECKPOINT_DIR"
+
+#: Default saved-checkpoint directory, relative to the working directory.
+_DEFAULT_CHECKPOINT_DIR = ".checkpoints"
+
+#: Per-run cancellation flags keyed by ``X-Run-Id``; ``POST /api/cancel`` sets
+#: them so the in-flight SSE generator stops cooperatively at its next event.
+_ACTIVE_RUNS: Dict[str, threading.Event] = {}
 
 #: System prompt used by the "agent" runner mode.
 _AGENT_SYSTEM = (
@@ -144,8 +156,16 @@ def _orchestration_event_to_sse(event: OrchestrationEvent) -> Dict[str, Any]:
     return {"type": event.type, "model": event.model}
 
 
-def _agent_events(client: Client, payload: Dict[str, Any]) -> Iterator[Dict[str, Any]]:
-    """Stream one workspace-agent run as SSE-shaped event dicts."""
+def _agent_events(
+    client: Client,
+    payload: Dict[str, Any],
+    cancel_event: Optional[threading.Event] = None,
+) -> Iterator[Dict[str, Any]]:
+    """Stream one workspace-agent run as SSE-shaped event dicts.
+
+    When *cancel_event* is set the generator stops consuming the tool loop at
+    its next event and yields a final ``cancelled`` event.
+    """
     prompt = str(payload.get("prompt", "")).strip()
     if not prompt:
         raise ValueError("prompt must not be empty")
@@ -158,9 +178,13 @@ def _agent_events(client: Client, payload: Dict[str, Any]) -> Iterator[Dict[str,
     yield {"type": "step_start", "step_id": 1, "worker": "agent", "model": model,
            "instruction": prompt}
     final = None
+    cancelled = False
     for event in stream_tool_loop(
         client, prompt, registry, model=model, system=_AGENT_SYSTEM, max_steps=50
     ):
+        if cancel_event is not None and cancel_event.is_set():
+            cancelled = True
+            break
         if event.type == "content":
             yield {"type": "content", "delta": event.delta}
         elif event.type == "reasoning":
@@ -172,6 +196,12 @@ def _agent_events(client: Client, payload: Dict[str, Any]) -> Iterator[Dict[str,
         elif event.type == "done":
             final = event.result
     elapsed_ms = (time.perf_counter() - t0) * 1000
+    if cancelled:
+        yield {"type": "cancelled", "telemetry": {
+            "steps": 1,
+            "duration_ms": round(elapsed_ms, 1),
+        }}
+        return
     if final is not None:
         yield {
             "type": "done",
@@ -184,14 +214,26 @@ def _agent_events(client: Client, payload: Dict[str, Any]) -> Iterator[Dict[str,
         }
 
 
-def _orchestrate_events(client: Client, payload: Dict[str, Any]) -> Iterator[Dict[str, Any]]:
-    """Stream one planner/worker orchestration run as SSE-shaped event dicts."""
+def _orchestrate_events(
+    client: Client,
+    payload: Dict[str, Any],
+    cancel_event: Optional[threading.Event] = None,
+) -> Iterator[Dict[str, Any]]:
+    """Stream one planner/worker orchestration run as SSE-shaped event dicts.
+
+    A ``checkpoint_path`` (or ``checkpoint``) payload entry plus ``resume``
+    resumes the orchestrator from a saved checkpoint; when *cancel_event* is
+    set the stream stops draining queued events and yields a final
+    ``cancelled`` event.
+    """
     goal = str(payload.get("prompt", "")).strip()
     if not goal:
         raise ValueError("prompt must not be empty")
     model = str(payload.get("model") or "") or None
     allow_edit = bool(payload.get("edit"))
-    checkpoint = str(payload.get("checkpoint") or "").strip() or None
+    checkpoint = str(
+        payload.get("checkpoint_path") or payload.get("checkpoint") or ""
+    ).strip() or None
     resume = bool(payload.get("resume"))
 
     from local_sdk.__main__ import _build_orchestrator
@@ -229,15 +271,61 @@ def _orchestrate_events(client: Client, payload: Dict[str, Any]) -> Iterator[Dic
                 yield queue[cursor]
                 cursor += 1
             return
+        if cancel_event is not None and cancel_event.is_set():
+            yield {"type": "cancelled", "message": "run cancelled by user"}
+            return
 
 
-def run_stream_events(client: Client, payload: Dict[str, Any]) -> Iterator[Dict[str, Any]]:
+def run_stream_events(
+    client: Client,
+    payload: Dict[str, Any],
+    cancel_event: Optional[threading.Event] = None,
+) -> Iterator[Dict[str, Any]]:
     """Yield SSE event dicts for a runner payload (``agent`` or ``orchestrate``)."""
     mode = str(payload.get("mode") or "agent")
     if mode == "orchestrate":
-        yield from _orchestrate_events(client, payload)
+        yield from _orchestrate_events(client, payload, cancel_event=cancel_event)
     else:
-        yield from _agent_events(client, payload)
+        yield from _agent_events(client, payload, cancel_event=cancel_event)
+
+
+def _default_checkpoint_dir() -> Path:
+    """Resolve the saved-checkpoint directory from the environment or cwd."""
+    override = os.environ.get(_CHECKPOINT_DIR_ENV, "").strip()
+    return Path(override) if override else Path(_DEFAULT_CHECKPOINT_DIR)
+
+
+def list_checkpoints(checkpoint_dir: Optional[Path] = None) -> List[Dict[str, Any]]:
+    """List saved checkpoints in *checkpoint_dir*, newest first.
+
+    Each entry reports the checkpoint file name, its absolute path, the saved
+    goal, the number of completed steps, and the file modification time.
+    Corrupt or unreadable files are skipped rather than raising.
+    """
+    directory = Path(checkpoint_dir) if checkpoint_dir is not None else _default_checkpoint_dir()
+    results: List[Dict[str, Any]] = []
+    if not directory.is_dir():
+        return results
+    for path in sorted(directory.glob("*.json")):
+        entry: Dict[str, Any] = {
+            "name": path.name,
+            "path": str(path.resolve()),
+            "goal": "",
+            "completed_steps": 0,
+            "modified": path.stat().st_mtime,
+        }
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(payload, dict):
+            continue
+        entry["goal"] = str(payload.get("goal") or "")
+        completed = payload.get("completed")
+        entry["completed_steps"] = len(completed) if isinstance(completed, list) else 0
+        results.append(entry)
+    results.sort(key=lambda item: item["modified"], reverse=True)
+    return results
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
@@ -250,10 +338,14 @@ class DashboardHandler(BaseHTTPRequestHandler):
         *args,
         client: Optional[Client] = None,
         models_dir: Optional[Path] = None,
+        checkpoint_dir: Optional[Path] = None,
         **kwargs,
     ) -> None:
         self.client = client if client is not None else Client()
         self.models_dir = Path(models_dir) if models_dir is not None else default_models_file()
+        self.checkpoint_dir = (
+            Path(checkpoint_dir) if checkpoint_dir is not None else _default_checkpoint_dir()
+        )
         super().__init__(*args, **kwargs)
 
     def log_message(self, fmt: str, *args: Any) -> None:  # noqa: A003 - stdlib signature
@@ -281,6 +373,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     "live_error": live_err,
                 }
             )
+        elif path == "/api/checkpoints":
+            self._send_json(
+                {
+                    "checkpoint_dir": str(self.checkpoint_dir),
+                    "checkpoints": list_checkpoints(self.checkpoint_dir),
+                }
+            )
         else:
             self._send_json({"error": "not found"}, status=404)
 
@@ -292,6 +391,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._handle_discover()
         elif path == "/api/run":
             self._handle_run()
+        elif path == "/api/cancel":
+            self._handle_cancel()
         else:
             self._send_json({"error": "not found"}, status=404)
 
@@ -327,13 +428,17 @@ class DashboardHandler(BaseHTTPRequestHandler):
         payload = self._read_json()
         if payload is None:
             return
+        run_id = str(self.headers.get("X-Run-Id") or "").strip()
+        cancel_event = threading.Event()
+        if run_id:
+            _ACTIVE_RUNS[run_id] = cancel_event
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Connection", "close")
         self.end_headers()
         try:
-            for event in run_stream_events(self.client, payload):
+            for event in run_stream_events(self.client, payload, cancel_event=cancel_event):
                 self.wfile.write(_sse_frame(event).encode("utf-8"))
                 self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError):
@@ -346,6 +451,22 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError):
                 pass
+        finally:
+            if run_id:
+                _ACTIVE_RUNS.pop(run_id, None)
+
+    def _handle_cancel(self) -> None:
+        """Signal an in-flight run (by ``X-Run-Id``) to stop at its next event."""
+        payload = self._read_json()
+        if payload is None:
+            return
+        run_id = str(payload.get("run_id") or self.headers.get("X-Run-Id") or "").strip()
+        event = _ACTIVE_RUNS.get(run_id) if run_id else None
+        if event is None:
+            self._send_json({"error": f"no active run: {run_id!r}"}, status=404)
+            return
+        event.set()
+        self._send_json({"ok": True, "run_id": run_id})
 
     # -- helpers --------------------------------------------------------
 
@@ -389,11 +510,12 @@ def serve(
     *,
     client: Optional[Client] = None,
     models_dir: Optional[Path] = None,
+    checkpoint_dir: Optional[Path] = None,
     open_browser: bool = True,
 ) -> ThreadingHTTPServer:
     """Start the dashboard server and return it (already serving in a thread)."""
     handler = lambda *args, **kwargs: DashboardHandler(  # noqa: E731 - factory closure
-        *args, client=client, models_dir=models_dir, **kwargs
+        *args, client=client, models_dir=models_dir, checkpoint_dir=checkpoint_dir, **kwargs
     )
     server = ThreadingHTTPServer((host, port), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -488,7 +610,8 @@ border-radius:6px;padding:8px;font:13px var(--mono);min-height:70px;resize:verti
   <section>
     <h2>Runner</h2>
     <div class="row" style="flex-wrap:wrap">
-      <label>model</label><select id="model" style="min-width:0;max-width:100%;flex:1 1 160px"></select>
+      <label>model</label><select id="model"
+        style="min-width:0;max-width:100%;flex:1 1 160px"></select>
       <div class="switch" style="flex-shrink:0;white-space:nowrap">
         <button id="mode-agent" class="on">agent</button>
         <button id="mode-orchestrate">orchestrate</button>
@@ -499,8 +622,15 @@ border-radius:6px;padding:8px;font:13px var(--mono);min-height:70px;resize:verti
       <input type="text" id="checkpoint" placeholder="checkpoint path (optional)">
       <button id="btn-resume">Resume</button>
     </div>
+    <div class="row" id="ckpt-row" style="display:none">
+      <label>saved</label><select id="checkpoints"><option value="">(none)</option></select>
+      <button id="btn-refresh-ckpt" style="flex-shrink:0">Refresh</button>
+    </div>
     <textarea id="prompt" placeholder="prompt or goal&hellip;"></textarea>
-    <div class="row" style="margin-top:8px"><button id="btn-run">Run</button></div>
+    <div class="row" style="margin-top:8px">
+      <button id="btn-run">Run</button>
+      <button id="btn-stop" disabled>Stop</button>
+    </div>
   </section>
   <section class="wide">
     <h2>Live Telemetry &amp; Event Stream</h2>
@@ -552,7 +682,9 @@ async function refreshModels(){
 }
 function setMode(m){mode=m;
   $("mode-agent").className=m==="agent"?"on":"";
-  $("mode-orchestrate").className=m==="orchestrate"?"on":"";}
+  $("mode-orchestrate").className=m==="orchestrate"?"on":"";
+  $("ckpt-row").style.display=m==="orchestrate"?"":"none";
+  if(m==="orchestrate")refreshCheckpoints();}
 $("mode-agent").onclick=()=>setMode("agent");
 $("mode-orchestrate").onclick=()=>setMode("orchestrate");
 $("btn-refresh").onclick=refreshModels;
@@ -564,6 +696,22 @@ $("btn-discover").onclick=async()=>{
   if(r.error){log("error",r.error);return;}
   log("info","discovered: "+((r.discovered||[]).map(s=>s.name).join(", ")||"(none new)"));
   refreshModels();};
+async function refreshCheckpoints(){
+  try{
+    const data=await (await fetch("/api/checkpoints")).json();
+    const sel=$("checkpoints");const prev=sel.value;sel.innerHTML="";
+    const blank=document.createElement("option");blank.value="";blank.textContent="(none)";
+    sel.appendChild(blank);
+    for(const c of data.checkpoints||[]){
+      const o=document.createElement("option");o.value=c.path;
+      o.textContent=c.name+" — "+(c.goal||"(no goal)")+" ("+(c.completed_steps||0)+" done)";
+      sel.appendChild(o);
+    }
+    if(prev)sel.value=prev;
+  }catch(e){log("error","checkpoint list failed: "+String(e));}
+}
+$("btn-refresh-ckpt").onclick=refreshCheckpoints;
+$("checkpoints").onchange=()=>{if($("checkpoints").value)$("checkpoint").value=$("checkpoints").value;};
 function resetTelemetry(){
   $("s-tps").textContent="0";$("s-prompt").textContent="0";$("s-completion").textContent="0";
   $("s-total").textContent="0";$("s-latency").textContent="0";
@@ -585,17 +733,21 @@ function stepRow(t){
   $("steps").querySelector("tbody").appendChild(tr);
 }
 let running=false;
+let abortCtl=null;
+let runId=null;
 async function run(resume){
-  if(running)return;running=true;$("btn-run").disabled=true;
+  if(running)return;running=true;$("btn-run").disabled=true;$("btn-stop").disabled=false;
   resetTelemetry();
+  runId=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+"-"+Math.random());
   const body={mode:mode,model:$("model").value,prompt:$("prompt").value,
     edit:$("edit").checked,checkpoint:$("checkpoint").value,resume:!!resume};
   if(resume&&!body.checkpoint){log("error","resume needs a checkpoint path");
-    running=false;$("btn-run").disabled=false;return;}
+    running=false;$("btn-run").disabled=false;$("btn-stop").disabled=true;return;}
   log("info","starting "+mode+" run...");
+  abortCtl=new AbortController();
   try{
-    const resp=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify(body)});
+    const resp=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json",
+      "X-Run-Id":runId},body:JSON.stringify(body),signal:abortCtl.signal});
     const reader=resp.body.getReader();const dec=new TextDecoder();let buf="";
     while(true){
       const {done,value}=await reader.read();if(done)break;
@@ -609,9 +761,19 @@ async function run(resume){
         handleEvent(ev);
       }
     }
-  }catch(e){log("error",String(e));}
-  running=false;$("btn-run").disabled=false;
+  }catch(e){
+    if(e&&e.name==="AbortError")log("info","== stopped ==");
+    else log("error",String(e));
+  }
+  running=false;abortCtl=null;runId=null;
+  $("btn-run").disabled=false;$("btn-stop").disabled=true;
 }
+$("btn-stop").onclick=async()=>{
+  if(abortCtl)abortCtl.abort();
+  if(runId){try{await fetch("/api/cancel",{method:"POST",
+    headers:{"Content-Type":"application/json","X-Run-Id":runId},
+    body:JSON.stringify({run_id:runId})});}catch(e){}}
+};
 function handleEvent(ev){
   switch(ev.type){
     case "content":log("content",ev.delta);break;
@@ -626,6 +788,7 @@ function handleEvent(ev){
       break;
     case "telemetry":telemetry(ev);break;
     case "done":log("content","== done ==");telemetry(ev.telemetry);break;
+    case "cancelled":log("error","== cancelled ==");break;
     case "error":log("error",ev.message);break;
     default:log("info",JSON.stringify(ev));
   }
