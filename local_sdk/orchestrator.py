@@ -121,23 +121,6 @@ class OrchestrationResult:
 
 
 @dataclass
-class OrchestrationResult:
-    """Outcome of :meth:`PlannerWorkerOrchestrator.run`."""
-
-    goal: str
-    """The goal the orchestrator was given."""
-
-    plan: List[PlanStep] = field(default_factory=list)
-    """Every step the planner produced."""
-
-    steps: List[StepResult] = field(default_factory=list)
-    """Per-step outcomes, in execution order."""
-
-    answer: str = ""
-    """Synthesized answer, or the last step output when synthesis is off."""
-
-
-@dataclass
 class OrchestrationEvent:
     """Progress event emitted during :meth:`PlannerWorkerOrchestrator.run`."""
 
