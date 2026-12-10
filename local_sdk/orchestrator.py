@@ -13,7 +13,8 @@ import re
 import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Set, Tuple
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
 #: Maximum characters of a previous draft quoted back into a revision prompt.
 from local_sdk._worker_runtime import (
@@ -296,19 +297,33 @@ class PlannerWorkerOrchestrator:
         *,
         on_event: Optional[Callable[[OrchestrationEvent], None]] = None,
         initial_state: Optional[Dict[str, Any]] = None,
+        checkpoint_path: Optional[Union[str, Path]] = None,
     ) -> OrchestrationResult:
-        """Plan *goal*, execute ready step waves, and synthesize a final answer."""
+        """Plan *goal*, execute ready step waves, and synthesize a final answer.
+
+        When *checkpoint_path* points at an existing checkpoint saved for the
+        same goal, previously completed steps and the blackboard are restored
+        instead of being re-executed; a fresh checkpoint is written after each
+        wave.
+        """
         self._validate_registries()
-        plan = self.plan(goal)
+        board: Dict[str, Any] = dict(initial_state) if initial_state else {}
+        completed: Dict[int, StepResult] = {}
+        if checkpoint_path is not None:
+            goal, plan, completed, saved_board = self._load_checkpoint(
+                checkpoint_path, goal, on_event
+            )
+            board.update(saved_board)
+        else:
+            plan = self.plan(goal)
         self._emit(
             on_event,
             OrchestrationEvent(type="plan_ready", plan=list(plan), model=self._planner_model),
         )
-        board: Dict[str, Any] = dict(initial_state) if initial_state else {}
         board_lock = threading.Lock()
         result = OrchestrationResult(goal=goal, plan=plan, state=board)
-        completed: Dict[int, StepResult] = {}
-        remaining: List[PlanStep] = list(plan)
+        result.steps.extend(completed[step_id] for step_id in sorted(completed))
+        remaining: List[PlanStep] = [step for step in plan if step.step_id not in completed]
 
         while remaining:
             if not any(s._explicit_deps for s in plan):
@@ -358,6 +373,17 @@ class PlannerWorkerOrchestrator:
             done_ids = {step.step_id for step in wave}
             remaining = [step for step in remaining if step.step_id not in done_ids]
 
+            if checkpoint_path is not None:
+                self._save_checkpoint(checkpoint_path, goal, plan, completed, board)
+                self._emit(
+                    on_event,
+                    OrchestrationEvent(
+                        type="checkpoint_saved",
+                        model=self._planner_model,
+                        result=result,
+                    ),
+                )
+
         with board_lock:
             result.state = dict(board)
         if self._synthesize:
@@ -387,19 +413,30 @@ class PlannerWorkerOrchestrator:
         *,
         on_event: Optional[Callable[[OrchestrationEvent], None]] = None,
         initial_state: Optional[Dict[str, Any]] = None,
+        checkpoint_path: Optional[Union[str, Path]] = None,
     ) -> OrchestrationResult:
-        """Async counterpart to :meth:`run` for :class:`~local_sdk.client.AsyncClient`."""
+        """Async counterpart to :meth:`run` for :class:`~local_sdk.client.AsyncClient`.
+
+        Supports the same *checkpoint_path* resume semantics as :meth:`run`.
+        """
         self._validate_registries()
-        plan = await self.async_plan(goal)
+        board: Dict[str, Any] = dict(initial_state) if initial_state else {}
+        completed: Dict[int, StepResult] = {}
+        if checkpoint_path is not None:
+            goal, plan, completed, saved_board = await self._async_load_checkpoint(
+                checkpoint_path, goal, on_event
+            )
+            board.update(saved_board)
+        else:
+            plan = await self.async_plan(goal)
         self._emit(
             on_event,
             OrchestrationEvent(type="plan_ready", plan=list(plan), model=self._planner_model),
         )
-        board: Dict[str, Any] = dict(initial_state) if initial_state else {}
         board_lock = threading.Lock()
         result = OrchestrationResult(goal=goal, plan=plan, state=board)
-        completed: Dict[int, StepResult] = {}
-        remaining: List[PlanStep] = list(plan)
+        result.steps.extend(completed[step_id] for step_id in sorted(completed))
+        remaining: List[PlanStep] = [step for step in plan if step.step_id not in completed]
         semaphore = asyncio.Semaphore(self._max_parallel_workers)
 
         async def _bounded_step(step: PlanStep) -> Tuple[StepResult, List[OrchestrationEvent]]:
@@ -442,6 +479,17 @@ class PlannerWorkerOrchestrator:
             done_ids = {step.step_id for step in wave}
             remaining = [step for step in remaining if step.step_id not in done_ids]
 
+            if checkpoint_path is not None:
+                self._save_checkpoint(checkpoint_path, goal, plan, completed, board)
+                self._emit(
+                    on_event,
+                    OrchestrationEvent(
+                        type="checkpoint_saved",
+                        model=self._planner_model,
+                        result=result,
+                    ),
+                )
+
         with board_lock:
             result.state = dict(board)
         if self._synthesize:
@@ -452,6 +500,86 @@ class PlannerWorkerOrchestrator:
             on_event, OrchestrationEvent(type="final", model=self._planner_model, result=result)
         )
         return result
+
+    def resume(
+        self,
+        checkpoint_path: Union[str, Path],
+        *,
+        on_event: Optional[Callable[[OrchestrationEvent], None]] = None,
+    ) -> OrchestrationResult:
+        """Resume an interrupted :meth:`run` from *checkpoint_path*."""
+        from local_sdk._checkpoint import load_checkpoint
+
+        saved_goal, _, _, _ = load_checkpoint(checkpoint_path)
+        return self.run(saved_goal, on_event=on_event, checkpoint_path=checkpoint_path)
+
+    async def async_resume(
+        self,
+        checkpoint_path: Union[str, Path],
+        *,
+        on_event: Optional[Callable[[OrchestrationEvent], None]] = None,
+    ) -> OrchestrationResult:
+        """Resume an interrupted :meth:`async_run` from *checkpoint_path*."""
+        from local_sdk._checkpoint import load_checkpoint
+
+        saved_goal, _, _, _ = load_checkpoint(checkpoint_path)
+        return await self.async_run(saved_goal, on_event=on_event, checkpoint_path=checkpoint_path)
+
+    def _load_checkpoint(
+        self,
+        checkpoint_path: Union[str, Path],
+        goal: str,
+        on_event: Optional[Callable[[OrchestrationEvent], None]],
+    ) -> Tuple[str, List[PlanStep], Dict[int, StepResult], Dict[str, Any]]:
+        from local_sdk._checkpoint import load_checkpoint
+
+        target = Path(checkpoint_path)
+        if not target.exists():
+            return goal, self.plan(goal), {}, {}
+        saved_goal, plan, completed, board = load_checkpoint(target, expected_goal=goal)
+        self._emit(
+            on_event,
+            OrchestrationEvent(
+                type="checkpoint_loaded",
+                plan=list(plan),
+                model=self._planner_model,
+            ),
+        )
+        return saved_goal, plan, completed, board
+
+    async def _async_load_checkpoint(
+        self,
+        checkpoint_path: Union[str, Path],
+        goal: str,
+        on_event: Optional[Callable[[OrchestrationEvent], None]],
+    ) -> Tuple[str, List[PlanStep], Dict[int, StepResult], Dict[str, Any]]:
+        from local_sdk._checkpoint import load_checkpoint
+
+        target = Path(checkpoint_path)
+        if not target.exists():
+            return goal, await self.async_plan(goal), {}, {}
+        saved_goal, plan, completed, board = load_checkpoint(target, expected_goal=goal)
+        self._emit(
+            on_event,
+            OrchestrationEvent(
+                type="checkpoint_loaded",
+                plan=list(plan),
+                model=self._planner_model,
+            ),
+        )
+        return saved_goal, plan, completed, board
+
+    @staticmethod
+    def _save_checkpoint(
+        checkpoint_path: Union[str, Path],
+        goal: str,
+        plan: List[PlanStep],
+        completed: Dict[int, StepResult],
+        board: Dict[str, Any],
+    ) -> None:
+        from local_sdk._checkpoint import save_checkpoint
+
+        save_checkpoint(checkpoint_path, goal, plan, completed, board)
 
     @staticmethod
     def _emit(

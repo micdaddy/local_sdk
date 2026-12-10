@@ -284,6 +284,18 @@ result = orch.run("Inspect the workspace files and summarise this project.")
 print(result.answer)
 ```
 
+### Checkpoint & Session Resume
+
+Pass `checkpoint_path` to `run()` or `async_run()` to persist `plan`, completed `StepResult`s, and shared `state` atomically after each DAG wave. Interrupted runs can be resumed with `resume()` / `async_resume()` without re-running completed steps:
+
+```python
+orch = PlannerWorkerOrchestrator(Client(), workers)
+result = orch.run("Audit all modules and write a summary.", checkpoint_path=".checkpoints/audit.json")
+
+# If interrupted mid-run, resume from the last completed wave:
+result = orch.resume(".checkpoints/audit.json")
+```
+
 ## CLI & Environment Configuration
 
 `Client` and `AsyncClient` automatically read `LOCAL_SDK_BASE_URL` (default `http://localhost:8080/v1`) and `LOCAL_SDK_API_KEY` from the environment, making it seamless to target a remote GPU host over Tailscale:
