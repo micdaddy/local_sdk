@@ -487,9 +487,9 @@ border-radius:6px;padding:8px;font:13px var(--mono);min-height:70px;resize:verti
   </section>
   <section>
     <h2>Runner</h2>
-    <div class="row">
-      <label>model</label><select id="model"></select>
-      <div class="switch">
+    <div class="row" style="flex-wrap:wrap">
+      <label>model</label><select id="model" style="min-width:0;max-width:100%;flex:1 1 160px"></select>
+      <div class="switch" style="flex-shrink:0;white-space:nowrap">
         <button id="mode-agent" class="on">agent</button>
         <button id="mode-orchestrate">orchestrate</button>
       </div>
