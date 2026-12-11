@@ -1,4 +1,4 @@
-# local-sdk
+﻿# local-sdk
 
 Minimal client for a local OpenAI-compatible inference server at
 `http://localhost:8080/v1`. No runtime dependencies.
@@ -253,7 +253,7 @@ Both raise `ToolStreamLimitExceeded` when the model keeps asking for tools past
 
 ## New in v0.8.0
 
-- **Embeddings & cosine similarity** — `Client.embed()` / `AsyncClient.embed()`
+- **Embeddings & cosine similarity** â€” `Client.embed()` / `AsyncClient.embed()`
   return an `EmbedResult` with per-text vectors, and `cosine_similarity(a, b)`
   scores two vectors. The CLI exposes the same:
 
@@ -268,7 +268,7 @@ Both raise `ToolStreamLimitExceeded` when the model keeps asking for tools past
   python -m local_sdk embed "cats are warm" "kittens nap"   # add --json for the raw response
   ```
 
-- **Multi-server endpoint pool & failover** — pass `base_urls=[...]` (or set
+- **Multi-server endpoint pool & failover** â€” pass `base_urls=[...]` (or set
   `LOCAL_SDK_BASE_URLS` as a comma-separated list, or `--base-urls` on the CLI)
   and requests automatically fail over to the next server when one is
   unreachable. `client.active_base_url` reports the endpoint currently in use:
@@ -278,20 +278,20 @@ Both raise `ToolStreamLimitExceeded` when the model keeps asking for tools past
   python -m local_sdk --base-urls http://gpu-a:8080/v1,http://gpu-b:8080/v1 health
   ```
 
-- **Structured output auto-repair** — `Client.structured()` /
+- **Structured output auto-repair** â€” `Client.structured()` /
   `AsyncClient.structured()` accept `max_retries: int = 1`; when the reply
   fails JSON parsing or schema validation, the error is fed back to the model
   and the request retried (single-shot behaviour with `max_retries=0`).
 
-- **Inline diff diagnostics in workspace agent edits** — the `edit_file` and
+- **Inline diff diagnostics in workspace agent edits** â€” the `edit_file` and
   `write_file` tools return inline unified-diff diagnostics for each change, so
   agents (and orchestrator workers) can see and react to their own edits.
 
 ## New in v1.0.0
 
-- **Multimodal Media Pipeline** — `local_sdk/media.py` now exposes `probe_media`, `index_media`, `transcribe_audio`, Gemma 4 vision captioning, and `LocalIndex` timestamp-based search.
-- **Web Dashboard Media Controls** — `/api/media/probe`, `/api/media/ingest`, `/api/media/search` and `Probe/Ingest/Search` buttons in `dashboard.html`.
-- **Loop & CLI Reliability** — duplicate-tool-call circuit breaker across sync/async/stream loops and live orchestrate progress output.
+- **Multimodal Media Pipeline** â€” `local_sdk/media.py` now exposes `probe_media`, `index_media`, `transcribe_audio`, Gemma 4 vision captioning, and `LocalIndex` timestamp-based search.
+- **Web Dashboard Media Controls** â€” `/api/media/probe`, `/api/media/ingest`, `/api/media/search` and `Probe/Ingest/Search` buttons in `dashboard.html`.
+- **Loop & CLI Reliability** â€” duplicate-tool-call circuit breaker across sync/async/stream loops and live orchestrate progress output.
 
 ### Local Multimodal Media Pipeline
 
@@ -448,26 +448,26 @@ python -m local_sdk ui --host 127.0.0.1 --port 8090 --no-browser
 
 New in v0.7.0:
 
-- **Cooperative run cancellation** — the Stop button aborts the browser fetch
+- **Cooperative run cancellation** â€” the Stop button aborts the browser fetch
   via `AbortController` and posts `POST /api/cancel` with the run's
   `X-Run-Id`; the server sets that run's cancellation flag and the SSE stream
   stops at its next event with a final `cancelled` event.
-- **Saved-checkpoints dropdown (Orchestrate mode)** — `GET /api/checkpoints`
+- **Saved-checkpoints dropdown (Orchestrate mode)** â€” `GET /api/checkpoints`
   scans `.checkpoints/*.json` (or `LOCAL_SDK_CHECKPOINT_DIR`) and lists each
   checkpoint's goal and completed-step count, so interrupted runs can be
   resumed straight from the browser without re-running finished steps.
 
 New in v0.10.0:
 
-- **Inline Workspace Edit Diff Viewer** — when `edit_file` or `write_file`
+- **Inline Workspace Edit Diff Viewer** â€” when `edit_file` or `write_file`
   modifies workspace files during a streamed run, color-coded unified diff
   cards (`+`/`-`/`@@` hunks) appear live in the dashboard event stream, so you
   can watch exactly what the agent changed without opening a separate viewer.
-- **Per-Run Token & Step Budget Caps** — the dashboard toolbar exposes
+- **Per-Run Token & Step Budget Caps** â€” the dashboard toolbar exposes
   `max_steps` (1..50) and `max_tokens` (64..32768) controls that are forwarded
   in the `/api/run` payload, letting you cap any single agent or orchestrator
   run before it consumes unbounded time or tokens.
-- **Interactive Checkpoint Step Inspector** — selecting a saved checkpoint in
+- **Interactive Checkpoint Step Inspector** â€” selecting a saved checkpoint in
   Orchestrate mode opens an inspector showing each completed step's status and
   output plus the shared blackboard state at that point, so you can review a
   checkpoint before resuming from it.
@@ -496,3 +496,32 @@ asyncio.run(main())
 ```
 
 See `CONVENTIONS.md` before contributing.
+
+## Cross-Platform CLI & Window Management (`tools/`)
+
+This repository includes zero-dependency cross-platform utilities (`tools/ai_tools.py`, `tools/Microsoft.PowerShell_profile.ps1`, `tools/ai_shell.sh`, and `tools/SnapPowerShellAgentTop.ahk`) mirrored between `E:\_LOCAL_AI_SDK\tools` and `~/.local_sdk`.
+
+### Custom Shell Commands (Windows, Linux & macOS)
+
+| Command | Description |
+| :--- | :--- |
+| `Start-Router` | Auto-discovers `_LOCAL_AI_SDK` and starts `router.py` on port `8080`. |
+| `sts` | Displays GPU VRAM usage (NVIDIA/AMD/Apple Silicon), System RAM spillover, active AI processes, and port `8080` status. |
+| `clr` | Stops finished portrait-top agent windows, cleans up orphaned engines/routers, and closes idle terminal windows while keeping your live router and VRAM warm. |
+| `rst` | Full reset: stops all agents, routers, and engines, unloads VRAM and CPU spillover RAM, removes stale `.git/index.lock` files, and closes extra terminal windows. |
+| `sdk` | Auto-discovers and jumps straight into `_LOCAL_AI_SDK` across drives/mounts. |
+| `syncTools` | Mirrors `$PROFILE`, AutoHotkey watcher, `ai_tools.py`, and `ai_shell.sh` between `~/.local_sdk` and `_LOCAL_AI_SDK\tools`. |
+| `mycmds` | Prints the command cheat sheet in your terminal. |
+
+### Automatic Portrait Monitor Tiling (Windows / AutoHotkey v2)
+- **`SnapPowerShellAgentTop.ahk`** automatically detects when a new `aider` or `local_sdk` agent session starts:
+  - Snaps the active agent prompt window flush to the **top half** of your portrait monitor (`DwmGetWindowAttribute` border-adjusted).
+  - Snaps the backend router/engine window flush to the **bottom half** of your portrait monitor.
+  - Prunes older duplicate router/engine instances while keeping unrelated terminal windows untouched.
+
+### Setup on Another Machine
+- **Windows (PowerShell):** Copy `tools/ai_tools.py` to `$HOME\.local_sdk\ai_tools.py`, load `tools/Microsoft.PowerShell_profile.ps1` into `$PROFILE`, and place `tools/SnapPowerShellAgentTop.ahk` in `shell:startup`.
+- **Linux / macOS (Bash/Zsh):** Copy `tools/ai_tools.py` and `tools/ai_shell.sh` to `~/.local_sdk/` and add `source ~/.local_sdk/ai_shell.sh` to `~/.bashrc` or `~/.zshrc`.
+
+## License
+This project is licensed under the [MIT License](LICENSE).
