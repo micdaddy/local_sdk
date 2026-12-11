@@ -209,7 +209,7 @@ def describe_frames(
                 ],
             }
         ]
-        resp = cli.chat(msg, model=vision_model, max_tokens=512, temperature=0.2)
+        resp = cli.chat(msg, model=vision_model, max_tokens=1024, temperature=0.2)
         f.caption = (resp.content or resp.reasoning or "").strip()
     return list(frames)
 
