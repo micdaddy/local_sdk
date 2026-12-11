@@ -1,6 +1,4 @@
 import json
-from types import SimpleNamespace
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -328,30 +326,11 @@ def test_run_tool_loop_blocks_consecutive_duplicate_calls():
 
     reg = ToolRegistry([ping])
     tc = {"id": "c1", "type": "function", "function": {"name": "ping", "arguments": '{"x": "hi"}'}}
-
-    def _resp(content: str, tool_calls: list):
-        msg = {"role": "assistant", "content": content, "tool_calls": tool_calls}
-        return SimpleNamespace(
-            content=content,
-            reasoning="",
-            model="m",
-            tool_calls=tool_calls,
-            raw={"model": "m", "choices": [{"message": msg}]},
-        )
-
-    def _resp(content: str, tool_calls: list):
-        msg = {"role": "assistant", "content": content, "tool_calls": tool_calls}
-        return SimpleNamespace(
-            content=content,
-            reasoning="",
-            model="m",
-            tool_calls=tool_calls,
-            raw={"model": "m", "choices": [{"message": msg}]},
-        )
-
-    replies = [_resp("", [tc]), _resp("", [tc]), _resp("done", [])]
-    cli = MagicMock()
-    cli.chat.side_effect = replies
+    cli = FakeClient(
+        {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [tc]}}]},
+        {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [tc]}}]},
+        {"choices": [{"message": {"role": "assistant", "content": "done"}}]},
+    )
     res = run_tool_loop(cli, "go", reg)
     assert res.content == "done"
     assert calls == 1
