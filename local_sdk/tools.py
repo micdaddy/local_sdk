@@ -245,12 +245,15 @@ class ToolStreamEvent:
         or ``"done"``.
     delta: The text fragment for ``"reasoning"`` and ``"content"`` events.
     call: The pending tool call for ``"tool_call"`` and ``"tool_result"`` events.
+    output: The tool return value (or error text) carried by ``"tool_result"``
+        events, serialised as a string.
     result: The :class:`ToolRunResult` carried by the final ``"done"`` event.
     """
 
     type: str
     delta: str = ""
     call: Optional[Dict[str, Any]] = None
+    output: str = ""
     result: Optional[ToolRunResult] = None
 
 
@@ -695,6 +698,10 @@ def _stream_events(
     final: Optional[Any] = None
     converged = False
 
+    #: Maps tool-call id -> serialised output, so the matching ``tool_result``
+    #: event can carry what the tool actually returned.
+    outputs: List[str] = []
+
     def dispatch(call: Dict[str, Any]) -> str:
         """Run one tool call, recording its outcome on ``result.calls``.
 
@@ -707,20 +714,36 @@ def _stream_events(
             arguments = _tool_call_arguments(call)
         except ToolError as exc:
             result.calls.append(ToolCall(name=name, arguments={}, error=str(exc)))
+            outputs.append(f"error: {exc}")
             return f"error: {exc}"
         try:
             output = registry.dispatch_wire(call)
         except ToolError as exc:
             result.calls.append(ToolCall(name=name, arguments=arguments, error=str(exc)))
+            outputs.append(f"error: {exc}")
             return f"error: {exc}"
         result.calls.append(
             ToolCall(name=name, arguments=arguments, result=_decode_tool_output(output))
         )
+        outputs.append(_tool_message(output))
         return output
+
+    #: Wire calls awaiting their ``tool_result`` event. The client reports a
+    #: call *before* invoking ``dispatch``, so ``outputs`` is still empty when
+    #: the ``tool_call`` event arrives; the result is flushed as soon as it
+    #: shows up on a later iteration (or once the loop ends).
+    pending: List[Dict[str, Any]] = []
+
+    def flush_results() -> Iterator[ToolStreamEvent]:
+        while pending and outputs:
+            yield ToolStreamEvent(
+                type="tool_result", call=pending.pop(0), output=outputs.pop(0)
+            )
 
     for event, value, step in client.stream_tool_loop(
         messages, dispatch, max_steps=max_steps, model=model, **extra
     ):
+        yield from flush_results()
         if event == "content":
             result.content += value
             yield ToolStreamEvent(type="content", delta=value)
@@ -729,11 +752,8 @@ def _stream_events(
             yield ToolStreamEvent(type="reasoning", delta=value)
         elif event == "tool_call":
             call = _as_wire_call(value)
+            pending.append(call)
             yield ToolStreamEvent(type="tool_call", call=call)
-            # The tool has already run by the time the client reports the
-            # call, so emit the matching tool_result event right away to keep
-            # the same event shape as ``_async_stream_events``.
-            yield ToolStreamEvent(type="tool_result", call=call)
         elif event == "step":
             steps += 1
             result.model = step.model or result.model
@@ -742,6 +762,8 @@ def _stream_events(
             converged = not step.tool_calls
         elif event == "done":
             final = value if value is not None else final
+
+    yield from flush_results()
 
     if final is None or not converged:
         raise ToolStreamLimitExceeded(
@@ -867,19 +889,20 @@ async def _async_stream_events(
                         "content": f"error: {exc}",
                     }
                 )
-                yield ToolStreamEvent(type="tool_result", call=call)
+                yield ToolStreamEvent(type="tool_result", call=call, output=f"error: {exc}")
                 continue
 
             result.calls.append(ToolCall(name=name, arguments=arguments, result=value))
+            tool_output = _tool_message(value)
             messages.append(
                 {
                     "role": "tool",
                     "tool_call_id": call.get("id", ""),
                     "name": name,
-                    "content": _tool_message(value),
+                    "content": tool_output,
                 }
             )
-            yield ToolStreamEvent(type="tool_result", call=call)
+            yield ToolStreamEvent(type="tool_result", call=call, output=tool_output)
 
     raise ToolStreamLimitExceeded(
         f"tool loop did not finish within {max_steps} steps "

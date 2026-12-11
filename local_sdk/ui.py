@@ -193,6 +193,10 @@ def _agent_events(
             fn = event.call.get("function") or {}
             yield {"type": "tool_call", "name": fn.get("name", ""),
                    "arguments": fn.get("arguments", "")}
+        elif event.type == "tool_result":
+            fn = (event.call or {}).get("function") or {}
+            yield {"type": "tool_result", "name": fn.get("name", ""),
+                   "output": event.output}
         elif event.type == "done":
             final = event.result
     elapsed_ms = (time.perf_counter() - t0) * 1000
@@ -577,8 +581,22 @@ font-family:var(--mono);font-size:12px;padding:8px;height:220px;overflow-y:auto;
 #events .e-content{color:var(--text)}
 #events .e-reasoning{color:var(--amber)}
 #events .e-tool_call{color:var(--accent)}
+#events .e-tool_result{color:var(--dim)}
+.diff-card{background:#0d1117;border:1px solid var(--border);border-radius:6px;
+padding:6px 8px;margin:4px 0;font-family:var(--mono);font-size:12px}
+.diff-card .diff-name{color:var(--accent)}
+.diff-card .diff-add{color:var(--green)}
+.diff-card .diff-del{color:var(--red)}
+.diff-card .diff-hunk{color:var(--dim)}
 #events .e-error{color:var(--red)}
 #events .e-step_start,#events .e-step_done{color:var(--green)}
+#events .e-tool_result{color:var(--dim)}
+.diffcard{background:#0d1117;border:1px solid var(--border);border-radius:6px;
+ margin:4px 0;padding:6px 8px;font-family:var(--mono);font-size:12px;overflow-x:auto}
+.diffcard .d-name{color:var(--accent);margin-bottom:4px}
+.diffcard .d-add{color:var(--green)}
+.diffcard .d-del{color:var(--red)}
+.diffcard .d-hunk{color:var(--dim)}
 .row{display:flex;gap:8px;margin-bottom:8px;align-items:center}
 .row label{font-size:12px;color:var(--dim);white-space:nowrap}
 textarea{width:100%;background:#0d1117;color:var(--text);border:1px solid var(--border);
@@ -656,6 +674,22 @@ function log(type,text){
   el.className="e-"+type;
   el.innerHTML='<span class="t">'+new Date().toLocaleTimeString()+"</span> "+
     text.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+  const box=$("events");box.appendChild(el);box.scrollTop=box.scrollHeight;
+}
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function isDiff(text){return /(^|\n)(--- |\+\+\+ |@@ )/.test(String(text));}
+function diffCard(name,text){
+  const el=document.createElement("div");
+  el.className="diffcard";
+  let html='<div class="d-name">diff: '+esc(name||"tool")+"</div>";
+  for(const ln of String(text).split("\\n")){
+    let cls="d-ctx";
+    if(ln.startsWith("+"))cls="d-add";
+    else if(ln.startsWith("-"))cls="d-del";
+    else if(ln.startsWith("@@"))cls="d-hunk";
+    html+='<div class="'+cls+'">'+esc(ln)+"</div>";
+  }
+  el.innerHTML=html;
   const box=$("events");box.appendChild(el);box.scrollTop=box.scrollHeight;
 }
 async function refreshHealth(){
@@ -774,11 +808,36 @@ $("btn-stop").onclick=async()=>{
     headers:{"Content-Type":"application/json","X-Run-Id":runId},
     body:JSON.stringify({run_id:runId})});}catch(e){}}
 };
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function renderToolResult(ev){
+  const out=ev.output||"";
+  const head="tool result: "+esc(ev.name||"");
+  if(!/^(---|\+\+\+|@@)/m.test(out)){log("tool_result",head+"\\n"+esc(out));return;}
+  let html='<div class="diff-card"><div>'+head+'</div>';
+  for(const ln of out.split("\\n")){
+    let cls="";
+    if(ln.startsWith("---")||ln.startsWith("+++"))cls="diff-name";
+    else if(ln.startsWith("@@"))cls="diff-hunk";
+    else if(ln.startsWith("+"))cls="diff-add";
+    else if(ln.startsWith("-"))cls="diff-del";
+    html+='<div class="'+cls+'">'+esc(ln)+"</div>";
+  }
+  html+="</div>";
+  const el=document.createElement("div");
+  el.className="e-tool_result";
+  el.innerHTML='<span class="t">'+new Date().toLocaleTimeString()+"</span> "+html;
+  const box=$("events");box.appendChild(el);box.scrollTop=box.scrollHeight;
+}
 function handleEvent(ev){
   switch(ev.type){
     case "content":log("content",ev.delta);break;
     case "reasoning":log("reasoning",ev.delta);break;
     case "tool_call":log("tool_call","tool: "+ev.name+" "+(ev.arguments||""));break;
+    case "tool_result":renderToolResult(ev);break;
+    case "tool_result":
+      if(isDiff(ev.output))diffCard(ev.name,ev.output);
+      else log("tool_result","result: "+ev.name);
+      break;
     case "step_start":log("step_start","["+ev.step_id+"] "+ev.worker+" via "+ev.model);break;
     case "step_done":log("step_done","["+ (ev.telemetry.step_id||"") +"] done");
       if(ev.telemetry){stepRow(ev.telemetry);telemetry(ev.telemetry);}break;

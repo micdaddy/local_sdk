@@ -166,6 +166,8 @@ def test_stream_tool_loop_yields_events_for_a_sync_tool(monkeypatch):
     ]
     assert events[0].delta == "let me add"
     assert events[1].call["function"]["name"] == "add"
+    assert events[2].type == "tool_result"
+    assert events[2].output == "42"
     assert events[3].delta == "42"
 
     result = events[-1].result
@@ -254,6 +256,8 @@ def test_async_stream_tool_loop_runs_sync_tool(monkeypatch):
     assert result.content == "42"
     assert result.steps == 2
     assert result.calls[0].result == 42
+    tool_results = [event for event in events if event.type == "tool_result"]
+    assert tool_results and tool_results[0].output == "42"
 
 
 def test_async_stream_tool_loop_runs_async_tool(monkeypatch):
@@ -324,6 +328,8 @@ def test_async_stream_tool_loop_reports_tool_error(monkeypatch):
     result = events[-1].result
     assert result.calls[0].error is not None
     assert result.content == "I could not compute that."
+    tool_results = [event for event in events if event.type == "tool_result"]
+    assert tool_results and tool_results[0].output.startswith("error:")
 
 
 def test_async_stream_tool_loop_raises_when_it_does_not_converge(monkeypatch):

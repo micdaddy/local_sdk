@@ -1,6 +1,7 @@
 """Reusable workspace toolset and CLI agent for local_sdk."""
 
 import ast
+import difflib
 import subprocess
 import sys
 from pathlib import Path
@@ -170,6 +171,18 @@ def build_workspace_registry(
             return ""
         return ((proc.stdout or "") + (proc.stderr or "")).strip()
 
+    def _unified_diff(old: str, new: str, path: str) -> str:
+        """Compact unified diff (n=2) of *old* vs *new* for display."""
+        diff = difflib.unified_diff(
+            old.splitlines(),
+            new.splitlines(),
+            fromfile=f"a/{path}",
+            tofile=f"b/{path}",
+            n=2,
+            lineterm="",
+        )
+        return "\n".join(diff)
+
     def edit_file(path: str, old_text: str, new_text: str) -> str:
         """Replace exact *old_text* with *new_text* in *path* inside the workspace."""
         target = _resolve_safe(path)
@@ -178,8 +191,13 @@ def build_workspace_registry(
         src = target.read_text(encoding="utf-8")
         if old_text not in src:
             return "error: old_text not found"
-        target.write_text(src.replace(old_text, new_text, 1), encoding="utf-8")
+        updated = src.replace(old_text, new_text, 1)
+        target.write_text(updated, encoding="utf-8")
         msg = f"updated {path}"
+        if updated != src:
+            diff = _unified_diff(src, updated, path)
+            if diff:
+                msg += f"\n\n{diff}"
         if target.suffix == ".py":
             lint = _lint_python(target)
             if lint:
@@ -191,9 +209,15 @@ def build_workspace_registry(
         target = _resolve_safe(path)
         if target is None:
             return "error: path escapes workspace"
+        existed = target.is_file()
+        previous = target.read_text(encoding="utf-8") if existed else ""
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
         msg = f"wrote {path} ({len(content)} chars)"
+        if existed and content != previous:
+            diff = _unified_diff(previous, content, path)
+            if diff:
+                msg += f"\n\n{diff}"
         if target.suffix == ".py":
             lint = _lint_python(target)
             if lint:

@@ -87,9 +87,57 @@ def test_edit_file_absent_when_allow_edit_false(workspace):
 def test_edit_file_replaces_text_when_allowed(workspace):
     reg = build_workspace_registry(workspace, allow_edit=True)
     assert "edit_file" in reg
-    out = reg.dispatch("edit_file", {"path": "notes.txt", "old_text": "hello", "new_text": "hi"})
-    assert out == "updated notes.txt"
+    out = _norm(
+        reg.dispatch(
+            "edit_file", {"path": "notes.txt", "old_text": "hello", "new_text": "hi"}
+        )
+    )
+    assert out.startswith("updated notes.txt")
+    assert "--- a/notes.txt" in out
+    assert "+++ b/notes.txt" in out
+    assert "@@" in out
+    assert "-hello workspace" in out
+    assert "+hi workspace" in out
     assert (workspace / "notes.txt").read_text(encoding="utf-8") == "hi workspace\n"
+
+
+def test_edit_file_appends_unified_diff_when_content_changed(workspace):
+    reg = build_workspace_registry(workspace, allow_edit=True)
+    out = _norm(
+        reg.dispatch(
+            "edit_file",
+            {"path": "pkg/mod.py", "old_text": "return x + 1", "new_text": "return x + 2"},
+        )
+    )
+    assert out.startswith("updated pkg/mod.py")
+    assert "--- a/pkg/mod.py" in out
+    assert "+++ b/pkg/mod.py" in out
+    assert "-    return x + 1" in out
+    assert "+    return x + 2" in out
+
+
+def test_write_file_appends_unified_diff_when_content_changed(workspace):
+    reg = build_workspace_registry(workspace, allow_edit=True)
+    out = _norm(reg.dispatch("write_file", {"path": "notes.txt", "content": "bye workspace\n"}))
+    assert out.startswith("wrote notes.txt")
+    assert "--- a/notes.txt" in out
+    assert "+++ b/notes.txt" in out
+    assert "-hello workspace" in out
+    assert "+bye workspace" in out
+
+
+def test_write_file_omits_diff_for_new_file(workspace):
+    reg = build_workspace_registry(workspace, allow_edit=True)
+    out = _norm(reg.dispatch("write_file", {"path": "fresh.txt", "content": "new\n"}))
+    assert out.startswith("wrote fresh.txt")
+    assert "---" not in out
+
+
+def test_write_file_omits_diff_when_content_unchanged(workspace):
+    reg = build_workspace_registry(workspace, allow_edit=True)
+    out = _norm(reg.dispatch("write_file", {"path": "notes.txt", "content": "hello workspace\n"}))
+    assert out.startswith("wrote notes.txt")
+    assert "---" not in out
 
 
 def test_edit_file_reports_missing_old_text(workspace):
@@ -153,7 +201,8 @@ def test_edit_file_stays_clean_when_ruff_passes(workspace, monkeypatch):
     )
     reg = build_workspace_registry(workspace, allow_edit=True)
     out = reg.dispatch("edit_file", {"path": "pkg/mod.py", "old_text": "import os", "new_text": ""})
-    assert out == "updated pkg/mod.py"
+    assert out.startswith("updated pkg/mod.py")
+    assert "ruff diagnostics:" not in out
 
 
 def test_write_file_stays_clean_when_ruff_passes(workspace, monkeypatch):
@@ -173,7 +222,8 @@ def test_edit_file_handles_missing_ruff_module(workspace, monkeypatch):
     )
     reg = build_workspace_registry(workspace, allow_edit=True)
     out = reg.dispatch("edit_file", {"path": "pkg/mod.py", "old_text": "import os", "new_text": ""})
-    assert out == "updated pkg/mod.py"
+    assert out.startswith("updated pkg/mod.py")
+    assert "ruff diagnostics:" not in out
 
 
 def test_write_file_handles_missing_ruff_binary(workspace, monkeypatch):
@@ -193,4 +243,5 @@ def test_edit_file_skips_lint_for_non_python(workspace, monkeypatch):
     monkeypatch.setattr(subprocess, "run", boom)
     reg = build_workspace_registry(workspace, allow_edit=True)
     out = reg.dispatch("edit_file", {"path": "notes.txt", "old_text": "hello", "new_text": "hi"})
-    assert out == "updated notes.txt"
+    assert out.startswith("updated notes.txt")
+    assert "ruff diagnostics:" not in out

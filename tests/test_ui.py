@@ -147,6 +147,38 @@ def test_post_api_run_streams_sse_events(tmp_path, monkeypatch) -> None:
         server.server_close()
 
 
+def test_agent_events_emits_tool_result_with_output(monkeypatch):
+    from local_sdk.tools import ToolStreamEvent
+
+    def fake_stream(client, prompt, registry, **kwargs):
+        yield ToolStreamEvent(
+            type="tool_call",
+            call={"id": "c1", "function": {"name": "read_file", "arguments": "{}"}},
+        )
+        yield ToolStreamEvent(
+            type="tool_result",
+            call={"id": "c1", "function": {"name": "read_file", "arguments": "{}"}},
+            output="--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-old\n+new",
+        )
+        yield ToolStreamEvent(type="done", result=None)
+
+    monkeypatch.setattr(ui, "stream_tool_loop", fake_stream)
+    events = list(ui._agent_events(FakeClient(), {"prompt": "hi"}))
+    tool_results = [e for e in events if e["type"] == "tool_result"]
+    assert len(tool_results) == 1
+    assert tool_results[0]["name"] == "read_file"
+    assert "--- a/notes.txt" in tool_results[0]["output"]
+    assert "+new" in tool_results[0]["output"]
+
+
+def test_index_html_renders_inline_diff_card():
+    assert ".diffcard" in ui.INDEX_HTML
+    assert "isDiff" in ui.INDEX_HTML
+    assert "diffCard" in ui.INDEX_HTML
+    assert "d-add" in ui.INDEX_HTML and "d-del" in ui.INDEX_HTML and "d-hunk" in ui.INDEX_HTML
+    assert 'case "tool_result"' in ui.INDEX_HTML
+
+
 def _parse_sse(raw: str) -> list:
     """Decode SSE ``data:`` frames from a raw response body."""
     return [
