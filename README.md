@@ -520,8 +520,18 @@ This repository includes zero-dependency cross-platform utilities (`tools/ai_too
   - Prunes older duplicate router/engine instances while keeping unrelated terminal windows untouched.
 
 ### Setup on Another Machine
-- **Windows (PowerShell):** Copy `tools/ai_tools.py` to `$HOME\.local_sdk\ai_tools.py`, load `tools/Microsoft.PowerShell_profile.ps1` into `$PROFILE`, and place `tools/SnapPowerShellAgentTop.ahk` in `shell:startup`.
-- **Linux / macOS (Bash/Zsh):** Copy `tools/ai_tools.py` and `tools/ai_shell.sh` to `~/.local_sdk/` and add `source ~/.local_sdk/ai_shell.sh` to `~/.bashrc` or `~/.zshrc`.
+
+#### Windows (PowerShell)
+1. Copy `tools/ai_tools.py` to `$HOME\.local_sdk\ai_tools.py`.
+2. Copy `tools/Microsoft.PowerShell_profile.ps1` into your `$PROFILE` path (`notepad $PROFILE`) and reload with `. $PROFILE`.
+3. *(Optional)* Copy `tools/SnapPowerShellAgentTop.ahk` into `shell:startup` (requires [AutoHotkey v2](https://autohotkey.com)) for automatic portrait-monitor top/bottom window tiling.
+
+#### Linux & macOS (Bash / Zsh)
+1. Clone or copy this repository onto your machine and run the bundled installer:
+   ```bash
+   bash tools/install_unix.sh
+   ```
+2. Reload your shell configuration (`source ~/.bashrc` on Linux or `source ~/.zshrc` on macOS) and run `mycmds` or `sts` to verify GPU/RAM detection.
 
 ## License
 This project is licensed under the [MIT License](LICENSE).
