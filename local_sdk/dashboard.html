@@ -315,19 +315,19 @@ async function run(){
     payload.checkpoint_path=$("checkpoint").value;
     payload.resume=!!$("checkpoints").value;
   }
-  if(!payload.prompt)log("error","prompt required");return;
+  if(!payload.prompt){log("error","prompt required");return;} payload.model=$("model").value;
   payload.edit=$("edit").checked;
   resetTelemetry();
   running=true;
   $("btn-run").disabled=true; $("btn-stop").disabled=false;
-  $("events").innerHTML=""; $("diff-container").innerHTML="";
-  runId=str("X-Run-Id")||"";
+  $("events").innerHTML=""; 
+  runId="run-"+Date.now();
   abortCtl=new AbortController();
-  $("X-Run-Id").textContent=runId;
+  
   try{
     const resp=await fetch("/api/run",{method:"POST", headers:{
       "Content-Type":"application/json","X-Run-Id":runId
-    }, body:JSON.stringify(payload)}, signal:abortCtl.signal);
+    }, body:JSON.stringify(payload), signal:abortCtl.signal});
     const reader=resp.body.getReader();
     const textDecoder=new TextDecoder();
     let buffer="";
