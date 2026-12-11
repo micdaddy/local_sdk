@@ -6,91 +6,95 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>local_sdk dashboard</title>
 <style>
-  :root, html, body {
-    color-scheme: dark;
-    background-color: #0d1117;
-    color: #e6edf3;
-  }
-  select, select option, select optgroup,
-  input, textarea {
-    background-color: #161b22 !important;
-    color: #e6edf3 !important;
-    border-color: #30363d;
-  }
-  select option:checked,
-  select option:hover {
-    background-color: #1f6feb !important;
-    color: #ffffff !important;
-  }
-  ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-    background: #0d1117;
-  }
-  ::-webkit-scrollbar-thumb {
-    background: #30363d;
-    border-radius: 6px;
-  }
-  ::-webkit-scrollbar-thumb:hover {
-    background: #484f58;
-  }
-  :root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#c9d1d9;--dim:#8b949e;
-  --accent:#58a6ff;--green:#3fb950;--red:#f85149;--amber:#d29922;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif}
-  header{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;background:var(--panel)}
-  header h1{font-size:16px;margin:0;color:var(--accent)}
-  .badge{padding:2px 10px;border-radius:12px;font-size:12px;border:1px solid var(--border)}
-  .badge.ok{color:var(--green);border-color:var(--green)}
-  .badge.bad{color:var(--red);border-color:var(--red)}
-  main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px;max-width:1400px;margin:0 auto}
-  section{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:14px}
-  section h2{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)}
-  button{background:#21262d;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 12px;cursor:pointer;font-size:13px}
-  button:hover{border-color:var(--accent)}
-  button:disabled{opacity:.5;cursor:default}
-  select,input[type=text]{background:#0d1117;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 8px;font-size:13px;width:100%}
-  table{width:100%;border-collapse:collapse;font-size:12px;font-family:var(--mono)}
-  th,td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
-  th{color:var(--dim);font-weight:600}
-  .tag{display:inline-block;background:#21262d;border:1px solid var(--border);border-radius:10px;padding:0 8px;margin:1px;font-size:11px;color:var(--dim)}
-  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:10px}
-  .stat{background:#0d1117;border:1px solid var(--border);border-radius:6px;padding:8px;text-align:center}
-  .stat .v{font-size:18px;font-family:var(--mono);color:var(--accent)}
-  .stat .k{font-size:11px;color:var(--dim)}
-  #events,#out{background:#010409;border:1px solid var(--border);border-radius:6px;font-family:var(--mono);font-size:12px;padding:8px;height:220px;overflow-y:auto;white-space:pre-wrap}
-  #events .t{color:var(--dim)}
-  #events .e-content{color:var(--text)}
-  #events .e-reasoning{color:var(--amber)}
-  #events .e-tool_call{color:var(--accent)}
-  #events .e-tool_result{color:var(--dim)}
-  .diff-card{background:#0d1117;border:1px solid var(--border);border-radius:6px;padding:6px 8px;margin:4px 0;font-family:var(--mono);font-size:12px}
-  .diff-card .diff-name{color:var(--accent)}
-  .diff-card .diff-add{color:var(--green)}
-  .diff-card .diff-del{color:var(--red)}
-  .diff-card .diff-hunk{color:var(--dim)}
-  #events .e-error{color:var(--red)}
-  #events .e-step_start,#events .e-step_done{color:var(--green)}
-  #events .e-tool_result{color:var(--dim)}
-  .diffcard{background:#0d1117;border:1px solid var(--border);border-radius:6px;margin:4px 0;padding:6px 8px;font-family:var(--mono);font-size:12px;overflow-x:auto}
-  .diffcard .d-name{color:var(--accent);margin-bottom:4px}
-  .diffcard .d-add{color:var(--green)}
-  .diffcard .d-del{color:var(--red)}
-  .diffcard .d-hunk{color:var(--dim)}
-  .row{display:flex;gap:8px;margin-bottom:8px;align-items:center}
-  .row label{font-size:12px;color:var(--dim);white-space:nowrap}
-  textarea{width:100%;background:#0d1117;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px;font:13px var(--mono);min-height:70px;resize:vertical}
-  .switch{display:flex;border:1px solid var(--border);border-radius:6px;overflow:hidden}
-  .switch button{border:none;border-radius:0}
-  .switch button.on{background:var(--accent);color:#0d1117}
-  .wide{grid-column:1/-1}
-  .ckpt-inspector{background:#0d1117;border:1px solid var(--border);border-radius:6px;padding:8px;margin-bottom:8px;font-size:12px}
-  .ckpt-inspector h3{margin:0 0 6px;font-size:12px;color:var(--accent)}
-  .ckpt-inspector .ci-goal{color:var(--text);margin-bottom:6px;word-break:break-word}
-  .ckpt-inspector .ci-steps{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
-  .ckpt-inspector .ci-step{border:1px solid var(--border);border-radius:4px;padding:2px 6px;font-family:var(--mono);color:var(--dim)}
-  .ckpt-inspector .ci-step b{color:var(--green)}
-  .ckpt-inspector .ci-state{font-family:var(--mono);color:var(--dim);word-break:break-word}
+:root, html, body {
+  color-scheme: dark;
+  background-color: #0d1117;
+  color: #e6edf3;
+}
+select, select option, select optgroup,
+input, textarea {
+  background-color: #161b22 !important;
+  color: #e6edf3 !important;
+  border-color: #30363d;
+}
+select option:checked,
+select option:hover {
+  background-color: #1f6feb !important;
+  color: #ffffff !important;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+  background: #0d1117;
+}
+::-webkit-scrollbar-thumb {
+  background: #30363d;
+  border-radius: 6px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #484f58;
+}
+:root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#c9d1d9;--dim:#8b949e;
+--accent:#58a6ff;--green:#3fb950;--red:#f85149;--amber:#d29922;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif}
+header{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;background:var(--panel)}
+header h1{font-size:16px;margin:0;color:var(--accent)}
+.badge{padding:2px 10px;border-radius:12px;font-size:12px;border:1px solid var(--border)}
+.badge.ok{color:var(--green);border-color:var(--green)}
+.badge.bad{color:var(--red);border-color:var(--red)}
+main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px;max-width:1400px;margin:0 auto}
+section{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:14px}
+section h2{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)}
+button{background:#21262d;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 12px;cursor:pointer;font-size:13px}
+button:hover{border-color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+select,input[type=text]{background:#0d1117;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 8px;font-size:13px;width:100%}
+table{width:100%;border-collapse:collapse;font-size:12px;font-family:var(--mono)}
+th,td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+th{color:var(--dim);font-weight:600}
+.tag{display:inline-block;background:#21262d;border:1px solid var(--border);border-radius:10px;padding:0 8px;margin:1px;font-size:11px;color:var(--dim)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:10px}
+.stat{background:#0d1117;border:1px solid var(--border);border-radius:6px;padding:8px;text-align:center}
+.stat .v{font-size:18px;font-family:var(--mono);color:var(--accent)}
+.stat .k{font-size:11px;color:var(--dim)}
+#events,#out,#diff-container{background:#010409;border:1px solid var(--border);border-radius:6px;font-family:var(--mono);font-size:12px;padding:8px;height:220px;overflow-y:auto;white-space:pre-wrap}
+#events .t{color:var(--dim)}
+#events .e-content{color:var(--text)}
+#events .e-reasoning{color:var(--amber)}
+#events .e-tool_call{color:var(--accent)}
+#events .e-tool_result{color:var(--dim)}
+#events .e-error{color:var(--red)}
+#events .e-step_start,#events .e-step_done{color:var(--green)}
+#events .e-step_start::before{content:"▶ ";color:var(--green)}
+#events .e-step_done::before{content:"✓ ";color:var(--green)}
+.diffcard{background:#0d1117;border:1px solid var(--border);border-radius:6px;margin:4px 0;padding:6px 8px;font-family:var(--mono);font-size:12px;overflow-x:auto}
+.diffcard .d-name{color:var(--accent);margin-bottom:4px}
+.diffcard .d-add{color:var(--green)}
+.diffcard .d-del{color:var(--red)}
+.diffcard .d-hunk{color:var(--dim)}
+.row{display:flex;gap:8px;margin-bottom:8px;align-items:center}
+.row label{font-size:12px;color:var(--dim);white-space:nowrap}
+textarea{width:100%;background:#0d1117;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px;font:13px var(--mono);min-height:70px;resize:vertical}
+.switch{display:flex;border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.switch button{border:none;border-radius:0}
+.switch button.on{background:var(--accent);color:#0d1117}
+.wide{grid-column:1/-1}
+.ckpt-inspector{background:#0d1117;border:1px solid var(--border);border-radius:6px;padding:8px;margin-bottom:8px;font-size:12px}
+.ckpt-inspector h3{margin:0 0 6px;font-size:12px;color:var(--accent)}
+.ckpt-inspector .ci-goal{color:var(--text);margin-bottom:6px;word-break:break-word}
+.ckpt-inspector .ci-steps{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+.ckpt-inspector .ci-step{border:1px solid var(--border);border-radius:4px;padding:2px 6px;font-family:var(--mono);color:var(--dim)}
+.ckpt-inspector .ci-step b{color:var(--green)}
+.ckpt-inspector .ci-state{font-family:var(--mono);color:var(--dim);word-break:break-word}
+#catalog tr{cursor:pointer}
+#catalog tr:hover{background:#1c2128}
+#catalog tr.selected{background:#1f6feb}
+#catalog td{padding:6px 8px}
+#catalog td:first-child{width:30%}
+#catalog td:last-child{width:15%}
+#catalog td:nth-child(2){width:25%}
+#catalog td:nth-child(3){width:20%}
 </style>
 </head>
 <body>
@@ -160,14 +164,19 @@
     </div>
     <table id="steps"><thead><tr><th>step</th><th>worker</th><th>model</th><th>ms</th><th>tok/s</th><th>prompt</th><th>compl</th><th>total</th><th>tools</th></tr></thead><tbody></tbody></table>
     <div id="events" style="margin-top:10px"></div>
+    <div id="diff-container" style="margin-top:10px"></div>
   </section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
+const $$=sel=>document.querySelectorAll(sel);
 let mode="agent";
 let running=false;
 let abortCtl=null;
 let runId=null;
+let lastDiff=null;
+let diffCard=null;
+
 function log(type,text){
   const box=$("events");
   if((type==="content"||type==="reasoning")&&text!=="== done =="){
@@ -192,8 +201,7 @@ function log(type,text){
   box.appendChild(el);box.scrollTop=box.scrollHeight;
 }
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
-function isDiff(text){return String(text).split("
-").some(l=>l.startsWith("--- ")||l.startsWith("+++ ")||l.startsWith("@@ "));}
+function isDiff(text){return String(text).split("\n").some(l=>l.startsWith("--- ")||l.startsWith("+++ ")||l.startsWith("@@ "));}
 async function refreshHealth(){
   try{
     const h=await (await fetch("/api/health")).json();
@@ -299,94 +307,101 @@ function stepRow(t){
     "</td><td>"+Math.round(t.duration_ms||0)+"</td><td>"+(t.tokens_per_sec||0)+
     "</td><td>"+(t.prompt_tokens||0)+"</td><td>"+(t.completion_tokens||0)+
     "</td><td>"+(t.total_tokens||0)+"</td><td>"+(t.tool_calls||0)+"</td>";
-  $("steps").querySelector("tbody").appendChild(tr);
+  return tr;
 }
-async function run(resume){
-  if(running)return;running=true;$("btn-run").disabled=true;$("btn-stop").disabled=false;
+async function run(){
+  const payload={mode, prompt: $("prompt").value, max_steps: parseInt($("maxSteps").value||"8", 10), max_tokens: $("maxTokens").value?parseInt($("maxTokens").value,10):null};
+  if(payload.mode==="orchestrate"){
+    payload.checkpoint_path=$("checkpoint").value;
+    payload.resume=!!$("checkpoints").value;
+  }
+  if(!payload.prompt)log("error","prompt required");return;
+  payload.edit=$("edit").checked;
   resetTelemetry();
-  runId=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+"-"+Math.random());
-  const body={mode:mode,model:$("model").value,prompt:$("prompt").value,
-    edit:$("edit").checked,checkpoint:$("checkpoint").value,resume:!!resume,
-    max_steps:parseInt($("maxSteps").value,10)||8};
-  const mt=parseInt($("maxTokens").value,10);
-  if(mt>0)body.max_tokens=mt;
-  if(resume&&!body.checkpoint){log("error","resume needs a checkpoint path");
-    running=false;$("btn-run").disabled=false;$("btn-stop").disabled=true;return;}
-  log("info","starting "+mode+" run...");
+  running=true;
+  $("btn-run").disabled=true; $("btn-stop").disabled=false;
+  $("events").innerHTML=""; $("diff-container").innerHTML="";
+  runId=str("X-Run-Id")||"";
   abortCtl=new AbortController();
+  $("X-Run-Id").textContent=runId;
   try{
-    const resp=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json",
-      "X-Run-Id":runId},body:JSON.stringify(body),signal:abortCtl.signal});
-    const reader=resp.body.getReader();const dec=new TextDecoder();let buf="";
+    const resp=await fetch("/api/run",{method:"POST", headers:{
+      "Content-Type":"application/json","X-Run-Id":runId
+    }, body:JSON.stringify(payload)}, signal:abortCtl.signal);
+    const reader=resp.body.getReader();
+    const textDecoder=new TextDecoder();
+    let buffer="";
     while(true){
-      const {done,value}=await reader.read();if(done)break;
-      buf+=dec.decode(value,{stream:true});
-      let idx;
-      while((idx=buf.indexOf("\n\n"))>=0){
-        const frame=buf.slice(0,idx);buf=buf.slice(idx+2);
-        const line=frame.split("\n").find(l=>l.startsWith("data: "));
-        if(!line)continue;
-        const ev=JSON.parse(line.slice(6));
-        handleEvent(ev);
+      const {done, value}=await reader.read();
+      if(done)break;
+      const chunk=textDecoder.decode(value);
+      buffer+=chunk;
+      while(true){
+        const idx=buffer.indexOf("\n\n");
+        if(idx<0)break;
+        const frame=buffer.slice(0, idx);
+        buffer=buffer.slice(idx+2);
+        const event=JSON.parse(frame.slice(6)); // strip "data: "
+        if(event.type==="content"||event.type==="reasoning"){
+          log(event.type, event.delta);
+          if(event.type==="reasoning"){
+            if(!lastDiff){lastDiff="";diffCard=document.createElement("div");diffCard.className="diffcard";diffCard.innerHTML='<div class="d-name" title="reasoning">reasoning</div><div class="d-add">';diffCard.lastChild.textContent=lastDiff;lastDiff=event.delta;diffCard.lastChild.textContent+=event.delta;}
+            else{diffCard.lastChild.textContent+=event.delta;}
+          }
+        }
+        if(event.type==="tool_result"){
+          const output=event.output;
+          if(isDiff(output)){
+            const lines=output.split("\n");
+            let hunk="";
+            for(const line of lines){
+              if(line.startsWith("@@ ")){hunk=line;}
+              else if(line.startsWith("--- ")||line.startsWith("+++ "))hunk+="<div class=\"d-hunk\">"+esc(line)+"</div>";
+              else if(line.startsWith("+"))hunk+="<div class=\"d-add\">"+esc(line)+"</div>";
+              else if(line.startsWith("-"))hunk+="<div class=\"d-del\">"+esc(line)+"</div>";
+            }
+            if(hunk){
+              if(!diffCard){diffCard=document.createElement("div");diffCard.className="diffcard";diffCard.innerHTML='<div class="d-name" title="diff">diff</div>';diffCard.lastChild.innerHTML="<div class=\"d-hunk\">"+esc(hunk)+"</div>";}
+              else{diffCard.lastChild.innerHTML="<div class=\"d-hunk\">"+esc(hunk)+"</div>";}
+            }
+          }
+        }
+        if(event.type==="step_start"||event.type==="step_done"||event.type==="done"||event.type==="error"||event.type==="cancelled"||event.type==="step_revision"||event.type==="step_retry"||event.type==="plan_ready"){
+          log(event.type, JSON.stringify(event));
+        }
+        if(event.type==="step_done"||event.type==="done"||event.type==="cancelled"||event.type==="error"){
+          resetTelemetry();
+        }
+        if(event.type==="telemetry"){
+          telemetry(event.telemetry);
+        }
+      }
+    }
+    if(buffer){
+      const frame="data: "+JSON.stringify({type:"done",answer:"== done =="})+"\n\n";
+      const chunk=textDecoder.decode(new TextEncoder().encode(frame));
+      buffer+=chunk;
+      const idx=buffer.indexOf("\n\n");
+      if(idx>=0){
+        const event=JSON.parse(buffer.slice(6, idx));
+        log(event.type, event.answer);
+        resetTelemetry();
       }
     }
   }catch(e){
-    if(e&&e.name==="AbortError")log("info","== stopped ==");
-    else log("error",String(e));
+    log("error",e.message);
+  }finally{
+    running=false;
+    $("btn-run").disabled=false; $("btn-stop").disabled=true;
+    if(abortCtl)abortCtl.abort();
   }
-  running=false;abortCtl=null;runId=null;
-  $("btn-run").disabled=false;$("btn-stop").disabled=true;
 }
-$("btn-stop").onclick=async()=>{
-  if(abortCtl)abortCtl.abort();
-  if(runId){try{await fetch("/api/cancel",{method:"POST",
-    headers:{"Content-Type":"application/json","X-Run-Id":runId},
-    body:JSON.stringify({run_id:runId})});}catch(e){}}
+$("btn-run").onclick=run;
+$("btn-stop").onclick=()=>{
+  if(!abortCtl)abortCtl=new AbortController();
+  else abortCtl.abort();
+  log("info","stopping...");
 };
-function diffCard(head,out){
-  let html='<div class="diffcard"><div class="d-name">'+head+'</div>';
-  for(const ln of out.split("\n")){
-    let cls="";
-    if(ln.startsWith("---")||ln.startsWith("+++"))cls="d-name";
-    else if(ln.startsWith("@@"))cls="d-hunk";
-    else if(ln.startsWith("+"))cls="d-add";
-    else if(ln.startsWith("-"))cls="d-del";
-    html+='<div class="'+cls+'">'+esc(ln)+"</div>";
-  }
-  return html+"</div>";
-}
-function renderToolResult(ev){
-  const out=ev.output||"";
-  const head="tool result: "+esc(ev.name||"");
-  if(!isDiff(out)){log("tool_result",head+"\n"+esc(out));return;}
-  const el=document.createElement("div");
-  el.className="e-tool_result";
-  el.innerHTML='<span class="t">'+new Date().toLocaleTimeString()+"</span> "+diffCard(head,out);
-  const box=$("events");box.appendChild(el);box.scrollTop=box.scrollHeight;
-}
-function handleEvent(ev){
-  switch(ev.type){
-    case "content":log("content",ev.delta);break;
-    case "reasoning":log("reasoning",ev.delta);break;
-    case "tool_call":log("tool_call","tool: "+ev.name+" "+(ev.arguments||""));break;
-    case "tool_result":renderToolResult(ev);break;
-    case "step_start":log("step_start","["+ev.step_id+"] "+ev.worker+" via "+ev.model);break;
-    case "step_done":log("step_done","["+ (ev.telemetry.step_id||"") +"] done");
-      if(ev.telemetry){stepRow(ev.telemetry);telemetry(ev.telemetry);}break;
-    case "checkpoint_saved":log("step_done","checkpoint saved");break;
-    case "checkpoint_loaded":log("step_done","checkpoint loaded");break;
-    case "plan_ready":log("info","plan: "+(ev.plan||[]).map(s=>s.step_id+":"+s.worker).join(", "));
-      break;
-    case "telemetry":telemetry(ev);break;
-    case "done":log("content","== done ==");telemetry(ev.telemetry);break;
-    case "cancelled":log("error","== cancelled ==");break;
-    case "error":log("error",ev.message);break;
-    default:log("info",JSON.stringify(ev));
-  }
-}
-$("btn-run").onclick=()=>run(false);
-$("btn-resume").onclick=()=>run(true);
-refreshHealth();refreshModels();setInterval(refreshHealth,10000);
 </script>
 </body>
 </html>
