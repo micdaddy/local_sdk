@@ -12,6 +12,7 @@ from local_sdk.client import (
     cosine_similarity,
     detect_image_mime,
 )
+from local_sdk.index import IndexChunk, LocalIndex, SearchHit
 from local_sdk.mcp import AsyncStdioMCPClient, MCPError, MCPToolSpec, StdioMCPClient
 from local_sdk.models import (
     Model,
@@ -56,6 +57,9 @@ __all__ = [
     "ClientError",
     "EmbeddingResult",
     "HTTPError",
+    "IndexChunk",
+    "LocalIndex",
+    "SearchHit",
     "AsyncStdioMCPClient",
     "MCPError",
     "MCPToolSpec",
