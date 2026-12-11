@@ -1,0 +1,266 @@
+from __future__ import annotations
+
+import base64
+import json
+import shutil
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence
+from urllib.parse import urlparse
+
+from .client import Client
+from .index import LocalIndex
+
+DEFAULT_VISION_MODEL = "Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q4_K_P"
+DEFAULT_SUMMARY_MODEL = "Qwen4-35B-A3B-UD-Q4_K_XL"
+DEFAULT_EMBED_MODEL = "nomic-embed-text-v1.5.Q8_0"
+
+
+@dataclass
+class FrameCaption:
+    index: int
+    timestamp_sec: float
+    timestamp_str: str
+    image_path: str
+    caption: str = ""
+
+
+@dataclass
+class MediaIngestResult:
+    source: str
+    local_path: str
+    duration_sec: float
+    width: int = 0
+    height: int = 0
+    has_audio: bool = False
+    frames: List[FrameCaption] = field(default_factory=list)
+    summary: str = ""
+    index_path: Optional[str] = None
+
+
+def format_timestamp(seconds: float) -> str:
+    hrs, rem = divmod(max(0, int(round(seconds))), 3600)
+    mins, secs = divmod(rem, 60)
+    return f"{hrs:02d}:{mins:02d}:{secs:02d}"
+
+
+def _require_tool(name: str) -> str:
+    path = shutil.which(name)
+    if not path:
+        raise RuntimeError(f"Required media binary '{name}' not found on PATH.")
+    return path
+
+
+def fetch_media(source: str, out_dir: str | Path = ".local_sdk_media") -> Path:
+    if urlparse(source).scheme not in ("http", "https"):
+        p = Path(source).expanduser().resolve()
+        if not p.exists():
+            raise FileNotFoundError(f"Media file not found: {p}")
+        return p
+    yt_dlp = _require_tool("yt-dlp")
+    target = Path(out_dir).expanduser().resolve()
+    target.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        yt_dlp,
+        "--no-playlist",
+        "--no-progress",
+        "--print",
+        "after_move:filepath",
+        "-f",
+        "bestvideo[height<=720]+bestaudio/best[height<=720]/best",
+        "--merge-output-format",
+        "mp4",
+        "-o",
+        str(target / "%(id)s.%(ext)s"),
+        source,
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        raise RuntimeError(f"yt-dlp failed ({proc.returncode}): {proc.stderr.strip()}")
+    lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+    return Path(lines[-1]).resolve()
+
+
+def probe_media(media_path: str | Path) -> Dict[str, Any]:
+    ffprobe = _require_tool("ffprobe")
+    p = Path(media_path).expanduser().resolve()
+    if not p.exists():
+        raise FileNotFoundError(f"Media file not found: {p}")
+    cmd = [ffprobe, "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", str(p)]
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        raise RuntimeError(f"ffprobe failed ({proc.returncode}): {proc.stderr.strip()}")
+    raw = json.loads(proc.stdout or "{}")
+    fmt, streams = raw.get("format", {}), raw.get("streams", [])
+    vid = next((s for s in streams if s.get("codec_type") == "video"), {})
+    aud = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    return {
+        "path": str(p),
+        "duration_sec": float(fmt.get("duration") or vid.get("duration") or 0.0),
+        "width": int(vid.get("width") or 0),
+        "height": int(vid.get("height") or 0),
+        "video_codec": vid.get("codec_name", ""),
+        "has_audio": aud is not None,
+    }
+
+
+def extract_frames(
+    media_path: str | Path,
+    out_dir: str | Path = ".local_sdk_media/frames",
+    *,
+    interval_sec: float = 10.0,
+    max_frames: int = 24,
+    width: int = 768,
+) -> List[FrameCaption]:
+    ffmpeg = _require_tool("ffmpeg")
+    src = Path(media_path).expanduser().resolve()
+    if not src.exists():
+        raise FileNotFoundError(f"Media file not found: {src}")
+    fdir = Path(out_dir).expanduser().resolve() / src.stem
+    fdir.mkdir(parents=True, exist_ok=True)
+    for old in fdir.glob("frame_*.jpg"):
+        old.unlink()
+    cmd = [
+        ffmpeg,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-i",
+        str(src),
+        "-vf",
+        f"fps=1/{interval_sec:g},scale={width}:-1",
+        "-frames:v",
+        str(max_frames),
+        "-q:v",
+        "4",
+        str(fdir / "frame_%04d.jpg"),
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        raise RuntimeError(f"ffmpeg failed ({proc.returncode}): {proc.stderr.strip()}")
+    return [
+        FrameCaption(i, i * interval_sec, format_timestamp(i * interval_sec), str(fp))
+        for i, fp in enumerate(sorted(fdir.glob("frame_*.jpg")))
+    ]
+
+
+def describe_frames(
+    frames: Sequence[FrameCaption],
+    *,
+    client: Optional[Client] = None,
+    vision_model: str = DEFAULT_VISION_MODEL,
+    prompt: str = "Describe what is visible in this video frame concisely and factually.",
+    max_tokens: int = 256,
+) -> List[FrameCaption]:
+    cli = client or Client()
+    for f in frames:
+        b64 = base64.b64encode(Path(f.image_path).read_bytes()).decode("ascii")
+        msg: List[Dict[str, Any]] = [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": f"[{f.timestamp_str}] {prompt}"},
+                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
+                ],
+            }
+        ]
+        f.caption = (
+            cli.chat(msg, model=vision_model, max_tokens=max_tokens, temperature=0.2).content or ""
+        ).strip()
+    return list(frames)
+
+
+def summarize_timeline(
+    frames: Sequence[FrameCaption],
+    *,
+    source_label: str = "media",
+    client: Optional[Client] = None,
+    summary_model: str = DEFAULT_SUMMARY_MODEL,
+    max_tokens: int = 512,
+) -> str:
+    captioned = [f for f in frames if f.caption]
+    if not captioned:
+        return ""
+    cli = client or Client()
+    timeline = "\n".join(f"- [{f.timestamp_str}] {f.caption}" for f in captioned)
+    msgs = [
+        {
+            "role": "system",
+            "content": "Summarize timestamped video frame observations into concise chapters.",
+        },
+        {"role": "user", "content": f"Source: {source_label}\n\nFrame timeline:\n{timeline}"},
+    ]
+    return (
+        cli.chat(msgs, model=summary_model, max_tokens=max_tokens, temperature=0.3).content or ""
+    ).strip()
+
+
+def index_media(
+    source: str,
+    *,
+    work_dir: str | Path = ".local_sdk_media",
+    index_path: Optional[str | Path] = None,
+    client: Optional[Client] = None,
+    vision_model: str = DEFAULT_VISION_MODEL,
+    summary_model: Optional[str] = DEFAULT_SUMMARY_MODEL,
+    embed_model: str = DEFAULT_EMBED_MODEL,
+    interval_sec: float = 10.0,
+    max_frames: int = 24,
+) -> MediaIngestResult:
+    cli = client or Client()
+    base = Path(work_dir).expanduser().resolve()
+    local_path = fetch_media(source, out_dir=base / "downloads")
+    meta = probe_media(local_path)
+    frames = extract_frames(
+        local_path, out_dir=base / "frames", interval_sec=interval_sec, max_frames=max_frames
+    )
+    describe_frames(frames, client=cli, vision_model=vision_model)
+    summary = (
+        summarize_timeline(
+            frames, source_label=local_path.name, client=cli, summary_model=summary_model
+        )
+        if (summary_model and frames)
+        else ""
+    )
+    saved_index: Optional[str] = None
+    if index_path is not None:
+        idx_file = Path(index_path).expanduser().resolve()
+        idx = LocalIndex(client=cli, model=embed_model)
+        if idx_file.exists():
+            idx.load(idx_file)
+        items: List[Dict[str, Any]] = [
+            {
+                "id": f"{local_path.name}@{f.timestamp_str}",
+                "path": str(local_path),
+                "start_line": int(f.timestamp_sec),
+                "end_line": int(f.timestamp_sec),
+                "text": f"[{local_path.name} @ {f.timestamp_str}] {f.caption}",
+            }
+            for f in frames
+            if f.caption
+        ]
+        if summary:
+            items.append(
+                {
+                    "id": f"{local_path.name}@summary",
+                    "path": str(local_path),
+                    "text": f"[{local_path.name} SUMMARY] {summary}",
+                }
+            )
+        if items:
+            idx.add_texts(items)
+            idx.save(idx_file)
+            saved_index = str(idx_file)
+    return MediaIngestResult(
+        source=source,
+        local_path=str(local_path),
+        duration_sec=meta["duration_sec"],
+        width=meta["width"],
+        height=meta["height"],
+        has_audio=meta["has_audio"],
+        frames=frames,
+        summary=summary,
+        index_path=saved_index,
+    )

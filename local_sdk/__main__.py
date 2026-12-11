@@ -133,6 +133,28 @@ def _build_parser() -> argparse.ArgumentParser:
     agent_p.add_argument(
         "--max-steps", type=int, default=50, help="Maximum tool-calling steps (default: 50)."
     )
+    media_p = sub.add_parser("media", help="Probe, caption, and index local or remote video/audio.")
+    media_sub = media_p.add_subparsers(dest="media_cmd", required=True)
+    m_probe = media_sub.add_parser("probe", help="Inspect media streams and duration with ffprobe.")
+    m_probe.add_argument("source", help="Local media file path.")
+    m_ing = media_sub.add_parser(
+        "ingest", help="Extract frames, caption with vision model, and index."
+    )
+    m_ing.add_argument("source", help="Local media file path or video URL.")
+    m_ing.add_argument(
+        "--index", default=None, help="Optional LocalIndex JSON file to save chunks."
+    )
+    m_ing.add_argument(
+        "--work-dir", default=".local_sdk_media", help="Staging directory for media."
+    )
+    m_ing.add_argument(
+        "--interval", type=float, default=10.0, help="Frame sample interval in seconds."
+    )
+    m_ing.add_argument("--max-frames", type=int, default=24, help="Max frames to extract.")
+    m_ing.add_argument(
+        "--vision-model", default="Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q4_K_P"
+    )
+    m_ing.add_argument("--summary-model", default="Qwen4-35B-A3B-UD-Q4_K_XL")
     return parser
 
 
@@ -208,9 +230,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             base_urls=_split_base_urls(args.base_urls),
             api_key=args.api_key,
         )
-        server = serve(
-            args.host, args.port, client=client, open_browser=not args.no_browser
-        )
+        server = serve(args.host, args.port, client=client, open_browser=not args.no_browser)
         print(f"dashboard: http://{args.host}:{args.port}/ (ctrl-c to stop)")
         try:
             while True:
@@ -370,6 +390,25 @@ def main(argv: Optional[List[str]] = None) -> int:
                 result = orch.run(goal, on_event=on_event, checkpoint_path=args.checkpoint)
             print(result.answer)
             print(result.summary())
+            return 0
+
+        if args.command == "media":
+            from local_sdk.media import index_media, probe_media
+
+            if args.media_cmd == "probe":
+                print(json.dumps(probe_media(args.source), indent=2))
+                return 0
+            res = index_media(
+                args.source,
+                work_dir=args.work_dir,
+                index_path=args.index,
+                client=client,
+                vision_model=args.vision_model,
+                summary_model=args.summary_model or None,
+                interval_sec=args.interval,
+                max_frames=args.max_frames,
+            )
+            print(res.summary or f"Captioned {len(res.frames)} frames from {res.local_path}")
             return 0
 
         if args.command == "agent":

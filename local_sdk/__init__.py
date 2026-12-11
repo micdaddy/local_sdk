@@ -14,6 +14,16 @@ from local_sdk.client import (
 )
 from local_sdk.index import IndexChunk, LocalIndex, SearchHit
 from local_sdk.mcp import AsyncStdioMCPClient, MCPError, MCPToolSpec, StdioMCPClient
+from local_sdk.media import (
+    FrameCaption,
+    MediaIngestResult,
+    describe_frames,
+    extract_frames,
+    fetch_media,
+    index_media,
+    probe_media,
+    summarize_timeline,
+)
 from local_sdk.models import (
     Model,
     ModelSpec,
@@ -62,7 +72,15 @@ __all__ = [
     "SearchHit",
     "AsyncStdioMCPClient",
     "MCPError",
+    "FrameCaption",
     "MCPToolSpec",
+    "MediaIngestResult",
+    "describe_frames",
+    "extract_frames",
+    "fetch_media",
+    "index_media",
+    "probe_media",
+    "summarize_timeline",
     "Model",
     "ModelSpec",
     "OrchestrationError",
