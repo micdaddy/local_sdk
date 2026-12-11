@@ -287,6 +287,12 @@ Both raise `ToolStreamLimitExceeded` when the model keeps asking for tools past
   `write_file` tools return inline unified-diff diagnostics for each change, so
   agents (and orchestrator workers) can see and react to their own edits.
 
+## New in v1.0.0
+
+- **Multimodal Media Pipeline** — `local_sdk/media.py` now exposes `probe_media`, `index_media`, `transcribe_audio`, Gemma 4 vision captioning, and `LocalIndex` timestamp-based search.
+- **Web Dashboard Media Controls** — `/api/media/probe`, `/api/media/ingest`, `/api/media/search` and `Probe/Ingest/Search` buttons in `dashboard.html`.
+- **Loop & CLI Reliability** — duplicate-tool-call circuit breaker across sync/async/stream loops and live orchestrate progress output.
+
 ### Local Multimodal Media Pipeline
 
 `python -m local_sdk media` provides a minimal CLI for probe, ingest, frame extraction, captioning, and indexing:
