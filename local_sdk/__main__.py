@@ -172,7 +172,7 @@ def _print_event(event: OrchestrationEvent) -> None:
         steps = event.plan or []
         print(f"plan ready ({len(steps)} steps) via {event.model}", flush=True)
         for s in steps:
-            print(f"  - [{s.step_id}] ({s.worker}) {s.goal}", flush=True)
+            print(f"  - [{s.step_id}] ({s.worker}) {getattr(s, 'task', '')}", flush=True)
     elif event.type == "step_start" and event.step is not None:
         print(
             f"\n[{event.step.step_id}] {event.step.worker} starting via {event.model}...",
