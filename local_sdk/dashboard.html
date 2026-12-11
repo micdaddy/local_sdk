@@ -176,21 +176,8 @@ function log(type,text){
   const box=$("events");box.appendChild(el);box.scrollTop=box.scrollHeight;
 }
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
-function isDiff(text){return /(^|\n)(--- |\x2b\x2b\x2b |@@ )/.test(String(text));}
-function diffCard(name,text){
-  const el=document.createElement("div");
-  el.className="diffcard";
-  let html='<div class="d-name">diff: '+esc(name||"tool")+"</div>";
-  for(const ln of String(text).split("\n")){
-    let cls="d-ctx";
-    if(ln.startsWith("+"))cls="d-add";
-    else if(ln.startsWith("-"))cls="d-del";
-    else if(ln.startsWith("@@"))cls="d-hunk";
-    html+='<div class="'+cls+'">'+esc(ln)+"</div>";
-  }
-  el.innerHTML=html;
-  const box=$("events");box.appendChild(el);box.scrollTop=box.scrollHeight;
-}
+function isDiff(text){return String(text).split("
+").some(l=>l.startsWith("--- ")||l.startsWith("+++ ")||l.startsWith("@@ "));}
 async function refreshHealth(){
   try{
     const h=await (await fetch("/api/health")).json();
