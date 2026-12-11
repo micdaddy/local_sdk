@@ -167,17 +167,31 @@ def _split_base_urls(value: Optional[str]) -> Optional[List[str]]:
 
 
 def _print_event(event: OrchestrationEvent) -> None:
-    """Print one live progress event line for wave/step updates."""
+    """Print live step goals, tool calls, and worker output words for ``orchestrate``."""
     if event.type == "plan_ready":
-        print(f"plan ready ({len(event.plan or [])} steps) via {event.model}")
+        steps = event.plan or []
+        print(f"plan ready ({len(steps)} steps) via {event.model}", flush=True)
+        for s in steps:
+            print(f"  - [{s.step_id}] ({s.worker}) {s.goal}", flush=True)
     elif event.type == "step_start" and event.step is not None:
-        print(f"[{event.step.step_id}] {event.step.worker} starting via {event.model}")
+        print(
+            f"\n[{event.step.step_id}] {event.step.worker} starting via {event.model}...",
+            flush=True,
+        )
     elif event.type == "step_done" and event.step is not None:
-        print(f"[{event.step.step_id}] {event.step.worker} done via {event.model}")
+        sr = event.step_result
+        if sr is not None:
+            for call in sr.calls:
+                args_str = json.dumps(call.arguments, ensure_ascii=False)
+                status = f"error: {call.error}" if call.error else "ok"
+                print(f"  [{event.model} -> {call.name}({args_str})] ({status})", flush=True)
+            if sr.output:
+                print(f"\n{sr.output.strip()}\n", flush=True)
+        print(f"[{event.step.step_id}] {event.step.worker} done via {event.model}", flush=True)
     elif event.type == "checkpoint_loaded":
-        print(f"checkpoint loaded ({len(event.plan or [])} steps)")
+        print(f"checkpoint loaded ({len(event.plan or [])} steps)", flush=True)
     elif event.type == "checkpoint_saved":
-        print("checkpoint saved")
+        print("checkpoint saved", flush=True)
 
 
 def _build_orchestrator(client: Client, args: argparse.Namespace) -> PlannerWorkerOrchestrator:
