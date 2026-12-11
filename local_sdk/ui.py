@@ -525,6 +525,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._handle_scan()
         elif path == "/api/discover":
             self._handle_discover()
+        elif path == "/api/media/probe":
+            self._handle_media_probe()
+        elif path == "/api/media/ingest":
+            self._handle_media_ingest()
         elif path == "/api/run":
             self._handle_run()
         elif path == "/api/cancel":
@@ -533,6 +537,42 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._send_json({"error": "not found"}, status=404)
 
     # -- endpoints ------------------------------------------------------
+
+    def _handle_media_probe(self) -> None:
+        from local_sdk.media import probe_media
+
+        body = self._read_json()
+        source = str(body.get("source") or "").strip()
+        if not source:
+            self._send_json({"error": "source is required"}, status=400)
+            return
+        try:
+            self._send_json({"ok": True, "meta": probe_media(source)})
+        except Exception as exc:
+            self._send_json({"error": str(exc)}, status=400)
+
+    def _handle_media_ingest(self) -> None:
+        from local_sdk.media import index_media
+
+        body = self._read_json()
+        source = str(body.get("source") or "").strip()
+        if not source:
+            self._send_json({"error": "source is required"}, status=400)
+            return
+        try:
+            res = index_media(
+                source,
+                index_path=str(body.get("index_path") or ".local_sdk_media/index.json"),
+                interval_sec=float(body.get("interval") or 5.0),
+                max_frames=int(body.get("max_frames") or 6),
+                summary_model=str(
+                    body.get("summary_model") or "Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M"
+                ),
+                client=self.client,
+            )
+            self._send_json({"ok": True, "result": res})
+        except Exception as exc:
+            self._send_json({"error": str(exc)}, status=400)
 
     def _handle_scan(self) -> None:
         found = scan_model_paths([str(p) for p in auto_model_roots()])
