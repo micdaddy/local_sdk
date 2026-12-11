@@ -438,6 +438,21 @@ New in v0.7.0:
   checkpoint's goal and completed-step count, so interrupted runs can be
   resumed straight from the browser without re-running finished steps.
 
+New in v0.10.0:
+
+- **Inline Workspace Edit Diff Viewer** — when `edit_file` or `write_file`
+  modifies workspace files during a streamed run, color-coded unified diff
+  cards (`+`/`-`/`@@` hunks) appear live in the dashboard event stream, so you
+  can watch exactly what the agent changed without opening a separate viewer.
+- **Per-Run Token & Step Budget Caps** — the dashboard toolbar exposes
+  `max_steps` (1..50) and `max_tokens` (64..32768) controls that are forwarded
+  in the `/api/run` payload, letting you cap any single agent or orchestrator
+  run before it consumes unbounded time or tokens.
+- **Interactive Checkpoint Step Inspector** — selecting a saved checkpoint in
+  Orchestrate mode opens an inspector showing each completed step's status and
+  output plus the shared blackboard state at that point, so you can review a
+  checkpoint before resuming from it.
+
 ## Async MCP & Orchestration
 
 `AsyncStdioMCPClient` mirrors `StdioMCPClient` on top of `asyncio.to_thread`, and `PlannerWorkerOrchestrator` supports both live `on_event` progress callbacks (`OrchestrationEvent`) and `await orch.async_run(...)`:
