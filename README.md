@@ -382,6 +382,41 @@ workers = [
 result = PlannerWorkerOrchestrator(Client(), workers).run("Find and fix edge cases in models.py")
 ```
 
+## Local Semantic Code Search (LocalIndex)
+
+`LocalIndex` builds a stdlib-only vector index over your code using the local
+embeddings server, with incremental updates (unchanged chunks are not
+re-embedded) and atomic JSON persistence:
+
+```python
+from local_sdk import Client
+from local_sdk.index import LocalIndex
+
+index = LocalIndex(client=Client())
+index.index_directory(".", extensions=(".py", ".md"), chunk_lines=80, overlap=15)
+index.save(".local_sdk_index.json")
+
+index = LocalIndex.load(".local_sdk_index.json")
+for hit in index.search("where is failover handled?", top_k=5):
+    print(hit.chunk.path, hit.chunk.start_line, hit.score)
+```
+
+The same workflow is available from the CLI:
+
+```bash
+# Build or incrementally update the index (default output: .local_sdk_index.json)
+python -m local_sdk index . --output .local_sdk_index.json
+
+# Semantic search over a saved index
+python -m local_sdk search "where is failover handled?" --top-k 5
+```
+
+Workspace agent integration: when `.local_sdk_index.json` exists in the
+workspace root (or an explicit `index_path` is passed),
+`build_workspace_registry()` automatically registers a `semantic_search` tool,
+so agents and orchestrator workers can query the index alongside `search_text`
+and friends.
+
 ## Local Web Dashboard (`python -m local_sdk ui`)
 
 Launch the zero-dependency browser dashboard to inspect your model catalog, trigger cross-drive scans or `/v1/models` discovery, stream workspace agent or multi-worker orchestrator runs over SSE, and monitor real-time tokens/sec and latency telemetry:
