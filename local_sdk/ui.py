@@ -903,7 +903,8 @@ async function refreshModels(){
     tb.appendChild(tr);
     if(!isEmbedOnly&&!seen.has(m.name)){
       seen.add(m.name);
-      const o=document.createElement("option");o.value=m.name;o.textContent=m.name;sel.appendChild(o);
+      const o=document.createElement("option");o.value=m.name;
+      o.textContent=m.name;sel.appendChild(o);
     }
   }
   if(prev&&seen.has(prev))sel.value=prev;
