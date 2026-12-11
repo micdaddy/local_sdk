@@ -346,6 +346,71 @@ def test_index_html_includes_checkpoint_inspector():
     assert 'renderCheckpointInspector(ckptIndex[p]||null)' in html
 
 
+def test_api_checkpoints_truncates_oversized_board_and_outputs(tmp_path, monkeypatch) -> None:
+    """The enriched payload must stay display-safe for huge checkpoints."""
+    from local_sdk.orchestrator import StepResult
+
+    server, base = _start_server(tmp_path, monkeypatch, checkpoint_dir=tmp_path / "checkpoints")
+    try:
+        steps = [
+            PlanStep(step_id=i, worker=f"w{i}", instruction="do " + "y" * 300)
+            for i in range(1, 6)
+        ]
+        completed = {
+            s.step_id: StepResult(step=s, model="fake", output="z" * 5000) for s in steps
+        }
+        board = {f"k{i}": "v" * 400 for i in range(ui._BOARD_PREVIEW_LIMIT + 10)}
+        save_checkpoint(
+            tmp_path / "checkpoints" / "run-c.json",
+            goal="big checkpoint",
+            plan=steps,
+            completed=completed,
+            board=board,
+        )
+        status, body = _get(base, "/api/checkpoints")
+        assert status == 200
+        entry = json.loads(body)["checkpoints"][0]
+
+        assert len(entry["completed_steps"]) == len(steps)
+        for step in entry["completed_steps"]:
+            assert len(step["output_preview"]) <= ui._OUTPUT_PREVIEW_LIMIT + 1
+            assert len(step["task"]) > 0
+
+        # Only a bounded number of blackboard entries are surfaced, each truncated.
+        assert len(entry["state"]) == ui._BOARD_PREVIEW_LIMIT
+        for value in entry["state"].values():
+            assert isinstance(value, str)
+            assert len(value) <= ui._BOARD_VALUE_LIMIT + 1
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_api_checkpoints_skips_unreadable_files(tmp_path, monkeypatch) -> None:
+    """Corrupt or non-object checkpoint files are skipped, not fatal."""
+    ckpt_dir = tmp_path / "checkpoints"
+    server, base = _start_server(tmp_path, monkeypatch, checkpoint_dir=ckpt_dir)
+    try:
+        (ckpt_dir).mkdir(parents=True, exist_ok=True)
+        (ckpt_dir / "broken.json").write_text("{not json", encoding="utf-8")
+        (ckpt_dir / "list.json").write_text("[1, 2, 3]", encoding="utf-8")
+        save_checkpoint(
+            ckpt_dir / "good.json",
+            goal="fine",
+            plan=[],
+            completed={},
+            board={"a": 1},
+        )
+        status, body = _get(base, "/api/checkpoints")
+        assert status == 200
+        entries = json.loads(body)["checkpoints"]
+        assert [e["name"] for e in entries] == ["good.json"]
+        assert entries[0]["state"] == {"a": 1}
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_post_api_run_forwards_resume_payload(tmp_path, monkeypatch) -> None:
     server, base = _start_server(tmp_path, monkeypatch)
     try:
