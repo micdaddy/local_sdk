@@ -2,6 +2,7 @@
 
 import ast
 import subprocess
+import sys
 from pathlib import Path
 from typing import List, Optional
 
@@ -139,6 +140,26 @@ def build_workspace_registry(
                 break
         return "\n".join(out)[-12000:]
 
+    def _lint_python(target: Path) -> str:
+        """Run ``python -m ruff check`` on *target*; return diagnostics text or ''."""
+        rel = target.relative_to(ws)
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-m", "ruff", "check", str(rel)],
+                cwd=ws,
+                capture_output=True,
+                text=True,
+            )
+        except OSError:
+            return ""
+        if proc.returncode == 0:
+            return ""
+        if "No module named ruff" in (proc.stderr or "") or "No module named ruff" in (
+            proc.stdout or ""
+        ):
+            return ""
+        return ((proc.stdout or "") + (proc.stderr or "")).strip()
+
     def edit_file(path: str, old_text: str, new_text: str) -> str:
         """Replace exact *old_text* with *new_text* in *path* inside the workspace."""
         target = _resolve_safe(path)
@@ -148,7 +169,12 @@ def build_workspace_registry(
         if old_text not in src:
             return "error: old_text not found"
         target.write_text(src.replace(old_text, new_text, 1), encoding="utf-8")
-        return f"updated {path}"
+        msg = f"updated {path}"
+        if target.suffix == ".py":
+            lint = _lint_python(target)
+            if lint:
+                msg += f"\n\nruff diagnostics:\n{lint}"
+        return msg
 
     def write_file(path: str, content: str) -> str:
         """Write UTF-8 text *content* to *path* inside the workspace."""
@@ -157,7 +183,12 @@ def build_workspace_registry(
             return "error: path escapes workspace"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
-        return f"wrote {path} ({len(content)} chars)"
+        msg = f"wrote {path} ({len(content)} chars)"
+        if target.suffix == ".py":
+            lint = _lint_python(target)
+            if lint:
+                msg += f"\n\nruff diagnostics:\n{lint}"
+        return msg
 
     tools = [repo_map, read_symbol, read_file, search_text, git_inspect, run_verify]
     if allow_edit:

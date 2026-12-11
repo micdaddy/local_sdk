@@ -1,5 +1,8 @@
 """Tests for :func:`local_sdk.agent.build_workspace_registry`."""
 
+import subprocess
+import sys
+
 import pytest
 
 from local_sdk.agent import build_workspace_registry
@@ -99,3 +102,95 @@ def test_edit_file_blocks_path_traversal(workspace):
     reg = build_workspace_registry(workspace, allow_edit=True)
     out = reg.dispatch("edit_file", {"path": "../evil.txt", "old_text": "a", "new_text": "b"})
     assert out == "error: ../evil.txt not found"
+
+
+class _FakeProc:
+    """Minimal stand-in for :class:`subprocess.CompletedProcess`."""
+
+    def __init__(self, returncode: int, stdout: str = "", stderr: str = ""):
+        self.returncode = returncode
+        self.stdout = stdout
+        self.stderr = stderr
+
+
+def test_edit_file_surfaces_ruff_diagnostics(workspace, monkeypatch):
+    calls = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        return _FakeProc(1, stdout="pkg/bad.py:1:8: F401 `os` imported but unused\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    reg = build_workspace_registry(workspace, allow_edit=True)
+    out = _norm(
+        reg.dispatch(
+            "edit_file", {"path": "pkg/mod.py", "old_text": "import os", "new_text": "import sys"}
+        )
+    )
+    assert out.startswith("updated pkg/mod.py")
+    assert "ruff diagnostics:" in out
+    assert "F401" in out
+    assert calls and calls[0][:4] == [sys.executable, "-m", "ruff", "check"]
+    assert _norm(calls[0][-1]) == "pkg/mod.py"
+
+
+def test_write_file_surfaces_ruff_diagnostics(workspace, monkeypatch):
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda cmd, **kwargs: _FakeProc(1, stdout="bad.py:1:1: E902 bad file\n", stderr=""),
+    )
+    reg = build_workspace_registry(workspace, allow_edit=True)
+    out = _norm(reg.dispatch("write_file", {"path": "bad.py", "content": "x = 1\n"}))
+    assert out.startswith("wrote bad.py")
+    assert "ruff diagnostics:" in out
+    assert "E902" in out
+
+
+def test_edit_file_stays_clean_when_ruff_passes(workspace, monkeypatch):
+    monkeypatch.setattr(
+        subprocess, "run", lambda cmd, **kwargs: _FakeProc(0, stdout="All checks passed!\n")
+    )
+    reg = build_workspace_registry(workspace, allow_edit=True)
+    out = reg.dispatch("edit_file", {"path": "pkg/mod.py", "old_text": "import os", "new_text": ""})
+    assert out == "updated pkg/mod.py"
+
+
+def test_write_file_stays_clean_when_ruff_passes(workspace, monkeypatch):
+    monkeypatch.setattr(
+        subprocess, "run", lambda cmd, **kwargs: _FakeProc(0, stdout="All checks passed!\n")
+    )
+    reg = build_workspace_registry(workspace, allow_edit=True)
+    out = reg.dispatch("write_file", {"path": "pkg/clean.py", "content": "x = 1\n"})
+    assert out == "wrote pkg/clean.py (6 chars)"
+
+
+def test_edit_file_handles_missing_ruff_module(workspace, monkeypatch):
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda cmd, **kwargs: _FakeProc(1, stderr="No module named ruff"),
+    )
+    reg = build_workspace_registry(workspace, allow_edit=True)
+    out = reg.dispatch("edit_file", {"path": "pkg/mod.py", "old_text": "import os", "new_text": ""})
+    assert out == "updated pkg/mod.py"
+
+
+def test_write_file_handles_missing_ruff_binary(workspace, monkeypatch):
+    def boom(cmd, **kwargs):
+        raise FileNotFoundError("ruff not installed")
+
+    monkeypatch.setattr(subprocess, "run", boom)
+    reg = build_workspace_registry(workspace, allow_edit=True)
+    out = reg.dispatch("write_file", {"path": "pkg/new.py", "content": "x = 1\n"})
+    assert out == "wrote pkg/new.py (6 chars)"
+
+
+def test_edit_file_skips_lint_for_non_python(workspace, monkeypatch):
+    def boom(cmd, **kwargs):
+        raise AssertionError("lint should not run for non-.py files")
+
+    monkeypatch.setattr(subprocess, "run", boom)
+    reg = build_workspace_registry(workspace, allow_edit=True)
+    out = reg.dispatch("edit_file", {"path": "notes.txt", "old_text": "hello", "new_text": "hi"})
+    assert out == "updated notes.txt"
