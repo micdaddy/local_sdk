@@ -529,6 +529,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._handle_media_probe()
         elif path == "/api/media/ingest":
             self._handle_media_ingest()
+        elif path == "/api/media/search":
+            self._handle_media_search()
         elif path == "/api/run":
             self._handle_run()
         elif path == "/api/cancel":
@@ -572,6 +574,39 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 client=self.client,
             )
             self._send_json({"ok": True, "result": asdict(res)})
+        except Exception as exc:
+            self._send_json({"error": str(exc)}, status=400)
+
+    def _handle_media_search(self) -> None:
+        from local_sdk.index import LocalIndex
+
+        body = self._read_json()
+        query = str(body.get("query") or "").strip()
+        idx_file = Path(str(body.get("index_path") or ".local_sdk_media/index.json"))
+        if not query:
+            self._send_json({"error": "query is required"}, status=400)
+            return
+        if not idx_file.exists():
+            self._send_json(
+                {"error": f"index not found: {idx_file} (click Ingest first)"}, status=400
+            )
+            return
+        try:
+            idx = LocalIndex.load(idx_file, client=self.client)
+            hits = idx.search(query, top_k=int(body.get("top_k") or 5))
+            self._send_json(
+                {
+                    "ok": True,
+                    "hits": [
+                        {
+                            "score": round(h.score, 4),
+                            "line": h.chunk.start_line,
+                            "text": h.chunk.text,
+                        }
+                        for h in hits
+                    ],
+                }
+            )
         except Exception as exc:
             self._send_json({"error": str(exc)}, status=400)
 

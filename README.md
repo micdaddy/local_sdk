@@ -300,9 +300,7 @@ python -m local_sdk media probe demo.mp4
 python -m local_sdk media ingest demo.mp4 --interval 10
 ```
 
-Note: `probe_media` and `index_media` are auto-registered in `build_workspace_registry()`.
-
-See `CONVENTIONS.md` before contributing.
+Includes optional local `whisper` audio transcription (`transcribe_audio`), and auto-registers `probe_media` and `index_media` in `build_workspace_registry()`.
 
 ## MCP (Model Context Protocol)
 

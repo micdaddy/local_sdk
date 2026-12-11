@@ -118,6 +118,10 @@ textarea{width:100%;background:#0d1117;color:var(--text);border:1px solid var(--
       <button id="btn-media-probe" type="button">Probe</button>
       <button id="btn-media-ingest" type="button">Ingest</button>
     </div>
+    <div class="row">
+      <input type="text" id="media-query" placeholder="Search indexed video frames & audio..." style="flex:1;min-width:0">
+      <button id="btn-media-search" type="button">Search</button>
+    </div>
   </section>
   <section>
     <h2>Runner</h2>
@@ -436,6 +440,21 @@ $("btn-media-ingest").onclick = async () => {
     })).json();
     if (r.error) log("error", r.error);
     else log("done", "indexed " + ((r.result.frames || []).length) + " frames ? " + (r.result.summary || JSON.stringify(r.result)).slice(0, 260));
+  } catch (e) { log("error", String(e)); }
+};
+$("btn-media-search").onclick = async () => {
+  const q = $("media-query").value.trim();
+  if (!q) { log("error", "enter a media search query"); return; }
+  log("info", "searching media index for: " + q);
+  try {
+    const r = await (await fetch("/api/media/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: q }),
+    })).json();
+    if (r.error) log("error", r.error);
+    else if (!(r.hits || []).length) log("info", "no matching media hits");
+    else for (const h of r.hits) log("done", "[" + h.score + "] " + h.text.slice(0, 260));
   } catch (e) { log("error", String(e)); }
 };
 </script>

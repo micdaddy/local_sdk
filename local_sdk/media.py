@@ -37,6 +37,7 @@ class MediaIngestResult:
     has_audio: bool = False
     frames: List[FrameCaption] = field(default_factory=list)
     summary: str = ""
+    transcript: str = ""
     index_path: Optional[str] = None
 
 
@@ -239,6 +240,48 @@ def summarize_timeline(
     ).strip()
 
 
+def transcribe_audio(
+    media_path: str | Path,
+    *,
+    work_dir: str | Path = ".local_sdk_media",
+    whisper_model: str = "base.en",
+) -> str:
+    """Extract mono 16kHz WAV with ffmpeg and transcribe via local ``whisper`` CLI if available."""
+    src_path = Path(media_path).expanduser().resolve()
+    whisper_bin = shutil.which("whisper") or shutil.which("whisper-cli")
+    if not whisper_bin:
+        return ""
+    out_dir = Path(work_dir).expanduser().resolve() / "audio"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    wav_path = out_dir / f"{src_path.stem}.wav"
+    ffmpeg_bin = _find_ffmpeg()
+    proc = subprocess.run(
+        [ffmpeg_bin, "-y", "-i", str(src_path), "-vn", "-ac", "1", "-ar", "16000", str(wav_path)],
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0 or not wav_path.exists():
+        return ""
+    t_proc = subprocess.run(
+        [
+            whisper_bin,
+            str(wav_path),
+            "--model",
+            whisper_model,
+            "--output_format",
+            "txt",
+            "--output_dir",
+            str(out_dir),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    txt_file = out_dir / f"{wav_path.stem}.txt"
+    if t_proc.returncode == 0 and txt_file.exists():
+        return txt_file.read_text(encoding="utf-8", errors="replace").strip()
+    return ""
+
+
 def index_media(
     source: str,
     *,
@@ -271,6 +314,12 @@ def index_media(
         if (summary_model and frames)
         else ""
     )
+    transcript = ""
+    if meta.get("has_audio"):
+        if on_progress:
+            on_progress(f"[3.5/4] Transcribing audio track from {local_path.name}...")
+        transcript = transcribe_audio(local_path, work_dir=base)
+
     saved_index: Optional[str] = None
     if index_path is not None:
         idx_file = Path(index_path).expanduser().resolve()
@@ -298,6 +347,14 @@ def index_media(
                     "text": f"[{local_path.name} SUMMARY] {summary}",
                 }
             )
+        if transcript:
+            items.append(
+                {
+                    "id": f"{local_path.name}@audio",
+                    "path": str(local_path),
+                    "text": f"[{local_path.name} AUDIO] {transcript}",
+                }
+            )
         if items:
             idx.add_texts(items)
             idx.save(idx_file)
@@ -311,5 +368,6 @@ def index_media(
         has_audio=meta["has_audio"],
         frames=frames,
         summary=summary,
+        transcript=transcript,
         index_path=saved_index,
     )
