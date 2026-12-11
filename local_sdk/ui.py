@@ -570,7 +570,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 ),
                 client=self.client,
             )
-            self._send_json({"ok": True, "result": res})
+            self._send_json({"ok": True, "result": asdict(res)})
         except Exception as exc:
             self._send_json({"error": str(exc)}, status=400)
 
