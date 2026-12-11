@@ -357,11 +357,72 @@ def _default_checkpoint_dir() -> Path:
     return Path(override) if override else Path(_DEFAULT_CHECKPOINT_DIR)
 
 
+#: Maximum length of a completed-step output preview in checkpoint listings.
+_OUTPUT_PREVIEW_LIMIT = 160
+
+#: Maximum number of shared blackboard entries returned per checkpoint.
+_BOARD_PREVIEW_LIMIT = 24
+
+#: Maximum length of any single rendered blackboard value.
+_BOARD_VALUE_LIMIT = 120
+
+
+def _preview_board(board: Any) -> Dict[str, Any]:
+    """Return a display-safe, truncated view of a shared blackboard mapping."""
+    if not isinstance(board, dict):
+        return {}
+    preview: Dict[str, Any] = {}
+    for key, value in list(board.items())[:_BOARD_PREVIEW_LIMIT]:
+        if isinstance(value, str):
+            text = value if len(value) <= _BOARD_VALUE_LIMIT else value[:_BOARD_VALUE_LIMIT] + "…"
+        elif isinstance(value, (int, float, bool)) or value is None:
+            text = value
+        else:
+            rendered = repr(value)
+            text = (
+                rendered
+                if len(rendered) <= _BOARD_VALUE_LIMIT
+                else rendered[:_BOARD_VALUE_LIMIT] + "…"
+            )
+        preview[str(key)] = text
+    return preview
+
+
+def _completed_step_summaries(completed: Any) -> List[Dict[str, Any]]:
+    """Summarise the ``completed`` section of a checkpoint payload for display."""
+    summaries: List[Dict[str, Any]] = []
+    if not isinstance(completed, list):
+        return summaries
+    for entry in completed:
+        if not isinstance(entry, dict):
+            continue
+        result = entry.get("result") if isinstance(entry.get("result"), dict) else {}
+        step = result.get("step") if isinstance(result.get("step"), dict) else {}
+        step_id = entry.get("step_id", step.get("step_id"))
+        output = str(result.get("output") or "")
+        summaries.append(
+            {
+                "id": step_id,
+                "worker": str(step.get("worker") or ""),
+                "task": str(step.get("instruction") or ""),
+                "status": "done",
+                "output_preview": (
+                    output
+                    if len(output) <= _OUTPUT_PREVIEW_LIMIT
+                    else output[:_OUTPUT_PREVIEW_LIMIT] + "…"
+                ),
+            }
+        )
+    return summaries
+
+
 def list_checkpoints(checkpoint_dir: Optional[Path] = None) -> List[Dict[str, Any]]:
     """List saved checkpoints in *checkpoint_dir*, newest first.
 
     Each entry reports the checkpoint file name, its absolute path, the saved
-    goal, the number of completed steps, and the file modification time.
+    goal, a truncated ``completed_steps`` summary list (id/worker/task/
+    status/output preview per step), a safely truncated view of the shared
+    blackboard ``state``, and the file modification time.
     Corrupt or unreadable files are skipped rather than raising.
     """
     directory = Path(checkpoint_dir) if checkpoint_dir is not None else _default_checkpoint_dir()
@@ -373,7 +434,8 @@ def list_checkpoints(checkpoint_dir: Optional[Path] = None) -> List[Dict[str, An
             "name": path.name,
             "path": str(path.resolve()),
             "goal": "",
-            "completed_steps": 0,
+            "completed_steps": [],
+            "state": {},
             "modified": path.stat().st_mtime,
         }
         try:
@@ -384,7 +446,9 @@ def list_checkpoints(checkpoint_dir: Optional[Path] = None) -> List[Dict[str, An
             continue
         entry["goal"] = str(payload.get("goal") or "")
         completed = payload.get("completed")
-        entry["completed_steps"] = len(completed) if isinstance(completed, list) else 0
+        summaries = _completed_step_summaries(completed)
+        entry["completed_steps"] = summaries
+        entry["state"] = _preview_board(payload.get("board"))
         results.append(entry)
     results.sort(key=lambda item: item["modified"], reverse=True)
     return results
@@ -663,6 +727,15 @@ border-radius:6px;padding:8px;font:13px var(--mono);min-height:70px;resize:verti
 .switch button{border:none;border-radius:0}
 .switch button.on{background:var(--accent);color:#0d1117}
 .wide{grid-column:1/-1}
+.ckpt-inspector{background:#0d1117;border:1px solid var(--border);border-radius:6px;
+ padding:8px;margin-bottom:8px;font-size:12px}
+.ckpt-inspector h3{margin:0 0 6px;font-size:12px;color:var(--accent)}
+.ckpt-inspector .ci-goal{color:var(--text);margin-bottom:6px;word-break:break-word}
+.ckpt-inspector .ci-steps{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+.ckpt-inspector .ci-step{border:1px solid var(--border);border-radius:4px;padding:2px 6px;
+ font-family:var(--mono);color:var(--dim)}
+.ckpt-inspector .ci-step b{color:var(--green)}
+.ckpt-inspector .ci-state{font-family:var(--mono);color:var(--dim);word-break:break-word}
 </style>
 </head>
 <body>
@@ -708,6 +781,12 @@ border-radius:6px;padding:8px;font:13px var(--mono);min-height:70px;resize:verti
     <div class="row" id="ckpt-row" style="display:none">
       <label>saved</label><select id="checkpoints"><option value="">(none)</option></select>
       <button id="btn-refresh-ckpt" style="flex-shrink:0">Refresh</button>
+    </div>
+    <div id="ckpt-inspector" class="ckpt-inspector" style="display:none">
+      <h3>Checkpoint Inspector</h3>
+      <div class="ci-goal" id="ci-goal"></div>
+      <div class="ci-steps" id="ci-steps"></div>
+      <div class="ci-state" id="ci-state"></div>
     </div>
     <textarea id="prompt" placeholder="prompt or goal&hellip;"></textarea>
     <div class="row" style="margin-top:8px">
@@ -795,22 +874,45 @@ $("btn-discover").onclick=async()=>{
   if(r.error){log("error",r.error);return;}
   log("info","discovered: "+((r.discovered||[]).map(s=>s.name).join(", ")||"(none new)"));
   refreshModels();};
+let ckptIndex={};
+function renderCheckpointInspector(c){
+  const box=$("ckpt-inspector");
+  if(!c){box.style.display="none";return;}
+  $("ci-goal").textContent="goal: "+(c.goal||"(no goal)");
+  const stepsBox=$("ci-steps");stepsBox.innerHTML="";
+  for(const s of (c.completed_steps||[])){
+    const el=document.createElement("span");el.className="ci-step";
+    el.innerHTML="<b>#"+esc(s.id)+"</b> "+esc(s.worker)+" — "+esc(s.task)+
+      " <span title=\""+esc(s.output_preview||"")+"\">["+esc(s.status||"")+"]</span>";
+    stepsBox.appendChild(el);
+  }
+  const st=c.state||{};const keys=Object.keys(st);
+  $("ci-state").textContent=keys.length?
+    "blackboard: "+keys.map(k=>k+"="+st[k]).join("  ") : "blackboard: (empty)";
+  box.style.display="";
+}
 async function refreshCheckpoints(){
   try{
     const data=await (await fetch("/api/checkpoints")).json();
-    const sel=$("checkpoints");const prev=sel.value;sel.innerHTML="";
+    const sel=$("checkpoints");const prev=sel.value;sel.innerHTML="";ckptIndex={};
     const blank=document.createElement("option");blank.value="";blank.textContent="(none)";
     sel.appendChild(blank);
     for(const c of data.checkpoints||[]){
+      ckptIndex[c.path]=c;
       const o=document.createElement("option");o.value=c.path;
-      o.textContent=c.name+" — "+(c.goal||"(no goal)")+" ("+(c.completed_steps||0)+" done)";
+      o.textContent=c.name+" — "+(c.goal||"(no goal)")+" ("+(c.completed_steps||[]).length+" done)";
       sel.appendChild(o);
     }
     if(prev)sel.value=prev;
+    renderCheckpointInspector(ckptIndex[sel.value]||null);
   }catch(e){log("error","checkpoint list failed: "+String(e));}
 }
 $("btn-refresh-ckpt").onclick=refreshCheckpoints;
-$("checkpoints").onchange=()=>{if($("checkpoints").value)$("checkpoint").value=$("checkpoints").value;};
+$("checkpoints").onchange=()=>{
+  const p=$("checkpoints").value;
+  if(p)$("checkpoint").value=p;
+  renderCheckpointInspector(ckptIndex[p]||null);
+};
 function resetTelemetry(){
   $("s-tps").textContent="0";$("s-prompt").textContent="0";$("s-completion").textContent="0";
   $("s-total").textContent="0";$("s-latency").textContent="0";

@@ -277,11 +277,73 @@ def test_get_api_checkpoints_lists_saved_files(tmp_path, monkeypatch) -> None:
         entry = payload["checkpoints"][0]
         assert entry["name"] == "run-a.json"
         assert entry["goal"] == "audit the repo"
-        assert entry["completed_steps"] == 0
+        assert entry["completed_steps"] == []
+        assert entry["state"] == {}
         assert entry["path"].endswith("run-a.json")
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_get_api_checkpoints_includes_completed_steps_and_state(tmp_path, monkeypatch) -> None:
+    from local_sdk.orchestrator import StepResult
+
+    server, base = _start_server(tmp_path, monkeypatch, checkpoint_dir=tmp_path / "checkpoints")
+    try:
+        plan = [
+            PlanStep(step_id=1, worker="explorer", instruction="look around"),
+            PlanStep(step_id=2, worker="writer", instruction="write the report"),
+        ]
+        completed = {
+            1: StepResult(
+                step=plan[0], model="fake", output="found " + "x" * 400
+            ),
+        }
+        save_checkpoint(
+            tmp_path / "checkpoints" / "run-b.json",
+            goal="audit the repo",
+            plan=plan,
+            completed=completed,
+            board={"findings": ["bug one", "bug two"], "count": 2},
+        )
+        status, body = _get(base, "/api/checkpoints")
+        assert status == 200
+        entry = json.loads(body)["checkpoints"][0]
+        steps = entry["completed_steps"]
+        assert len(steps) == 1
+        step = steps[0]
+        assert step["id"] == 1
+        assert step["worker"] == "explorer"
+        assert step["task"] == "look around"
+        assert step["status"] == "done"
+        # Output preview is truncated for display.
+        assert len(step["output_preview"]) <= ui._OUTPUT_PREVIEW_LIMIT + 1
+        assert step["output_preview"].startswith("found ")
+        state = entry["state"]
+        assert state["count"] == 2
+        # Non-scalar board values are repr-rendered for safe display.
+        assert state["findings"] == "['bug one', 'bug two']"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_index_html_includes_checkpoint_inspector():
+    html = ui.INDEX_HTML
+    # Markup: the inspector panel and its slots.
+    assert 'id="ckpt-inspector"' in html
+    assert "Checkpoint Inspector" in html
+    assert 'id="ci-goal"' in html
+    assert 'id="ci-steps"' in html
+    assert 'id="ci-state"' in html
+    # Script: rendering + wiring into selection, before Run/Resume.
+    assert "renderCheckpointInspector" in html
+    assert "ckptIndex" in html
+    assert 'output_preview' in html
+    assert 'blackboard:' in html
+    # The onchange handler must both fill the checkpoint path and refresh
+    # the inspector panel.
+    assert 'renderCheckpointInspector(ckptIndex[p]||null)' in html
 
 
 def test_post_api_run_forwards_resume_payload(tmp_path, monkeypatch) -> None:
