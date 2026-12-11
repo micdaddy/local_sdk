@@ -254,7 +254,7 @@ def transcribe_audio(
     out_dir = Path(work_dir).expanduser().resolve() / "audio"
     out_dir.mkdir(parents=True, exist_ok=True)
     wav_path = out_dir / f"{src_path.stem}.wav"
-    ffmpeg_bin = _require_bin("ffmpeg")
+    ffmpeg_bin = _find_bin("ffmpeg")
     proc = subprocess.run(
         [ffmpeg_bin, "-y", "-i", str(src_path), "-vn", "-ac", "1", "-ar", "16000", str(wav_path)],
         capture_output=True,
