@@ -87,3 +87,26 @@ def test_index_media_end_to_end(tmp_path: Path):
     ):
         res = index_media(str(vid), work_dir=tmp_path / "w", index_path=idx_file, client=cli)
     assert res.summary == "Summary." and idx_file.exists()
+
+
+def test_probe_media_falls_back_to_ffmpeg_on_oserror(tmp_path: Path):
+    vid = tmp_path / "blocked.mp4"
+    vid.write_bytes(b"123")
+    stderr = "Duration: 00:00:03.00\nStream #0:0: Video: h264, yuv420p, 640x360, 1 fps\n"
+
+    def fake_run(cmd, **_kw):
+        if "ffprobe" in str(cmd[0]):
+            raise OSError(4551, "Blocked by policy")
+        return SimpleNamespace(returncode=1, stdout="", stderr=stderr)
+
+    with (
+        patch("shutil.which", side_effect=lambda name: f"C:/tools/{name}.exe"),
+        patch("subprocess.run", side_effect=fake_run),
+    ):
+        meta = probe_media(vid)
+    assert (
+        meta["duration_sec"] == 3.0
+        and meta["width"] == 640
+        and meta["height"] == 360
+        and meta["video_codec"] == "h264"
+    )

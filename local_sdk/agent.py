@@ -227,6 +227,7 @@ def build_workspace_registry(
     def probe_media(path: str) -> str:
         """Inspect local audio/video duration, resolution, and codecs via ffprobe."""
         import json
+
         from local_sdk.media import probe_media as _probe
 
         target = _resolve_safe(path)
