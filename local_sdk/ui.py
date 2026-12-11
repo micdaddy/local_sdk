@@ -661,10 +661,39 @@ def serve(
 INDEX_HTML = """<!DOCTYPE html>
 <html lang="en">
 <head>
+<meta name="color-scheme" content="dark">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>local_sdk dashboard</title>
 <style>
+  :root, html, body {
+    color-scheme: dark;
+    background-color: #0d1117;
+    color: #e6edf3;
+  }
+  select, select option, select optgroup,
+  input, textarea {
+    background-color: #161b22 !important;
+    color: #e6edf3 !important;
+    border-color: #30363d;
+  }
+  select option:checked,
+  select option:hover {
+    background-color: #1f6feb !important;
+    color: #ffffff !important;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+    background: #0d1117;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #30363d;
+    border-radius: 6px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #484f58;
+  }
 :root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#c9d1d9;--dim:#8b949e;
 --accent:#58a6ff;--green:#3fb950;--red:#f85149;--amber:#d29922;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 *{box-sizing:border-box}
@@ -821,7 +850,7 @@ function log(type,text){
   const box=$("events");box.appendChild(el);box.scrollTop=box.scrollHeight;
 }
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
-function isDiff(text){return /(^|\n)(--- |\+\+\+ |@@ )/.test(String(text));}
+function isDiff(text){return /(^|\n)(--- |\x2b\x2b\x2b |@@ )/.test(String(text));}
 function diffCard(name,text){
   const el=document.createElement("div");
   el.className="diffcard";
@@ -982,7 +1011,7 @@ function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").repl
 function renderToolResult(ev){
   const out=ev.output||"";
   const head="tool result: "+esc(ev.name||"");
-  if(!/^(---|\+\+\+|@@)/m.test(out)){log("tool_result",head+"\\n"+esc(out));return;}
+  if(!/^(---|\x2b\x2b\x2b|@@)/m.test(out)){log("tool_result",head+"\\n"+esc(out));return;}
   let html='<div class="diff-card"><div>'+head+'</div>';
   for(const ln of out.split("\\n")){
     let cls="";
