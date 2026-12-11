@@ -135,10 +135,10 @@ def test_scan_model_paths_collapses_shards_and_skips_cache(
     from local_sdk.models import scan_model_paths, unregister_model
 
     root = Path(str(tmp_path))
-    model_dir = root / "IsolatedScan-35B-BF16-GGUF" / "IsolatedScan-35B-bf16-Think"
+    model_dir = root / "IsolatedScan-35B-BF16-GGUF" / "IsolatedScan-35B-bf16-Think-Think"
     model_dir.mkdir(parents=True)
     for i in range(1, 5):
-        (model_dir / f"IsolatedScan-35B-bf16-Think-0000{i}-of-00004.gguf").write_bytes(b"gguf")
+        (model_dir / f"IsolatedScan-35B-bf16-Think-Think-0000{i}-of-00004.gguf").write_bytes(b"gguf")
     (model_dir / "mmproj-model-f16.gguf").write_bytes(b"gguf")
     cache_dir = root / "IsolatedScan-35B-BF16-GGUF" / ".cache"
     cache_dir.mkdir()
@@ -147,8 +147,8 @@ def test_scan_model_paths_collapses_shards_and_skips_cache(
     try:
         with patch.dict(os.environ, {"LOCAL_SDK_MODELS_FILE": str(root / "empty_models.json")}):
             found = scan_model_paths([root])
-        assert [m.name for m in found] == ["IsolatedScan-35B-bf16-Think"]
+        assert [m.name for m in found] == ["IsolatedScan-35B-bf16-Think-Think"]
         assert "heavy" in found[0].tags and found[0].reasoning is True
-        assert get_model("qwen4-35b-a3b-bf16").name == "IsolatedScan-35B-bf16-Think"
+        assert get_model("qwen4-35b-a3b-bf16").name == "IsolatedScan-35B-bf16-Think-Think"
     finally:
-        unregister_model("IsolatedScan-35B-bf16-Think")
+        unregister_model("IsolatedScan-35B-bf16-Think-Think")

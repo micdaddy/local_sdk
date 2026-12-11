@@ -84,7 +84,7 @@ class WorkerSpec:
     allowed_tools: Optional[Sequence[str]] = None
     """Restrict ``registry`` to these tool names."""
 
-    max_steps: int = 8
+    max_steps: int = 24
     """Upper bound on tool-calling iterations for one step."""
 
     reviewer: Optional[str] = None

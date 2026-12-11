@@ -197,6 +197,7 @@ def _build_orchestrator(client: Client, args: argparse.Namespace) -> PlannerWork
             allowed_tools=explorer_tools,
             can_read_state=True,
             can_write_state=True,
+            max_steps=getattr(args, "max_steps", 24),
         ),
         WorkerSpec(
             name="coder",
@@ -207,6 +208,7 @@ def _build_orchestrator(client: Client, args: argparse.Namespace) -> PlannerWork
             allowed_tools=coder_tools,
             can_read_state=True,
             can_write_state=True,
+            max_steps=getattr(args, "max_steps", 24),
         ),
         WorkerSpec(
             name="writer",
