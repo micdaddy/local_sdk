@@ -30,7 +30,7 @@ from pydantic import BaseModel, ValidationError
 from local_sdk.models import Model, get_model
 
 DEFAULT_BASE_URL = "http://localhost:8080/v1"
-DEFAULT_TIMEOUT = 120.0
+DEFAULT_TIMEOUT = float(os.environ.get("LOCAL_SDK_TIMEOUT", "600.0"))
 
 #: HTTP statuses that signal a transient server/gateway problem worth failing over.
 TRANSIENT_STATUS_CODES = frozenset({502, 503, 504})
@@ -547,9 +547,7 @@ class Client(_ClientBase):
             "messages": messages,
             "stream": stream,
         }
-        payload["max_tokens"] = (
-            max_tokens if max_tokens is not None else spec.default_max_tokens
-        )
+        payload["max_tokens"] = max_tokens if max_tokens is not None else spec.default_max_tokens
         payload["temperature"] = (
             temperature if temperature is not None else spec.default_temperature
         )
@@ -619,9 +617,7 @@ class Client(_ClientBase):
                 return self._structured_validate(schema, result.content)
             except StructuredOutputError as exc:
                 messages.append({"role": "assistant", "content": result.content})
-                messages.append(
-                    {"role": "user", "content": self._structured_retry_message(exc)}
-                )
+                messages.append({"role": "user", "content": self._structured_retry_message(exc)})
                 result = self.chat(
                     messages,
                     model=model,
@@ -772,9 +768,7 @@ class AsyncClient(_ClientBase):
             "messages": messages,
             "stream": stream,
         }
-        payload["max_tokens"] = (
-            max_tokens if max_tokens is not None else spec.default_max_tokens
-        )
+        payload["max_tokens"] = max_tokens if max_tokens is not None else spec.default_max_tokens
         payload["temperature"] = (
             temperature if temperature is not None else spec.default_temperature
         )
@@ -834,9 +828,7 @@ class AsyncClient(_ClientBase):
                 return self._structured_validate(schema, result.content)
             except StructuredOutputError as exc:
                 messages.append({"role": "assistant", "content": result.content})
-                messages.append(
-                    {"role": "user", "content": self._structured_retry_message(exc)}
-                )
+                messages.append({"role": "user", "content": self._structured_retry_message(exc)})
                 result = await self.chat(
                     messages,
                     model=model,

@@ -266,8 +266,13 @@ class ToolRegistry:
         for tool in tools:
             self.register(tool)
 
-    def register(self, fn: Callable[..., Any], *, name: Optional[str] = None,
-                 schema: Optional[Dict[str, Any]] = None) -> str:
+    def register(
+        self,
+        fn: Callable[..., Any],
+        *,
+        name: Optional[str] = None,
+        schema: Optional[Dict[str, Any]] = None,
+    ) -> str:
         """Add *fn* to the registry and return its tool name."""
         tool_name = name or getattr(fn, "__name__", None)
         if not tool_name:
@@ -398,6 +403,17 @@ def _tool_message(value: Any) -> str:
         return str(value)
 
 
+_DUP_CALL_MSG = (
+    "duplicate tool call with identical arguments; "
+    "use the previous tool output above and provide your final answer"
+)
+
+
+def _call_sig(name: str, arguments: Dict[str, Any]) -> Tuple[str, str]:
+    """Return a canonical ``(name, json_args)`` key for consecutive-call deduplication."""
+    return (name, json.dumps(arguments, sort_keys=True, default=str))
+
+
 def run_tool_loop(
     client: Client,
     prompt: str,
@@ -426,6 +442,7 @@ def run_tool_loop(
 
     tools = registry.schemas()
     result = ToolRunResult()
+    last_sig: Optional[Tuple[str, str]] = None
 
     for step in range(1, max_steps + 1):
         response = client.chat(
@@ -463,11 +480,13 @@ def run_tool_loop(
             name = function.get("name", "")
             try:
                 arguments = _coerce_arguments(function.get("arguments"))
+                sig = _call_sig(name, arguments)
+                if sig == last_sig:
+                    raise ToolError(_DUP_CALL_MSG)
+                last_sig = sig
                 value = registry.dispatch(name, arguments)
             except ToolError as exc:
-                result.calls.append(
-                    ToolCall(name=name, arguments={}, error=str(exc))
-                )
+                result.calls.append(ToolCall(name=name, arguments={}, error=str(exc)))
                 messages.append(
                     {
                         "role": "tool",
@@ -489,8 +508,7 @@ def run_tool_loop(
             )
 
     raise ToolLimitExceeded(
-        f"tool loop did not finish within {max_steps} steps "
-        f"({len(result.calls)} tool calls made)"
+        f"tool loop did not finish within {max_steps} steps ({len(result.calls)} tool calls made)"
     )
 
 
@@ -527,11 +545,10 @@ async def async_run_tool_loop(
 
     tools = registry.schemas()
     result = ToolRunResult()
+    last_sig: Optional[Tuple[str, str]] = None
 
     for step in range(1, max_steps + 1):
-        response = await _maybe_await(
-            client.chat(messages, model=model, tools=tools, **kwargs)
-        )
+        response = await _maybe_await(client.chat(messages, model=model, tools=tools, **kwargs))
         data = _as_dict(response)
         message = (data.get("choices") or [{}])[0].get("message", {})
         result.model = data.get("model", "") or result.model
@@ -559,11 +576,13 @@ async def async_run_tool_loop(
             name = function.get("name", "")
             try:
                 arguments = _coerce_arguments(function.get("arguments"))
+                sig = _call_sig(name, arguments)
+                if sig == last_sig:
+                    raise ToolError(_DUP_CALL_MSG)
+                last_sig = sig
                 value = await _dispatch_async(registry, name, arguments)
             except ToolError as exc:
-                result.calls.append(
-                    ToolCall(name=name, arguments={}, error=str(exc))
-                )
+                result.calls.append(ToolCall(name=name, arguments={}, error=str(exc)))
                 messages.append(
                     {
                         "role": "tool",
@@ -585,14 +604,11 @@ async def async_run_tool_loop(
             )
 
     raise ToolLimitExceeded(
-        f"tool loop did not finish within {max_steps} steps "
-        f"({len(result.calls)} tool calls made)"
+        f"tool loop did not finish within {max_steps} steps ({len(result.calls)} tool calls made)"
     )
 
 
-async def _dispatch_async(
-    registry: ToolRegistry, name: str, arguments: Dict[str, Any]
-) -> Any:
+async def _dispatch_async(registry: ToolRegistry, name: str, arguments: Dict[str, Any]) -> Any:
     """Invoke a registered tool, offloading sync callables to a worker thread."""
     fn = registry._functions.get(name)
     if fn is None:
@@ -736,9 +752,7 @@ def _stream_events(
 
     def flush_results() -> Iterator[ToolStreamEvent]:
         while pending and outputs:
-            yield ToolStreamEvent(
-                type="tool_result", call=pending.pop(0), output=outputs.pop(0)
-            )
+            yield ToolStreamEvent(type="tool_result", call=pending.pop(0), output=outputs.pop(0))
 
     for event, value, step in client.stream_tool_loop(
         messages, dispatch, max_steps=max_steps, model=model, **extra
@@ -838,6 +852,7 @@ async def _async_stream_events(
 
     tools = registry.schemas()
     result = ToolRunResult()
+    last_sig: Optional[Tuple[str, str]] = None
 
     for step in range(1, max_steps + 1):
         response = await _maybe_await(
@@ -878,6 +893,10 @@ async def _async_stream_events(
             yield ToolStreamEvent(type="tool_call", call=call)
             try:
                 arguments = _coerce_arguments(function.get("arguments"))
+                sig = _call_sig(name, arguments)
+                if sig == last_sig:
+                    raise ToolError(_DUP_CALL_MSG)
+                last_sig = sig
                 value = await _dispatch_async(registry, name, arguments)
             except ToolError as exc:
                 result.calls.append(ToolCall(name=name, arguments={}, error=str(exc)))
@@ -905,8 +924,7 @@ async def _async_stream_events(
             yield ToolStreamEvent(type="tool_result", call=call, output=tool_output)
 
     raise ToolStreamLimitExceeded(
-        f"tool loop did not finish within {max_steps} steps "
-        f"({len(result.calls)} tool calls made)"
+        f"tool loop did not finish within {max_steps} steps ({len(result.calls)} tool calls made)"
     )
 
 
