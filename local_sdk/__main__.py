@@ -31,6 +31,11 @@ def _build_parser() -> argparse.ArgumentParser:
         description="CLI for local OpenAI-compatible inference servers.",
     )
     parser.add_argument("--base-url", default=None, help="Override LOCAL_SDK_BASE_URL.")
+    parser.add_argument(
+        "--base-urls",
+        default=None,
+        help="Comma-separated failover URLs; overrides LOCAL_SDK_BASE_URLS.",
+    )
     parser.add_argument("--api-key", default=None, help="Override LOCAL_SDK_API_KEY.")
 
     sub = parser.add_subparsers(dest="command", required=True)
@@ -110,6 +115,14 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _split_base_urls(value: Optional[str]) -> Optional[List[str]]:
+    """Split a comma-separated ``--base-urls`` value into a list."""
+    if not value:
+        return None
+    parts = [part.strip() for part in value.split(",") if part.strip()]
+    return parts or None
+
+
 def _print_event(event: OrchestrationEvent) -> None:
     """Print one live progress event line for wave/step updates."""
     if event.type == "plan_ready":
@@ -169,7 +182,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.command == "ui":
         from local_sdk.ui import serve
 
-        client = Client(base_url=args.base_url, api_key=args.api_key)
+        client = Client(
+            base_url=args.base_url,
+            base_urls=_split_base_urls(args.base_urls),
+            api_key=args.api_key,
+        )
         server = serve(
             args.host, args.port, client=client, open_browser=not args.no_browser
         )
@@ -184,17 +201,21 @@ def main(argv: Optional[List[str]] = None) -> int:
             server.server_close()
         return 0
 
-    client = Client(base_url=args.base_url, api_key=args.api_key)
+    client = Client(
+        base_url=args.base_url,
+        base_urls=_split_base_urls(args.base_urls),
+        api_key=args.api_key,
+    )
 
     try:
         if args.command == "health":
             ok = client.health()
             status = "ok" if ok else "unreachable"
-            print(f"{client.base_url}: {status}")
+            print(f"{client.active_base_url}: {status}")
             return 0 if ok else 1
 
         if args.command == "models":
-            print(f"Target: {client.base_url}")
+            print(f"Target: {client.active_base_url}")
             live = [m.get("id", "") for m in client.list_models()]
             print("Server models:", ", ".join(live) if live else "(none)")
             registered = [f"{s.name} ({', '.join(s.tags)})" for s in list_models()]
@@ -241,7 +262,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 0
 
         if args.command == "discover":
-            found = discover_models(client.base_url)
+            found = discover_models(client.active_base_url)
             if args.save:
                 for spec in found:
                     save_model_to_file(spec, args.file)
@@ -300,7 +321,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             run_workspace_agent(
                 task,
                 model=args.model,
-                base_url=args.base_url,
+                base_url=args.base_url or client.active_base_url,
                 api_key=args.api_key,
                 show_reasoning=args.show_reasoning,
                 allow_edit=args.edit,

@@ -18,6 +18,7 @@ from typing import (
     Iterator,
     List,
     Optional,
+    Sequence,
     Tuple,
     Type,
     TypeVar,
@@ -30,6 +31,9 @@ from local_sdk.models import Model, get_model
 
 DEFAULT_BASE_URL = "http://localhost:8080/v1"
 DEFAULT_TIMEOUT = 120.0
+
+#: HTTP statuses that signal a transient server/gateway problem worth failing over.
+TRANSIENT_STATUS_CODES = frozenset({502, 503, 504})
 VISION_MODEL = "gemma4"
 
 #: Extensions accepted by :func:`detect_image_mime`.
@@ -65,6 +69,31 @@ class StructuredOutputError(ClientError):
 
 
 T = TypeVar("T", bound=BaseModel)
+
+
+def _resolve_base_urls(
+    base_url: Optional[str], base_urls: Optional[Sequence[str]]
+) -> Tuple[str, ...]:
+    """Resolve the ordered base URL list for a client.
+
+    Precedence: explicit *base_url*, then explicit *base_urls*, then the
+    comma-separated ``LOCAL_SDK_BASE_URLS`` environment variable, then
+    ``LOCAL_SDK_BASE_URL``, then :data:`DEFAULT_BASE_URL`.
+    """
+    if base_url:
+        candidates: Sequence[str] = [base_url]
+    elif base_urls:
+        candidates = list(base_urls)
+    else:
+        env = os.getenv("LOCAL_SDK_BASE_URLS", "")
+        candidates = [part for part in (chunk.strip() for chunk in env.split(",")) if part]
+        if not candidates:
+            single = os.getenv("LOCAL_SDK_BASE_URL")
+            candidates = [single] if single else [DEFAULT_BASE_URL]
+    resolved = tuple(dict.fromkeys(url.rstrip("/") for url in candidates if url and url.strip()))
+    if not resolved:
+        resolved = (DEFAULT_BASE_URL,)
+    return resolved
 
 
 def detect_image_mime(path: Union[str, Path]) -> str:
@@ -180,16 +209,22 @@ class _ClientBase:
     def __init__(
         self,
         base_url: Optional[str] = None,
+        base_urls: Optional[Sequence[str]] = None,
         *,
         api_key: Optional[str] = None,
         timeout: float = DEFAULT_TIMEOUT,
         default_model: str = "qwen4",
     ) -> None:
-        resolved_url = base_url if base_url is not None else os.getenv("LOCAL_SDK_BASE_URL")
-        self.base_url = (resolved_url or DEFAULT_BASE_URL).rstrip("/")
+        self.base_urls = _resolve_base_urls(base_url, base_urls)
+        self.base_url = self.base_urls[0]
         self.api_key = api_key if api_key is not None else os.getenv("LOCAL_SDK_API_KEY")
         self.timeout = timeout
         self.default_model = get_model(default_model)
+
+    @property
+    def active_base_url(self) -> str:
+        """Return the base URL that answered the most recent request."""
+        return self.base_url
 
     # -- model access -------------------------------------------------
 
@@ -205,36 +240,52 @@ class _ClientBase:
             headers["Authorization"] = f"Bearer {self.api_key}"
         return headers
 
-    def _url(self, path: str) -> str:
-        return f"{self.base_url}{path}"
+    def _url(self, path: str, base_url: Optional[str] = None) -> str:
+        return f"{base_url or self.base_url}{path}"
 
     def _post(self, path: str, payload: Dict[str, Any]) -> Dict[str, Any]:
-        request = urllib.request.Request(
-            self._url(path),
-            data=json.dumps(payload).encode("utf-8"),
-            headers=self._headers(),
-            method="POST",
-        )
-        return self._send(request)
+        return self._send(path, data=json.dumps(payload).encode("utf-8"))
 
     def _get(self, path: str) -> Dict[str, Any]:
-        request = urllib.request.Request(
-            self._url(path), headers=self._headers(), method="GET"
-        )
-        return self._send(request)
+        return self._send(path, method="GET")
 
-    def _send(self, request: urllib.request.Request) -> Dict[str, Any]:
-        try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                return json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            raise HTTPError(exc.code, exc.read().decode("utf-8", "replace")) from exc
-        except urllib.error.URLError as exc:
-            raise ClientError(f"cannot reach {request.full_url}: {exc.reason}") from exc
-        except TimeoutError as exc:  # noqa: UP041 - stdlib socket timeout
-            raise ClientError(f"request to {request.full_url} timed out") from exc
-        except json.JSONDecodeError as exc:
-            raise ClientError(f"invalid JSON from {request.full_url}") from exc
+    def _send(
+        self,
+        path: str,
+        *,
+        data: Optional[bytes] = None,
+        method: str = "POST",
+    ) -> Dict[str, Any]:
+        """Send *path* to each base URL in order until one answers.
+
+        Only transient failures (URLError, socket/timeout errors and HTTP
+        502/503/504) trigger a failover; 4xx responses surface immediately.
+        """
+        last_error: Optional[ClientError] = None
+        for index, base in enumerate(self.base_urls):
+            request = urllib.request.Request(
+                self._url(path, base), data=data, headers=self._headers(), method=method
+            )
+            try:
+                with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                    self.base_url = base
+                    return json.loads(response.read().decode("utf-8"))
+            except urllib.error.HTTPError as exc:
+                error = HTTPError(exc.code, exc.read().decode("utf-8", "replace"))
+                if exc.code not in TRANSIENT_STATUS_CODES or index + 1 >= len(self.base_urls):
+                    raise error from exc
+                last_error = error
+            except urllib.error.URLError as exc:
+                last_error = ClientError(f"cannot reach {request.full_url}: {exc.reason}")
+                if index + 1 >= len(self.base_urls):
+                    raise last_error from exc
+            except OSError as exc:  # socket timeout / connection reset
+                last_error = ClientError(f"transport error for {request.full_url}: {exc}")
+                if index + 1 >= len(self.base_urls):
+                    raise last_error from exc
+            except json.JSONDecodeError as exc:
+                raise ClientError(f"invalid JSON from {request.full_url}") from exc
+        raise last_error or ClientError("no base URLs configured")
 
     @staticmethod
     def _chat_result(data: Dict[str, Any]) -> ChatResult:
@@ -287,36 +338,41 @@ class _ClientBase:
             "stream": True,
         }
         payload.update(kwargs)
-        request = urllib.request.Request(
-            self._url("/chat/completions"),
-            data=json.dumps(payload).encode("utf-8"),
-            headers=self._headers(),
-            method="POST",
-        )
-        try:
-            return urllib.request.urlopen(request, timeout=self.timeout)
-        except urllib.error.HTTPError as exc:
-            raise HTTPError(exc.code, exc.read().decode("utf-8", "replace")) from exc
-        except urllib.error.URLError as exc:
-            raise ClientError(f"cannot reach {request.full_url}: {exc.reason}") from exc
+        return self._open_chat_stream(json.dumps(payload).encode("utf-8"))
 
-    def _open_raw(self, request: urllib.request.Request):
-        try:
-            return urllib.request.urlopen(request, timeout=self.timeout)
-        except urllib.error.HTTPError as exc:
-            raise HTTPError(exc.code, exc.read().decode("utf-8", "replace")) from exc
-        except urllib.error.URLError as exc:
-            raise ClientError(f"cannot reach {request.full_url}: {exc.reason}") from exc
+    def _open_chat_stream(self, data: bytes):
+        """Open ``/chat/completions`` with failover across base URLs."""
+        last_error: Optional[ClientError] = None
+        for index, base in enumerate(self.base_urls):
+            request = urllib.request.Request(
+                self._url("/chat/completions", base),
+                data=data,
+                headers=self._headers(),
+                method="POST",
+            )
+            try:
+                response = urllib.request.urlopen(request, timeout=self.timeout)
+            except urllib.error.HTTPError as exc:
+                error = HTTPError(exc.code, exc.read().decode("utf-8", "replace"))
+                if exc.code not in TRANSIENT_STATUS_CODES or index + 1 >= len(self.base_urls):
+                    raise error from exc
+                last_error = error
+            except urllib.error.URLError as exc:
+                last_error = ClientError(f"cannot reach {request.full_url}: {exc.reason}")
+                if index + 1 >= len(self.base_urls):
+                    raise last_error from exc
+            except OSError as exc:  # socket timeout / connection reset
+                last_error = ClientError(f"transport error for {request.full_url}: {exc}")
+                if index + 1 >= len(self.base_urls):
+                    raise last_error from exc
+            else:
+                self.base_url = base
+                return response
+        raise last_error or ClientError("no base URLs configured")
 
     def _stream(self, payload: Dict[str, Any]) -> ChatResult:
         """Collect a streamed response into a single :class:`ChatResult`."""
-        request = urllib.request.Request(
-            self._url("/chat/completions"),
-            data=json.dumps(payload).encode("utf-8"),
-            headers=self._headers(),
-            method="POST",
-        )
-        with self._open_raw(request) as response:
+        with self._open_chat_stream(json.dumps(payload).encode("utf-8")) as response:
             content, reasoning = [], []
             accumulator = _ToolCallAccumulator()
             for content_delta, reasoning_delta, tool_calls in self._stream_lines(response):
@@ -371,14 +427,8 @@ class _ClientBase:
         :class:`ChatResult` for the step that just finished.
         """
         for _ in range(max_steps):
-            request = urllib.request.Request(
-                self._url("/chat/completions"),
-                data=json.dumps(payload).encode("utf-8"),
-                headers=self._headers(),
-                method="POST",
-            )
             content, reasoning, accumulator = [], [], _ToolCallAccumulator()
-            with self._open_raw(request) as response:
+            with self._open_chat_stream(json.dumps(payload).encode("utf-8")) as response:
                 for content_delta, reasoning_delta, tool_calls in self._stream_lines(response):
                     if content_delta:
                         content.append(content_delta)
@@ -638,82 +688,6 @@ class Client(_ClientBase):
             return False
         return True
 
-    # -- internals ----------------------------------------------------
-
-    def _headers(self) -> Dict[str, str]:
-        headers = {"Content-Type": "application/json", "Accept": "application/json"}
-        if self.api_key:
-            headers["Authorization"] = f"Bearer {self.api_key}"
-        return headers
-
-    def _url(self, path: str) -> str:
-        return f"{self.base_url}{path}"
-
-    def _post(self, path: str, payload: Dict[str, Any]) -> Dict[str, Any]:
-        request = urllib.request.Request(
-            self._url(path),
-            data=json.dumps(payload).encode("utf-8"),
-            headers=self._headers(),
-            method="POST",
-        )
-        return self._send(request)
-
-    def _get(self, path: str) -> Dict[str, Any]:
-        request = urllib.request.Request(
-            self._url(path), headers=self._headers(), method="GET"
-        )
-        return self._send(request)
-
-    def _send(self, request: urllib.request.Request) -> Dict[str, Any]:
-        try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                return json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            raise HTTPError(exc.code, exc.read().decode("utf-8", "replace")) from exc
-        except urllib.error.URLError as exc:
-            raise ClientError(f"cannot reach {request.full_url}: {exc.reason}") from exc
-        except TimeoutError as exc:  # noqa: UP041 - stdlib socket timeout
-            raise ClientError(f"request to {request.full_url} timed out") from exc
-        except json.JSONDecodeError as exc:
-            raise ClientError(f"invalid JSON from {request.full_url}") from exc
-
-    @staticmethod
-    def _chat_result(data: Dict[str, Any]) -> ChatResult:
-        """Extract content, reasoning and tool calls from a chat completion."""
-        choice = (data.get("choices") or [{}])[0]
-        message = choice.get("message") or {}
-        # Some servers surface tool calls at the top level rather than on the
-        # message, so fall back to that before giving up.
-        tool_calls = message.get("tool_calls") or data.get("tool_calls") or []
-        return ChatResult(
-            content=message.get("content") or "",
-            reasoning=message.get("reasoning_content") or "",
-            model=data.get("model", ""),
-            tool_calls=list(tool_calls),
-            raw=data,
-        )
-
-    def _open_stream(self, prompt: str, kwargs: Any):
-        messages = [{"role": "user", "content": prompt}]
-        spec = get_model(kwargs.pop("model")) if kwargs.get("model") else self.default_model
-        payload: Dict[str, Any] = {
-            "model": spec.name,
-            "messages": messages,
-            "stream": True,
-        }
-        payload.update(kwargs)
-        request = urllib.request.Request(
-            self._url("/chat/completions"),
-            data=json.dumps(payload).encode("utf-8"),
-            headers=self._headers(),
-            method="POST",
-        )
-        try:
-            return urllib.request.urlopen(request, timeout=self.timeout)
-        except urllib.error.HTTPError as exc:
-            raise HTTPError(exc.code, exc.read().decode("utf-8", "replace")) from exc
-        except urllib.error.URLError as exc:
-            raise ClientError(f"cannot reach {request.full_url}: {exc.reason}") from exc
 
 class AsyncClient(_ClientBase):
     """Async mirror of :class:`Client` built on :func:`asyncio.to_thread`.
