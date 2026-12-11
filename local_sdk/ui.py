@@ -156,6 +156,27 @@ def _orchestration_event_to_sse(event: OrchestrationEvent) -> Dict[str, Any]:
     return {"type": event.type, "model": event.model}
 
 
+def _coerce_max_steps(payload: Dict[str, Any], default: int = 8) -> int:
+    """Clamp ``payload["max_steps"]`` into the inclusive range ``1..50``."""
+    try:
+        steps = int(payload.get("max_steps", default))
+    except (TypeError, ValueError):
+        steps = default
+    return max(1, min(50, steps))
+
+
+def _coerce_max_tokens(payload: Dict[str, Any]) -> Optional[int]:
+    """Clamp ``payload["max_tokens"]`` into ``64..32768`` (``None`` when unset)."""
+    raw = payload.get("max_tokens")
+    if raw in (None, "", 0):
+        return None
+    try:
+        tokens = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return max(64, min(32768, tokens))
+
+
 def _agent_events(
     client: Client,
     payload: Dict[str, Any],
@@ -164,13 +185,21 @@ def _agent_events(
     """Stream one workspace-agent run as SSE-shaped event dicts.
 
     When *cancel_event* is set the generator stops consuming the tool loop at
-    its next event and yields a final ``cancelled`` event.
+    its next event and yields a final ``cancelled`` event. An optional
+    ``max_tokens`` payload entry caps cumulative streamed output (estimated as
+    ``len(delta) // 4`` tokens); exceeding it stops the run cleanly with an
+    ``error`` event explaining the token budget cap was reached.
     """
     prompt = str(payload.get("prompt", "")).strip()
     if not prompt:
         raise ValueError("prompt must not be empty")
     model = str(payload.get("model") or "qwen4")
     allow_edit = bool(payload.get("edit"))
+    max_steps = _coerce_max_steps(payload, default=8)
+    max_tokens = _coerce_max_tokens(payload)
+    extra: Dict[str, Any] = {}
+    if max_tokens is not None:
+        extra["max_tokens"] = max_tokens
     from local_sdk.agent import build_workspace_registry
 
     registry = build_workspace_registry(allow_edit=allow_edit)
@@ -179,16 +208,21 @@ def _agent_events(
            "instruction": prompt}
     final = None
     cancelled = False
+    budget_exceeded = False
+    streamed_tokens = 0
     for event in stream_tool_loop(
-        client, prompt, registry, model=model, system=_AGENT_SYSTEM, max_steps=50
+        client, prompt, registry, model=model, system=_AGENT_SYSTEM,
+        max_steps=max_steps, **extra
     ):
         if cancel_event is not None and cancel_event.is_set():
             cancelled = True
             break
         if event.type == "content":
             yield {"type": "content", "delta": event.delta}
+            streamed_tokens += len(event.delta) // 4
         elif event.type == "reasoning":
             yield {"type": "reasoning", "delta": event.delta}
+            streamed_tokens += len(event.delta) // 4
         elif event.type == "tool_call" and event.call:
             fn = event.call.get("function") or {}
             yield {"type": "tool_call", "name": fn.get("name", ""),
@@ -199,12 +233,21 @@ def _agent_events(
                    "output": event.output}
         elif event.type == "done":
             final = event.result
+        if max_tokens is not None and streamed_tokens > max_tokens:
+            budget_exceeded = True
+            break
     elapsed_ms = (time.perf_counter() - t0) * 1000
     if cancelled:
         yield {"type": "cancelled", "telemetry": {
             "steps": 1,
             "duration_ms": round(elapsed_ms, 1),
         }}
+        return
+    if budget_exceeded:
+        yield {"type": "error", "message": (
+            f"token budget cap reached: streamed ~{streamed_tokens} tokens "
+            f"exceeds max_tokens={max_tokens}"
+        )}
         return
     if final is not None:
         yield {
@@ -239,6 +282,8 @@ def _orchestrate_events(
         payload.get("checkpoint_path") or payload.get("checkpoint") or ""
     ).strip() or None
     resume = bool(payload.get("resume"))
+    max_steps = _coerce_max_steps(payload, default=8)
+    max_tokens = _coerce_max_tokens(payload)
 
     from local_sdk.__main__ import _build_orchestrator
 
@@ -246,6 +291,19 @@ def _orchestrate_events(
         "Args", (), {"edit": allow_edit, "worker_model": model, "planner_model": model}
     )()
     orch = _build_orchestrator(client, args_namespace)
+    # Forward budget kwargs only when the orchestrator accepts them, so runs
+    # keep working with orchestrators that don't support per-run limits.
+    import inspect
+
+    try:
+        run_params = inspect.signature(orch.run).parameters
+    except (TypeError, ValueError):  # pragma: no cover - defensive
+        run_params = {}
+    worker_kwargs: Dict[str, Any] = {}
+    if "max_steps" in run_params:
+        worker_kwargs["max_steps"] = max_steps
+    if max_tokens is not None and "max_tokens" in run_params:
+        worker_kwargs["max_tokens"] = max_tokens
     queue: List[Dict[str, Any]] = []
     done = threading.Event()
 
@@ -255,9 +313,9 @@ def _orchestrate_events(
     def worker() -> None:
         try:
             if resume and checkpoint:
-                orch.resume(checkpoint, on_event=on_event)
+                orch.resume(checkpoint, on_event=on_event, **worker_kwargs)
             else:
-                orch.run(goal, on_event=on_event, checkpoint_path=checkpoint)
+                orch.run(goal, on_event=on_event, checkpoint_path=checkpoint, **worker_kwargs)
         except Exception as exc:  # noqa: BLE001 - surfaced as an SSE error event
             queue.append({"type": "error", "message": str(exc)})
         finally:
@@ -640,6 +698,13 @@ border-radius:6px;padding:8px;font:13px var(--mono);min-height:70px;resize:verti
       <input type="text" id="checkpoint" placeholder="checkpoint path (optional)">
       <button id="btn-resume">Resume</button>
     </div>
+    <div class="row">
+      <label for="maxSteps">max steps</label>
+      <input id="maxSteps" type="number" min="1" max="50" value="8" style="width:70px">
+      <label for="maxTokens">tokens</label>
+      <input id="maxTokens" type="number" min="64" max="32768" placeholder="Max tokens"
+        style="width:110px">
+    </div>
     <div class="row" id="ckpt-row" style="display:none">
       <label>saved</label><select id="checkpoints"><option value="">(none)</option></select>
       <button id="btn-refresh-ckpt" style="flex-shrink:0">Refresh</button>
@@ -774,7 +839,10 @@ async function run(resume){
   resetTelemetry();
   runId=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+"-"+Math.random());
   const body={mode:mode,model:$("model").value,prompt:$("prompt").value,
-    edit:$("edit").checked,checkpoint:$("checkpoint").value,resume:!!resume};
+    edit:$("edit").checked,checkpoint:$("checkpoint").value,resume:!!resume,
+    max_steps:parseInt($("maxSteps").value,10)||8};
+  const mt=parseInt($("maxTokens").value,10);
+  if(mt>0)body.max_tokens=mt;
   if(resume&&!body.checkpoint){log("error","resume needs a checkpoint path");
     running=false;$("btn-run").disabled=false;$("btn-stop").disabled=true;return;}
   log("info","starting "+mode+" run...");

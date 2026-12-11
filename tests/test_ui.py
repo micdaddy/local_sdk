@@ -179,6 +179,73 @@ def test_index_html_renders_inline_diff_card():
     assert 'case "tool_result"' in ui.INDEX_HTML
 
 
+def test_index_html_includes_max_steps_and_max_tokens_controls():
+    assert 'id="maxSteps"' in ui.INDEX_HTML
+    assert 'min="1"' in ui.INDEX_HTML and 'max="50"' in ui.INDEX_HTML
+    assert 'id="maxTokens"' in ui.INDEX_HTML
+    assert 'min="64"' in ui.INDEX_HTML and 'max="32768"' in ui.INDEX_HTML
+    assert "placeholder=\"Max tokens\"" in ui.INDEX_HTML
+    # The run() JS must forward both values to POST /api/run.
+    assert "max_steps" in ui.INDEX_HTML
+    assert "max_tokens" in ui.INDEX_HTML
+    assert '$("maxSteps")' in ui.INDEX_HTML and '$("maxTokens")' in ui.INDEX_HTML
+
+
+def test_agent_events_forwards_max_steps(monkeypatch):
+    from local_sdk.tools import ToolStreamEvent
+
+    seen = {}
+
+    def fake_stream(client, prompt, registry, **kwargs):
+        seen.update(kwargs)
+        yield ToolStreamEvent(type="done", result=None)
+
+    monkeypatch.setattr(ui, "stream_tool_loop", fake_stream)
+    list(ui._agent_events(FakeClient(), {"prompt": "hi", "max_steps": 3}))
+    assert seen["max_steps"] == 3
+
+    # Default is 8 when unset; values are clamped to 1..50.
+    list(ui._agent_events(FakeClient(), {"prompt": "hi"}))
+    assert seen["max_steps"] == 8
+    list(ui._agent_events(FakeClient(), {"prompt": "hi", "max_steps": 999}))
+    assert seen["max_steps"] == 50
+    list(ui._agent_events(FakeClient(), {"prompt": "hi", "max_steps": -4}))
+    assert seen["max_steps"] == 1
+
+
+def test_agent_events_enforces_max_tokens_budget(monkeypatch):
+    from local_sdk.tools import ToolStreamEvent
+
+    seen = {}
+
+    def fake_stream(client, prompt, registry, **kwargs):
+        seen.update(kwargs)
+        # 280 chars -> 70 estimated tokens per delta.
+        yield ToolStreamEvent(type="content", delta="x" * 280)
+        yield ToolStreamEvent(type="content", delta="y" * 280)
+        yield ToolStreamEvent(type="done", result=None)
+
+    monkeypatch.setattr(ui, "stream_tool_loop", fake_stream)
+    # 70 estimated tokens from the first delta exceeds the clamped 64 floor.
+    events = list(ui._agent_events(FakeClient(), {"prompt": "hi", "max_tokens": 10}))
+    assert seen["max_tokens"] == 64  # clamped up from 10 into 64..32768
+    types = [e["type"] for e in events]
+    assert types == ["step_start", "content", "error"]
+    assert "token budget cap" in events[-1]["message"]
+    assert "max_tokens=64" in events[-1]["message"]
+
+    # A generous budget never trips the cap and ends with done.
+    seen.clear()
+    events = list(ui._agent_events(FakeClient(), {"prompt": "hi", "max_tokens": 32768}))
+    assert [e["type"] for e in events] == ["step_start", "content", "content"]
+
+    # No max_tokens -> not forwarded, no budget check.
+    seen.clear()
+    events = list(ui._agent_events(FakeClient(), {"prompt": "hi"}))
+    assert "max_tokens" not in seen
+    assert [e["type"] for e in events] == ["step_start", "content", "content"]
+
+
 def _parse_sse(raw: str) -> list:
     """Decode SSE ``data:`` frames from a raw response body."""
     return [
