@@ -6,3 +6,4 @@ __pycache__/
 start_aider.bat
 localhost
 models.json
+.local_sdk_index.json

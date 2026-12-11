@@ -214,3 +214,98 @@ def test_save_leaves_no_temp_files(index, tmp_path):
     target = tmp_path / "index.json"
     index.save(target)
     assert [p.name for p in tmp_path.iterdir()] == ["index.json"]
+
+
+# -- CLI: index and search -----------------------------------------------
+
+
+def _patch_embed(monkeypatch, owner):
+    """Route every Client.embed call on *owner* through the deterministic FakeClient."""
+    fake = FakeClient()
+    monkeypatch.setattr(
+        owner,
+        "embed",
+        lambda self, input, model=None, **kw: fake.embed(input, model=model),
+    )
+    return fake
+
+
+def test_cli_index_creates_and_updates_index(monkeypatch, capsys, tmp_path):
+    from local_sdk import __main__ as cli
+
+    _patch_embed(monkeypatch, cli.Client)
+    (tmp_path / "doc.py").write_text("alpha = 1\nbeta = 2\ngamma = 3", encoding="utf-8")
+    out_file = tmp_path / ".local_sdk_index.json"
+
+    code = cli.main(["index", str(tmp_path), "--output", str(out_file)])
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "indexed 1 new chunk(s)" in out
+    assert "1 total" in out
+    assert out_file.exists()
+
+    # Second run is incremental: nothing changed, so zero new chunks.
+    code = cli.main(["index", str(tmp_path), "--output", str(out_file)])
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "indexed 0 new chunk(s)" in out
+    assert "1 total" in out
+
+
+def test_cli_search_prints_ranked_results(monkeypatch, capsys, tmp_path):
+    from local_sdk import __main__ as cli
+
+    _patch_embed(monkeypatch, cli.Client)
+    (tmp_path / "doc.py").write_text("alpha = 1\nbeta = 2\ngamma = 3", encoding="utf-8")
+    out_file = tmp_path / ".local_sdk_index.json"
+    assert cli.main(["index", str(tmp_path), "--output", str(out_file)]) == 0
+
+    code = cli.main(["search", "alpha", "--index", str(out_file), "--top-k", "3"])
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "doc.py:1-3" in out
+    assert "[" in out and "]" in out  # score bracket present
+
+
+def test_cli_search_missing_index_exits_with_error(monkeypatch, capsys, tmp_path):
+    from local_sdk import __main__ as cli
+
+    _patch_embed(monkeypatch, cli.Client)
+    missing = tmp_path / "nope.json"
+
+    code = cli.main(["search", "anything", "--index", str(missing)])
+
+    assert code == 1
+    captured = capsys.readouterr()
+    assert "index file not found" in captured.err
+
+
+# -- workspace semantic_search tool ---------------------------------------
+
+
+def test_semantic_search_tool_registered_when_index_exists(monkeypatch, tmp_path):
+    from local_sdk import agent as agent_mod
+    from local_sdk.agent import build_workspace_registry
+
+    _patch_embed(monkeypatch, agent_mod.Client)
+    (tmp_path / "doc.py").write_text("alpha = 1\nbeta = 2\ngamma = 3", encoding="utf-8")
+    index_file = tmp_path / ".local_sdk_index.json"
+    idx = LocalIndex(client=FakeClient())
+    idx.index_directory(tmp_path)
+    idx.save(index_file)
+
+    reg = build_workspace_registry(tmp_path)
+
+    out = reg.dispatch("semantic_search", {"query": "alpha", "top_k": 2})
+    assert "doc.py:1-3" in out
+
+
+def test_semantic_search_tool_absent_without_index(tmp_path):
+    from local_sdk.agent import build_workspace_registry
+    from local_sdk.tools import ToolError
+
+    reg = build_workspace_registry(tmp_path)
+    with pytest.raises(ToolError):
+        reg.dispatch("semantic_search", {"query": "anything"})

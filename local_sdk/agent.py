@@ -4,7 +4,7 @@ import ast
 import subprocess
 import sys
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Union
 
 from local_sdk.client import Client
 from local_sdk.tools import ToolRegistry, stream_tool_loop
@@ -22,10 +22,20 @@ def _compact_history(messages: List[dict], keep_last: int = 8) -> None:
 
 
 def build_workspace_registry(
-    root: Optional[Path] = None, *, allow_edit: bool = False
+    root: Optional[Path] = None,
+    *,
+    allow_edit: bool = False,
+    index_path: Optional[Union[str, Path]] = None,
 ) -> ToolRegistry:
-    """Build a :class:`ToolRegistry` of workspace inspection and verification tools."""
+    """Build a :class:`ToolRegistry` of workspace inspection and verification tools.
+
+    When an index file exists on disk (explicit *index_path* or the default
+    ``root/.local_sdk_index.json``), a ``semantic_search`` tool is registered.
+    """
     ws = (root or Path.cwd()).resolve()
+    if index_path is None:
+        default_index = ws / ".local_sdk_index.json"
+        index_path = default_index if default_index.exists() else None
 
     def _resolve_safe(rel_path: str) -> Optional[Path]:
         target = (ws / rel_path).resolve()
@@ -191,6 +201,28 @@ def build_workspace_registry(
         return msg
 
     tools = [repo_map, read_symbol, read_file, search_text, git_inspect, run_verify]
+    if index_path is not None:
+        from local_sdk.index import LocalIndex
+
+        def semantic_search(query: str, top_k: int = 5) -> str:
+            """Search the local vector index and return ranked file:start-end snippets."""
+            path = Path(index_path)
+            if not path.is_file():
+                return f"error: index file not found: {path}"
+            index = LocalIndex.load(path, client=Client())
+            hits = index.search(query, top_k=top_k)
+            if not hits:
+                return "(no matches)"
+            out: List[str] = []
+            for hit in hits:
+                snippet = " ".join(hit.chunk.text.split())[:200]
+                out.append(
+                    f"{hit.chunk.path}:{hit.chunk.start_line}-{hit.chunk.end_line} "
+                    f"[{hit.score:.4f}] {snippet}"
+                )
+            return "\n".join(out)
+
+        tools.append(semantic_search)
     if allow_edit:
         tools.extend([edit_file, write_file])
     return ToolRegistry(tools)

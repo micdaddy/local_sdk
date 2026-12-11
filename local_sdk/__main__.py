@@ -4,10 +4,12 @@ import argparse
 import json
 import sys
 import time
+from pathlib import Path
 from typing import List, Optional
 
 from local_sdk.agent import build_workspace_registry, run_workspace_agent
 from local_sdk.client import Client, ClientError
+from local_sdk.index import LocalIndex
 from local_sdk.models import (
     ModelSpec,
     auto_model_roots,
@@ -101,6 +103,25 @@ def _build_parser() -> argparse.ArgumentParser:
     ui_p.add_argument(
         "--no-browser", action="store_true", help="Do not open the dashboard in a browser."
     )
+
+    idx_p = sub.add_parser("index", help="Build or incrementally update the local search index.")
+    idx_p.add_argument("path", nargs="?", default=".", help="Directory to index (default: cwd).")
+    idx_p.add_argument(
+        "--output",
+        default=".local_sdk_index.json",
+        help="Index file path (default: .local_sdk_index.json).",
+    )
+    idx_p.add_argument("-m", "--model", default=None, help="Model name or alias.")
+
+    search_p = sub.add_parser("search", help="Semantic search over a saved index.")
+    search_p.add_argument("query", help="Search query.")
+    search_p.add_argument(
+        "--index",
+        default=".local_sdk_index.json",
+        help="Index file path (default: .local_sdk_index.json).",
+    )
+    search_p.add_argument("--top-k", type=int, default=5, help="Number of results (default: 5).")
+    search_p.add_argument("-m", "--model", default=None, help="Model name or alias.")
 
     agent_p = sub.add_parser("agent", help="Run a workspace inspection agent with tools.")
     agent_p.add_argument("prompt", nargs="*", help="Task or question for the agent.")
@@ -220,6 +241,37 @@ def main(argv: Optional[List[str]] = None) -> int:
             print("Server models:", ", ".join(live) if live else "(none)")
             registered = [f"{s.name} ({', '.join(s.tags)})" for s in list_models()]
             print("Registry:", "; ".join(registered))
+            return 0
+
+        if args.command == "index":
+            output = Path(args.output)
+            if output.exists():
+                index = LocalIndex.load(output, client=client, model=args.model)
+            else:
+                index = LocalIndex(client=client, model=args.model)
+            added = index.index_directory(args.path)
+            index.save(output)
+            print(f"indexed {added} new chunk(s); {len(index.chunks)} total -> {output}")
+            return 0
+
+        if args.command == "search":
+            index_path = Path(args.index)
+            if not index_path.exists():
+                print(
+                    f"error: index file not found: {index_path} "
+                    "(run 'python -m local_sdk index' first)",
+                    file=sys.stderr,
+                )
+                return 1
+            index = LocalIndex.load(index_path, client=client, model=args.model)
+            hits = index.search(args.query, top_k=args.top_k)
+            if not hits:
+                print("no matches")
+                return 0
+            for hit in hits:
+                snippet = " ".join(hit.chunk.text.split())[:200]
+                loc = f"{hit.chunk.path}:{hit.chunk.start_line}-{hit.chunk.end_line}"
+                print(f"{loc} [{hit.score:.4f}] {snippet}")
             return 0
 
         if args.command == "chat":
