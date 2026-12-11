@@ -154,7 +154,7 @@ def _build_parser() -> argparse.ArgumentParser:
     m_ing.add_argument(
         "--vision-model", default="Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q4_K_P"
     )
-    m_ing.add_argument("--summary-model", default="Qwen4-35B-A3B-UD-Q4_K_XL")
+    m_ing.add_argument("--summary-model", default="Qwen4")
     return parser
 
 

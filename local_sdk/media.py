@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass, field
@@ -13,7 +14,7 @@ from .client import Client
 from .index import LocalIndex
 
 DEFAULT_VISION_MODEL = "Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q4_K_P"
-DEFAULT_SUMMARY_MODEL = "Qwen4-35B-A3B-UD-Q4_K_XL"
+DEFAULT_SUMMARY_MODEL = "Qwen4"
 DEFAULT_EMBED_MODEL = "nomic-embed-text-v1.5.Q8_0"
 
 
@@ -82,13 +83,51 @@ def fetch_media(source: str, out_dir: str | Path = ".local_sdk_media") -> Path:
     return Path(lines[-1]).resolve()
 
 
+_DURATION_RE = re.compile(r"Duration:\s*(\d+):(\d{2}):(\d{2}(?:\.\d+)?)")
+_VIDEO_STREAM_RE = re.compile(
+    r"Stream #\d+[:.]\d+(?:\[[^\]]*\])?(?:\([^)]*\))?: "
+    r"Video: (?:(?P<codec>[A-Za-z0-9_]+)[^,]*, )?"
+    r"[^,]*(?P<width>\d{2,5})x(?P<height>\d{2,5})"
+)
+
+
+def _probe_via_ffmpeg(media_path: Path) -> Dict[str, Any]:
+    ffmpeg = _require_tool("ffmpeg")
+    proc = subprocess.run(
+        [ffmpeg, "-hide_banner", "-i", str(media_path)], capture_output=True, text=True, check=False
+    )
+    text = (proc.stderr or "") + "\n" + (proc.stdout or "")
+    duration_sec = 0.0
+    m = _DURATION_RE.search(text)
+    if m:
+        duration_sec = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+    width = height = 0
+    video_codec = ""
+    for sm in _VIDEO_STREAM_RE.finditer(text):
+        video_codec = sm.group("codec") or ""
+        width, height = int(sm.group("width")), int(sm.group("height"))
+        break
+    return {
+        "duration_sec": duration_sec,
+        "width": width,
+        "height": height,
+        "video_codec": video_codec,
+        "has_audio": bool(re.search(r"Stream #\d+[:.]\d+.*: Audio:", text)),
+    }
+
+
 def probe_media(media_path: str | Path) -> Dict[str, Any]:
     ffprobe = _require_tool("ffprobe")
     p = Path(media_path).expanduser().resolve()
     if not p.exists():
         raise FileNotFoundError(f"Media file not found: {p}")
     cmd = [ffprobe, "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", str(p)]
-    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    except OSError:
+        meta = _probe_via_ffmpeg(p)
+        meta["path"] = str(p)
+        return meta
     if proc.returncode != 0:
         raise RuntimeError(f"ffprobe failed ({proc.returncode}): {proc.stderr.strip()}")
     raw = json.loads(proc.stdout or "{}")

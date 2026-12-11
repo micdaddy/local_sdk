@@ -92,7 +92,7 @@ def test_index_media_end_to_end(tmp_path: Path):
 def test_probe_media_falls_back_to_ffmpeg_on_oserror(tmp_path: Path):
     vid = tmp_path / "blocked.mp4"
     vid.write_bytes(b"123")
-    stderr = "Duration: 00:00:03.00\nStream #0:0: Video: h264, yuv420p, 640x360, 1 fps\n"
+    stderr = "Duration: 00:00:03.00\nStream #0:0: Video: h264, yuv420p, 640x360, 1 fps"
 
     def fake_run(cmd, **_kw):
         if "ffprobe" in str(cmd[0]):
