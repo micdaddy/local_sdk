@@ -94,25 +94,25 @@ _VIDEO_STREAM_RE = re.compile(
 def _probe_via_ffmpeg(media_path: Path) -> Dict[str, Any]:
     ffmpeg = _require_tool("ffmpeg")
     proc = subprocess.run(
-        [ffmpeg, "-hide_banner", "-i", str(media_path)], capture_output=True, text=True, check=False
+        [ffmpeg, "-hide_banner", "-i", str(media_path)],
+        capture_output=True,
+        text=True,
+        check=False,
     )
-    text = (proc.stderr or "") + "\n" + (proc.stdout or "")
-    duration_sec = 0.0
-    m = _DURATION_RE.search(text)
-    if m:
-        duration_sec = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
-    width = height = 0
-    video_codec = ""
-    for sm in _VIDEO_STREAM_RE.finditer(text):
-        video_codec = sm.group("codec") or ""
-        width, height = int(sm.group("width")), int(sm.group("height"))
-        break
+    info = proc.stderr or ""
+    dur_m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", info)
+    dur = (
+        int(dur_m.group(1)) * 3600 + int(dur_m.group(2)) * 60 + float(dur_m.group(3))
+        if dur_m
+        else 0.0
+    )
+    res_m = re.search(r"Video:\s*([a-zA-Z0-9_]+)[^\n]*?,\s*(\d{2,5})x(\d{2,5})", info)
     return {
-        "duration_sec": duration_sec,
-        "width": width,
-        "height": height,
-        "video_codec": video_codec,
-        "has_audio": bool(re.search(r"Stream #\d+[:.]\d+.*: Audio:", text)),
+        "duration_sec": dur,
+        "width": int(res_m.group(2)) if res_m else 0,
+        "height": int(res_m.group(3)) if res_m else 0,
+        "video_codec": res_m.group(1) if res_m else "",
+        "has_audio": bool(re.search(r"Stream #[^\n]*Audio:", info)),
     }
 
 

@@ -128,27 +128,27 @@ def test_plug_and_play_json_and_discovery(
 def test_scan_model_paths_collapses_shards_and_skips_cache(
     tmp_path: pytest.TempPathFactory,
 ) -> None:
-    from pathlib import Path
-
     import os
+    from pathlib import Path
     from unittest.mock import patch
+
     from local_sdk.models import scan_model_paths, unregister_model
 
     root = Path(str(tmp_path))
-    model_dir = root / "Qwen4-35B-A3B-BF16-GGUF" / "Qwen4-35B-A3B-bf16"
+    model_dir = root / "IsolatedScan-35B-BF16-GGUF" / "IsolatedScan-35B-bf16"
     model_dir.mkdir(parents=True)
     for i in range(1, 5):
-        (model_dir / f"Qwen4-35B-A3B-bf16-0000{i}-of-00004.gguf").write_bytes(b"")
-    (model_dir / "mmproj-model-f16.gguf").write_bytes(b"")
-    cache_dir = root / "Qwen4-35B-A3B-BF16-GGUF" / ".cache"
+        (model_dir / f"IsolatedScan-35B-bf16-0000{i}-of-00004.gguf").write_bytes(b"gguf")
+    (model_dir / "mmproj-model-f16.gguf").write_bytes(b"gguf")
+    cache_dir = root / "IsolatedScan-35B-BF16-GGUF" / ".cache"
     cache_dir.mkdir()
-    (cache_dir / "ignored.gguf").write_bytes(b"")
+    (cache_dir / "ignored.gguf").write_bytes(b"gguf")
 
     try:
         with patch.dict(os.environ, {"LOCAL_SDK_MODELS_FILE": str(root / "empty_models.json")}):
             found = scan_model_paths([root])
-        assert [m.name for m in found] == ["Qwen4-35B-A3B-bf16"]
+        assert [m.name for m in found] == ["IsolatedScan-35B-bf16"]
         assert "heavy" in found[0].tags and found[0].reasoning is True
-        assert get_model("qwen4-35b-a3b-bf16").name == "Qwen4-35B-A3B-bf16"
+        assert get_model("qwen4-35b-a3b-bf16").name == "IsolatedScan-35B-bf16"
     finally:
-        unregister_model("Qwen4-35B-A3B-bf16")
+        unregister_model("IsolatedScan-35B-bf16")
