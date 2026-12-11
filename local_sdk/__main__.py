@@ -1,6 +1,7 @@
 """Command-line interface for ``python -m local_sdk``."""
 
 import argparse
+import json
 import sys
 import time
 from typing import List, Optional
@@ -40,6 +41,11 @@ def _build_parser() -> argparse.ArgumentParser:
     chat_p.add_argument("prompt", help="User prompt to send.")
     chat_p.add_argument("-m", "--model", default=None, help="Model name or alias.")
     chat_p.add_argument("-s", "--system", default=None, help="Optional system prompt.")
+
+    embed_p = sub.add_parser("embed", help="Embed text and print the vector.")
+    embed_p.add_argument("text", nargs="+", help="Text(s) to embed.")
+    embed_p.add_argument("-m", "--model", default=None, help="Model name or alias.")
+    embed_p.add_argument("--json", action="store_true", help="Print the full JSON response.")
     add_p = sub.add_parser("add-model", help="Register a new model into models.json.")
     add_p.add_argument("name", help="Model ID exposed by the server.")
     add_p.add_argument("--aliases", default="", help="Comma-separated aliases.")
@@ -204,6 +210,19 @@ def main(argv: Optional[List[str]] = None) -> int:
             for delta in client.stream(args.prompt, **kwargs):
                 print(delta, end="", flush=True)
             print()
+            return 0
+
+        if args.command == "embed":
+            result = client.embed(args.text, model=args.model)
+            if args.json:
+                print(json.dumps(result.raw, indent=2))
+                return 0
+            for index, vector in enumerate(result.embeddings):
+                preview = ", ".join(f"{value:.4f}" for value in vector[:8])
+                if len(vector) > 8:
+                    preview += ", ..."
+                print(f"[{index}] model={result.model} dimensions={len(vector)}")
+                print(f"    [{preview}]")
             return 0
         if args.command == "add-model":
             aliases = tuple(a.strip() for a in args.aliases.split(",") if a.strip())

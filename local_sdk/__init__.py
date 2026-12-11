@@ -5,9 +5,11 @@ from local_sdk.client import (
     AsyncClient,
     Client,
     ClientError,
+    EmbeddingResult,
     HTTPError,
     StructuredOutputError,
     TimeoutError,
+    cosine_similarity,
     detect_image_mime,
 )
 from local_sdk.mcp import AsyncStdioMCPClient, MCPError, MCPToolSpec, StdioMCPClient
@@ -52,6 +54,7 @@ __all__ = [
     "AsyncClient",
     "Client",
     "ClientError",
+    "EmbeddingResult",
     "HTTPError",
     "AsyncStdioMCPClient",
     "MCPError",
@@ -78,6 +81,7 @@ __all__ = [
     "async_run_tool_loop",
     "async_stream_tool_loop",
     "build_workspace_registry",
+    "cosine_similarity",
     "run_workspace_agent",
     "detect_image_mime",
     "discover_models",

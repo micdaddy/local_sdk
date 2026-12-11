@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import json
+import math
 import mimetypes
 import os
 import urllib.error
@@ -103,6 +104,41 @@ class ChatResult:
     model: str = ""
     tool_calls: List[Dict[str, Any]] = field(default_factory=list)
     raw: Dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class EmbeddingResult:
+    """Holds the parsed result of an embeddings request."""
+
+    embeddings: List[List[float]] = field(default_factory=list)
+    """One vector per input string, in request order."""
+
+    model: str = ""
+    """The model name reported by the server."""
+
+    usage: Dict[str, Any] = field(default_factory=dict)
+    """Token usage block from the server, empty when absent."""
+
+    raw: Dict[str, Any] = field(default_factory=dict)
+    """The full server response payload."""
+
+
+def cosine_similarity(a: List[float], b: List[float]) -> float:
+    """Return the cosine similarity between vectors *a* and *b*.
+
+    Raises :class:`ValueError` when either vector is empty or the lengths
+    differ. Uses only the standard library.
+    """
+    if not a or not b:
+        raise ValueError("vectors must be non-empty")
+    if len(a) != len(b):
+        raise ValueError(f"vector length mismatch: {len(a)} != {len(b)}")
+    dot = sum(x * y for x, y in zip(a, b))
+    norm_a = math.sqrt(sum(x * x for x in a))
+    norm_b = math.sqrt(sum(y * y for y in b))
+    if norm_a == 0.0 or norm_b == 0.0:
+        raise ValueError("vectors must be non-zero")
+    return dot / (norm_a * norm_b)
 
 
 class _ToolCallAccumulator:
@@ -215,6 +251,32 @@ class _ClientBase:
             tool_calls=list(tool_calls),
             raw=data,
         )
+
+    @staticmethod
+    def _embedding_result(data: Dict[str, Any]) -> EmbeddingResult:
+        """Extract embeddings, model and usage from an embeddings response."""
+        items = sorted(data.get("data") or [], key=lambda item: item.get("index", 0))
+        return EmbeddingResult(
+            embeddings=[list(item.get("embedding") or []) for item in items],
+            model=data.get("model", ""),
+            usage=dict(data.get("usage") or {}),
+            raw=data,
+        )
+
+    def _embed_payload(
+        self,
+        input: Union[str, List[str]],
+        model: Optional[str],
+        extra: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Build the ``/embeddings`` payload, resolving the model when needed."""
+        if model is not None:
+            payload: Dict[str, Any] = {"model": model, "input": input}
+        else:
+            spec = self.default_model
+            payload = {"model": spec.name, "input": input}
+        payload.update(extra)
+        return payload
 
     def _open_stream(self, prompt: str, kwargs: Any):
         messages = [{"role": "user", "content": prompt}]
@@ -550,6 +612,20 @@ class Client(_ClientBase):
 
         yield "done", None, result
 
+    def embed(
+        self,
+        input: Union[str, List[str]],
+        model: Optional[str] = None,
+        **extra: Any,
+    ) -> EmbeddingResult:
+        """Embed one or many strings via ``POST /embeddings``.
+
+        When *model* is omitted the client's default model is used. Extra
+        keyword arguments are forwarded to the server as-is.
+        """
+        payload = self._embed_payload(input, model, extra)
+        return self._embedding_result(self._post("/embeddings", payload))
+
     def list_models(self) -> List[Dict[str, Any]]:
         """Ask the server which models it is serving."""
         return self._get("/models").get("data", [])
@@ -835,6 +911,17 @@ class AsyncClient(_ClientBase):
                 yield item
         finally:
             loop.close()
+
+    async def embed(
+        self,
+        input: Union[str, List[str]],
+        model: Optional[str] = None,
+        **extra: Any,
+    ) -> EmbeddingResult:
+        """Async counterpart of :meth:`Client.embed`."""
+        payload = self._embed_payload(input, model, extra)
+        data = await asyncio.to_thread(self._post, "/embeddings", payload)
+        return self._embedding_result(data)
 
     async def list_models(self) -> List[Dict[str, Any]]:
         """Ask the server which models it is serving."""
