@@ -27,6 +27,19 @@ def test_cli_chat_streams_output(monkeypatch, capsys) -> None:
     assert capsys.readouterr().out.strip() == "Hello world"
 
 
+def test_cli_chat_unwraps_stream_tuples(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(
+        Client,
+        "stream",
+        lambda self, prompt, **kw: iter([("Hello", ""), (" world", "thinking...")]),
+    )
+    code = cli.main(["chat", "hi"])
+    assert code == 0
+    out = capsys.readouterr().out.strip()
+    assert out == "Hello world"
+    assert "(" not in out and "thinking..." not in out
+
+
 def test_cli_handles_client_error(monkeypatch, capsys) -> None:
     def boom(self):
         raise ClientError("connection refused")

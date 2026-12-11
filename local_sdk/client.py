@@ -314,6 +314,56 @@ class _ClientBase:
             raw=data,
         )
 
+    @staticmethod
+    def _structured_response_format(schema: Type[T]) -> Dict[str, Any]:
+        """Build the ``response_format`` block that pins the server to *schema*."""
+        return {
+            "type": "json_schema",
+            "json_schema": {
+                "name": schema.__name__,
+                "schema": schema.model_json_schema(),
+            },
+        }
+
+    @staticmethod
+    def _structured_validate(schema: Type[T], content: str) -> T:
+        """Parse *content* as JSON and validate it against *schema*.
+
+        Raises :class:`StructuredOutputError` when the payload is not valid
+        JSON or does not satisfy *schema*.
+        """
+        try:
+            data = json.loads(content)
+        except json.JSONDecodeError as exc:
+            raise StructuredOutputError(f"model returned invalid JSON: {content!r}") from exc
+        try:
+            return schema.model_validate(data)
+        except ValidationError as exc:
+            raise StructuredOutputError(
+                f"model response did not match {schema.__name__}: {exc}"
+            ) from exc
+
+    @staticmethod
+    def _structured_retry_message(error: StructuredOutputError) -> str:
+        """Build the concise user message that asks the model to repair a reply.
+
+        The parse or validation error is echoed back so the model can fix the
+        exact problem instead of guessing at a different answer.
+        """
+        detail = str(error)
+        if isinstance(error.__cause__, json.JSONDecodeError):
+            detail = f"{detail} ({error.__cause__})"
+        return (
+            "Your previous reply did not satisfy the requested JSON schema. "
+            f"Error: {detail}. Reply again with JSON only, matching the schema."
+        )
+
+    @staticmethod
+    def _check_max_retries(max_retries: int) -> None:
+        """Reject a negative retry budget before any request is sent."""
+        if max_retries < 0:
+            raise ClientError(f"max_retries must be >= 0, got {max_retries}")
+
     def _embed_payload(
         self,
         input: Union[str, List[str]],
@@ -531,6 +581,7 @@ class Client(_ClientBase):
         *,
         model: Optional[str] = None,
         system: Optional[str] = None,
+        max_retries: int = 1,
         **kwargs: Any,
     ) -> T:
         """Run a chat completion and validate the response against *schema*.
@@ -539,24 +590,23 @@ class Client(_ClientBase):
         is encouraged to emit conforming JSON. The returned content is then
         parsed and validated with Pydantic.
 
+        When the reply cannot be parsed or does not validate, the failed
+        assistant message and a user message carrying the exact error are
+        appended to the conversation and the request is retried, up to
+        *max_retries* times. ``max_retries=0`` keeps the single-shot behaviour.
+
         >>> class Answer(BaseModel):
         ...     text: str
         >>> client.structured("hi", Answer).text
         'ok'
         """
+        self._check_max_retries(max_retries)
         messages: List[Dict[str, str]] = []
         if system:
             messages.append({"role": "system", "content": system})
         messages.append({"role": "user", "content": prompt})
 
-        response_format = {
-            "type": "json_schema",
-            "json_schema": {
-                "name": schema.__name__,
-                "schema": schema.model_json_schema(),
-            },
-        }
-
+        response_format = self._structured_response_format(schema)
         result = self.chat(
             messages,
             model=model,
@@ -564,19 +614,22 @@ class Client(_ClientBase):
             **kwargs,
         )
 
-        try:
-            data = json.loads(result.content)
-        except json.JSONDecodeError as exc:
-            raise StructuredOutputError(
-                f"model returned invalid JSON: {result.content!r}"
-            ) from exc
+        for _ in range(max_retries):
+            try:
+                return self._structured_validate(schema, result.content)
+            except StructuredOutputError as exc:
+                messages.append({"role": "assistant", "content": result.content})
+                messages.append(
+                    {"role": "user", "content": self._structured_retry_message(exc)}
+                )
+                result = self.chat(
+                    messages,
+                    model=model,
+                    response_format=response_format,
+                    **kwargs,
+                )
 
-        try:
-            return schema.model_validate(data)
-        except ValidationError as exc:
-            raise StructuredOutputError(
-                f"model response did not match {schema.__name__}: {exc}"
-            ) from exc
+        return self._structured_validate(schema, result.content)
 
     def vision(
         self,
@@ -754,22 +807,21 @@ class AsyncClient(_ClientBase):
         *,
         model: Optional[str] = None,
         system: Optional[str] = None,
+        max_retries: int = 1,
         **kwargs: Any,
     ) -> T:
-        """Run a chat completion and validate the response against *schema*."""
+        """Run a chat completion and validate the response against *schema*.
+
+        Async counterpart of :meth:`Client.structured`, including the repair
+        loop driven by *max_retries*.
+        """
+        self._check_max_retries(max_retries)
         messages: List[Dict[str, str]] = []
         if system:
             messages.append({"role": "system", "content": system})
         messages.append({"role": "user", "content": prompt})
 
-        response_format = {
-            "type": "json_schema",
-            "json_schema": {
-                "name": schema.__name__,
-                "schema": schema.model_json_schema(),
-            },
-        }
-
+        response_format = self._structured_response_format(schema)
         result = await self.chat(
             messages,
             model=model,
@@ -777,19 +829,22 @@ class AsyncClient(_ClientBase):
             **kwargs,
         )
 
-        try:
-            data = json.loads(result.content)
-        except json.JSONDecodeError as exc:
-            raise StructuredOutputError(
-                f"model returned invalid JSON: {result.content!r}"
-            ) from exc
+        for _ in range(max_retries):
+            try:
+                return self._structured_validate(schema, result.content)
+            except StructuredOutputError as exc:
+                messages.append({"role": "assistant", "content": result.content})
+                messages.append(
+                    {"role": "user", "content": self._structured_retry_message(exc)}
+                )
+                result = await self.chat(
+                    messages,
+                    model=model,
+                    response_format=response_format,
+                    **kwargs,
+                )
 
-        try:
-            return schema.model_validate(data)
-        except ValidationError as exc:
-            raise StructuredOutputError(
-                f"model response did not match {schema.__name__}: {exc}"
-            ) from exc
+        return self._structured_validate(schema, result.content)
 
     async def vision(
         self,

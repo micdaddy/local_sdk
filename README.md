@@ -251,6 +251,42 @@ asyncio.run(main())
 Both raise `ToolStreamLimitExceeded` when the model keeps asking for tools past
 `max_steps`.
 
+## New in v0.8.0
+
+- **Embeddings & cosine similarity** — `Client.embed()` / `AsyncClient.embed()`
+  return an `EmbedResult` with per-text vectors, and `cosine_similarity(a, b)`
+  scores two vectors. The CLI exposes the same:
+
+  ```python
+  from local_sdk import Client, cosine_similarity
+
+  result = Client().embed(["cats are warm", "kittens nap"])
+  score = cosine_similarity(*result.embeddings)
+  ```
+
+  ```bash
+  python -m local_sdk embed "cats are warm" "kittens nap"   # add --json for the raw response
+  ```
+
+- **Multi-server endpoint pool & failover** — pass `base_urls=[...]` (or set
+  `LOCAL_SDK_BASE_URLS` as a comma-separated list, or `--base-urls` on the CLI)
+  and requests automatically fail over to the next server when one is
+  unreachable. `client.active_base_url` reports the endpoint currently in use:
+
+  ```python
+  client = Client(base_urls=["http://gpu-a:8080/v1", "http://gpu-b:8080/v1"])
+  python -m local_sdk --base-urls http://gpu-a:8080/v1,http://gpu-b:8080/v1 health
+  ```
+
+- **Structured output auto-repair** — `Client.structured()` /
+  `AsyncClient.structured()` accept `max_retries: int = 1`; when the reply
+  fails JSON parsing or schema validation, the error is fed back to the model
+  and the request retried (single-shot behaviour with `max_retries=0`).
+
+- **Inline diff diagnostics in workspace agent edits** — the `edit_file` and
+  `write_file` tools return inline unified-diff diagnostics for each change, so
+  agents (and orchestrator workers) can see and react to their own edits.
+
 See `CONVENTIONS.md` before contributing.
 
 ## MCP (Model Context Protocol)

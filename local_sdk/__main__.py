@@ -229,7 +229,11 @@ def main(argv: Optional[List[str]] = None) -> int:
             if args.system:
                 kwargs["system"] = args.system
             for delta in client.stream(args.prompt, **kwargs):
-                print(delta, end="", flush=True)
+                if isinstance(delta, tuple):
+                    content, _reasoning = delta
+                    print(content, end="", flush=True)
+                else:
+                    print(delta, end="", flush=True)
             print()
             return 0
 
