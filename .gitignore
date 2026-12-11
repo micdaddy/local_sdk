@@ -9,3 +9,5 @@ models.json
 .local_sdk_index.json
 
 .local_sdk_media/
+
+mix_router.py
