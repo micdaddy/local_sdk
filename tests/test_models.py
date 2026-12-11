@@ -130,6 +130,8 @@ def test_scan_model_paths_collapses_shards_and_skips_cache(
 ) -> None:
     from pathlib import Path
 
+    import os
+    from unittest.mock import patch
     from local_sdk.models import scan_model_paths, unregister_model
 
     root = Path(str(tmp_path))
@@ -143,7 +145,8 @@ def test_scan_model_paths_collapses_shards_and_skips_cache(
     (cache_dir / "ignored.gguf").write_bytes(b"")
 
     try:
-        found = scan_model_paths([root])
+        with patch.dict(os.environ, {"LOCAL_SDK_MODELS_FILE": str(root / "empty_models.json")}):
+            found = scan_model_paths([root])
         assert [m.name for m in found] == ["Qwen4-35B-A3B-bf16"]
         assert "heavy" in found[0].tags and found[0].reasoning is True
         assert get_model("qwen4-35b-a3b-bf16").name == "Qwen4-35B-A3B-bf16"

@@ -407,6 +407,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 summary_model=args.summary_model or None,
                 interval_sec=args.interval,
                 max_frames=args.max_frames,
+                on_progress=lambda msg: print(msg, flush=True),
             )
             print(res.summary or f"Captioned {len(res.frames)} frames from {res.local_path}")
             return 0

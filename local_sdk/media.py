@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence
 from urllib.parse import urlparse
 
 from .client import Client
@@ -192,9 +192,13 @@ def describe_frames(
     vision_model: str = DEFAULT_VISION_MODEL,
     prompt: str = "Describe what is visible in this video frame concisely and factually.",
     max_tokens: int = 256,
+    on_progress: Optional[Callable[[str], None]] = None,
 ) -> List[FrameCaption]:
     cli = client or Client()
-    for f in frames:
+    total = len(frames)
+    for idx, f in enumerate(frames, 1):
+        if on_progress:
+            on_progress(f"[2/4] Frame {idx}/{total} ({f.timestamp_str}) -> {vision_model}")
         b64 = base64.b64encode(Path(f.image_path).read_bytes()).decode("ascii")
         msg: List[Dict[str, Any]] = [
             {
@@ -247,15 +251,20 @@ def index_media(
     embed_model: str = DEFAULT_EMBED_MODEL,
     interval_sec: float = 10.0,
     max_frames: int = 24,
+    on_progress: Optional[Callable[[str], None]] = None,
 ) -> MediaIngestResult:
     cli = client or Client()
     base = Path(work_dir).expanduser().resolve()
     local_path = fetch_media(source, out_dir=base / "downloads")
+    if on_progress:
+        on_progress(f"[1/4] Probing {local_path.name}...")
     meta = probe_media(local_path)
     frames = extract_frames(
         local_path, out_dir=base / "frames", interval_sec=interval_sec, max_frames=max_frames
     )
-    describe_frames(frames, client=cli, vision_model=vision_model)
+    describe_frames(frames, client=cli, vision_model=vision_model, on_progress=on_progress)
+    if summary_model and frames and on_progress:
+        on_progress(f"[3/4] Summarizing {len(frames)} frames via {summary_model}...")
     summary = (
         summarize_timeline(
             frames, source_label=local_path.name, client=cli, summary_model=summary_model
