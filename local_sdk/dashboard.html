@@ -181,7 +181,7 @@ function diffCard(name,text){
   const el=document.createElement("div");
   el.className="diffcard";
   let html='<div class="d-name">diff: '+esc(name||"tool")+"</div>";
-  for(const ln of String(text).split("\\n")){
+  for(const ln of String(text).split("\n")){
     let cls="d-ctx";
     if(ln.startsWith("+"))cls="d-add";
     else if(ln.startsWith("-"))cls="d-del";
@@ -319,9 +319,9 @@ async function run(resume){
       const {done,value}=await reader.read();if(done)break;
       buf+=dec.decode(value,{stream:true});
       let idx;
-      while((idx=buf.indexOf("\\n\\n"))>=0){
+      while((idx=buf.indexOf("\n\n"))>=0){
         const frame=buf.slice(0,idx);buf=buf.slice(idx+2);
-        const line=frame.split("\\n").find(l=>l.startsWith("data: "));
+        const line=frame.split("\n").find(l=>l.startsWith("data: "));
         if(!line)continue;
         const ev=JSON.parse(line.slice(6));
         handleEvent(ev);
@@ -343,9 +343,9 @@ $("btn-stop").onclick=async()=>{
 function renderToolResult(ev){
   const out=ev.output||"";
   const head="tool result: "+esc(ev.name||"");
-  if(!/^(---|\x2b\x2b\x2b|@@)/m.test(out)){log("tool_result",head+"\\n"+esc(out));return;}
+  if(!/^(---|\x2b\x2b\x2b|@@)/m.test(out)){log("tool_result",head+"\n"+esc(out));return;}
   let html='<div class="diff-card"><div>'+head+'</div>';
-  for(const ln of out.split("\\n")){
+  for(const ln of out.split("\n")){
     let cls="";
     if(ln.startsWith("---")||ln.startsWith("+++"))cls="diff-name";
     else if(ln.startsWith("@@"))cls="diff-hunk";
