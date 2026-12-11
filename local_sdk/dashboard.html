@@ -409,6 +409,35 @@ $("btn-stop").onclick=()=>{
   log("info","stopping...");
 };
 /* case "tool_result" handled in renderToolResult */
+
+$("btn-media-probe").onclick = async () => {
+  const src = $("media-source").value.trim();
+  if (!src) { log("error", "enter a media path or URL"); return; }
+  log("info", "probing " + src + "...");
+  try {
+    const r = await (await fetch("/api/media/probe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source: src }),
+    })).json();
+    if (r.error) log("error", r.error);
+    else log("done", "probe: " + JSON.stringify(r.meta));
+  } catch (e) { log("error", String(e)); }
+};
+$("btn-media-ingest").onclick = async () => {
+  const src = $("media-source").value.trim();
+  if (!src) { log("error", "enter a media path or URL"); return; }
+  log("info", "ingesting & indexing " + src + " (Gemma 4 vision + embeddings)...");
+  try {
+    const r = await (await fetch("/api/media/ingest", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source: src, summary_model: $("model").value }),
+    })).json();
+    if (r.error) log("error", r.error);
+    else log("done", "indexed " + (r.result.frames_indexed || 0) + " frames -> " + r.result.index_path);
+  } catch (e) { log("error", String(e)); }
+};
 </script>
 </body>
 </html>
