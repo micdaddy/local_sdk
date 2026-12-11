@@ -287,6 +287,21 @@ Both raise `ToolStreamLimitExceeded` when the model keeps asking for tools past
   `write_file` tools return inline unified-diff diagnostics for each change, so
   agents (and orchestrator workers) can see and react to their own edits.
 
+### Local Multimodal Media Pipeline
+
+`python -m local_sdk media` provides a minimal CLI for probe, ingest, frame extraction, captioning, and indexing:
+
+- **probe_media** (via `ffprobe`): inspect duration, resolution, codecs.
+- **media ingest** (via `index_media`): fetch, extract frames, caption, summarize, and index a media source.
+- **index_media** (via `ffprobe` + `Gemma 4` vision): frame-level captioning, timeline summary, and vector indexing.
+
+```bash
+python -m local_sdk media probe demo.mp4
+python -m local_sdk media ingest demo.mp4 --interval 10
+```
+
+Note: `probe_media` and `index_media` are auto-registered in `build_workspace_registry()`.
+
 See `CONVENTIONS.md` before contributing.
 
 ## MCP (Model Context Protocol)

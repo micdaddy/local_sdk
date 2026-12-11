@@ -167,12 +167,17 @@ def _split_base_urls(value: Optional[str]) -> Optional[List[str]]:
 
 
 def _print_event(event: OrchestrationEvent) -> None:
-    """Print live step goals, tool calls, and worker output words for ``orchestrate``."""
+    """Print live step prompts, tool calls, and worker output words for ``orchestrate``."""
     if event.type == "plan_ready":
         steps = event.plan or []
         print(f"plan ready ({len(steps)} steps) via {event.model}", flush=True)
         for s in steps:
-            print(f"  - [{s.step_id}] ({s.worker}) {getattr(s, 'task', '')}", flush=True)
+            desc = (
+                getattr(s, "prompt", None)
+                or getattr(s, "instruction", None)
+                or getattr(s, "description", "")
+            )
+            print(f"  - [{s.step_id}] ({s.worker}) {desc}", flush=True)
     elif event.type == "step_start" and event.step is not None:
         print(
             f"\n[{event.step.step_id}] {event.step.worker} starting via {event.model}...",
@@ -181,12 +186,17 @@ def _print_event(event: OrchestrationEvent) -> None:
     elif event.type == "step_done" and event.step is not None:
         sr = event.step_result
         if sr is not None:
-            for call in sr.calls:
-                args_str = json.dumps(call.arguments, ensure_ascii=False)
-                status = f"error: {call.error}" if call.error else "ok"
-                print(f"  [{event.model} -> {call.name}({args_str})] ({status})", flush=True)
-            if sr.output:
-                print(f"\n{sr.output.strip()}\n", flush=True)
+            for call in getattr(sr, "tool_calls", None) or []:
+                args_str = json.dumps(getattr(call, "arguments", {}), ensure_ascii=False)
+                err = getattr(call, "error", None)
+                status = f"error: {err}" if err else "ok"
+                print(
+                    f"  [{event.model} -> {getattr(call, 'name', '')}({args_str})] ({status})",
+                    flush=True,
+                )
+            out = getattr(sr, "output", "") or ""
+            if out.strip():
+                print(f"\n{out.strip()}\n", flush=True)
         print(f"[{event.step.step_id}] {event.step.worker} done via {event.model}", flush=True)
     elif event.type == "checkpoint_loaded":
         print(f"checkpoint loaded ({len(event.plan or [])} steps)", flush=True)
