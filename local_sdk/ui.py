@@ -568,6 +568,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 summary_model=str(
                     body.get("summary_model") or "Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M"
                 ),
+                embed_model=str(body.get("embed_model") or "nomic-embed-text-v1.5.Q8_0"),
                 client=self.client,
             )
             self._send_json({"ok": True, "result": asdict(res)})
