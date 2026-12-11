@@ -204,15 +204,19 @@ def _agent_events(
 
     registry = build_workspace_registry(allow_edit=allow_edit)
     t0 = time.perf_counter()
-    yield {"type": "step_start", "step_id": 1, "worker": "agent", "model": model,
-           "instruction": prompt}
+    yield {
+        "type": "step_start",
+        "step_id": 1,
+        "worker": "agent",
+        "model": model,
+        "instruction": prompt,
+    }
     final = None
     cancelled = False
     budget_exceeded = False
     streamed_tokens = 0
     for event in stream_tool_loop(
-        client, prompt, registry, model=model, system=_AGENT_SYSTEM,
-        max_steps=max_steps, **extra
+        client, prompt, registry, model=model, system=_AGENT_SYSTEM, max_steps=max_steps, **extra
     ):
         if cancel_event is not None and cancel_event.is_set():
             cancelled = True
@@ -225,12 +229,14 @@ def _agent_events(
             streamed_tokens += len(event.delta) // 4
         elif event.type == "tool_call" and event.call:
             fn = event.call.get("function") or {}
-            yield {"type": "tool_call", "name": fn.get("name", ""),
-                   "arguments": fn.get("arguments", "")}
+            yield {
+                "type": "tool_call",
+                "name": fn.get("name", ""),
+                "arguments": fn.get("arguments", ""),
+            }
         elif event.type == "tool_result":
             fn = (event.call or {}).get("function") or {}
-            yield {"type": "tool_result", "name": fn.get("name", ""),
-                   "output": event.output}
+            yield {"type": "tool_result", "name": fn.get("name", ""), "output": event.output}
         elif event.type == "done":
             final = event.result
         if max_tokens is not None and streamed_tokens > max_tokens:
@@ -238,16 +244,22 @@ def _agent_events(
             break
     elapsed_ms = (time.perf_counter() - t0) * 1000
     if cancelled:
-        yield {"type": "cancelled", "telemetry": {
-            "steps": 1,
-            "duration_ms": round(elapsed_ms, 1),
-        }}
+        yield {
+            "type": "cancelled",
+            "telemetry": {
+                "steps": 1,
+                "duration_ms": round(elapsed_ms, 1),
+            },
+        }
         return
     if budget_exceeded:
-        yield {"type": "error", "message": (
-            f"token budget cap reached: streamed ~{streamed_tokens} tokens "
-            f"exceeds max_tokens={max_tokens}"
-        )}
+        yield {
+            "type": "error",
+            "message": (
+                f"token budget cap reached: streamed ~{streamed_tokens} tokens "
+                f"exceeds max_tokens={max_tokens}"
+            ),
+        }
         return
     if final is not None:
         yield {
@@ -278,9 +290,9 @@ def _orchestrate_events(
         raise ValueError("prompt must not be empty")
     model = str(payload.get("model") or "") or None
     allow_edit = bool(payload.get("edit"))
-    checkpoint = str(
-        payload.get("checkpoint_path") or payload.get("checkpoint") or ""
-    ).strip() or None
+    checkpoint = (
+        str(payload.get("checkpoint_path") or payload.get("checkpoint") or "").strip() or None
+    )
     resume = bool(payload.get("resume"))
     max_steps = _coerce_max_steps(payload, default=8)
     max_tokens = _coerce_max_tokens(payload)
@@ -484,9 +496,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if path == "/":
             self._send_html(INDEX_HTML)
         elif path == "/api/models":
-            self._send_json(
-                {"models": [_spec_to_dict(s) for s in list_models()]}
-            )
+            self._send_json({"models": [_spec_to_dict(s) for s in list_models()]})
         elif path == "/api/health":
             health, err = _safe_call(self.client.health)
             live, live_err = _safe_call(self.client.list_models)
@@ -571,9 +581,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
         except Exception as exc:  # noqa: BLE001 - surfaced as an SSE error event
             try:
-                self.wfile.write(
-                    _sse_frame({"type": "error", "message": str(exc)}).encode("utf-8")
-                )
+                self.wfile.write(_sse_frame({"type": "error", "message": str(exc)}).encode("utf-8"))
                 self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError):
                 pass
@@ -787,13 +795,16 @@ border-radius:6px;padding:8px;font:13px var(--mono);min-height:70px;resize:verti
   </section>
   <section>
     <h2>Runner</h2>
-    <div class="row" style="flex-wrap:wrap">
-      <label>model</label><select id="model"
-        style="min-width:0;max-width:100%;flex:1 1 160px"></select>
+    <div class="row">
+      <label>mode</label>
       <div class="switch" style="flex-shrink:0;white-space:nowrap">
         <button id="mode-agent" class="on">agent</button>
         <button id="mode-orchestrate">orchestrate</button>
       </div>
+    </div>
+    <div class="row">
+      <label for="model">model</label>
+      <select id="model" style="flex:1;min-width:0;width:100%;text-overflow:ellipsis"></select>
     </div>
     <div class="row">
       <label><input type="checkbox" id="edit"> --edit</label>
@@ -877,15 +888,26 @@ async function refreshModels(){
   const data=await (await fetch("/api/models")).json();
   const tb=$("catalog").querySelector("tbody");tb.innerHTML="";
   const sel=$("model");const prev=sel.value;sel.innerHTML="";
+  const seen=new Set();
   for(const m of data.models||[]){
+    const tags=m.tags||[];
+    const isEmbedOnly=tags.length>0&&tags.every(t=>t==="embed"||t==="embedding"||t==="rerank");
     const tr=document.createElement("tr");
-    tr.innerHTML="<td>"+m.name+"</td><td>"+(m.tags||[]).map(t=>'<span class=tag>'+
-      t+"</span>").join("")+"</td><td>"+(m.reasoning?"yes":"")+
+    tr.style.cursor=isEmbedOnly?"default":"pointer";
+    tr.innerHTML="<td>"+esc(m.name)+"</td><td>"+tags.map(t=>'<span class=tag>'+
+      esc(t)+"</span>").join("")+"</td><td>"+(m.reasoning?"yes":"")+
       "</td><td>"+(m.supports_tools?"yes":"")+"</td>";
+    if(!isEmbedOnly){
+      tr.onclick=()=>{sel.value=m.name;};
+    }
     tb.appendChild(tr);
-    const o=document.createElement("option");o.value=m.name;o.textContent=m.name;sel.appendChild(o);
+    if(!isEmbedOnly&&!seen.has(m.name)){
+      seen.add(m.name);
+      const o=document.createElement("option");o.value=m.name;o.textContent=m.name;sel.appendChild(o);
+    }
   }
-  if(prev)sel.value=prev;
+  if(prev&&seen.has(prev))sel.value=prev;
+  else if(sel.options.length>0)sel.selectedIndex=0;
 }
 function setMode(m){mode=m;
   $("mode-agent").className=m==="agent"?"on":"";
