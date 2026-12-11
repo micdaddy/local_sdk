@@ -435,7 +435,7 @@ $("btn-media-ingest").onclick = async () => {
       body: JSON.stringify({ source: src, summary_model: $("model").value }),
     })).json();
     if (r.error) log("error", r.error);
-    else log("done", "indexed " + (r.result.frames_indexed || 0) + " frames -> " + r.result.index_path);
+    else log("done", "indexed " + ((r.result.frames || []).length) + " frames ? " + (r.result.summary || JSON.stringify(r.result)).slice(0, 260));
   } catch (e) { log("error", String(e)); }
 };
 </script>
