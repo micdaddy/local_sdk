@@ -224,7 +224,36 @@ def build_workspace_registry(
                 msg += f"\n\nruff diagnostics:\n{lint}"
         return msg
 
-    tools = [repo_map, read_symbol, read_file, search_text, git_inspect, run_verify]
+    def probe_media(path: str) -> str:
+        """Inspect local audio/video duration, resolution, and codecs via ffprobe."""
+        import json
+        from local_sdk.media import probe_media as _probe
+
+        target = _resolve_safe(path)
+        if target is None or not target.is_file():
+            return f"error: {path} not found"
+        return json.dumps(_probe(target), indent=2)
+
+    def index_media(source: str, index_file: str = ".local_sdk_media/media_index.json") -> str:
+        """Extract frames, caption with Gemma 4 vision, summarize, and index media."""
+        from local_sdk.media import index_media as _ingest
+
+        out_idx = _resolve_safe(index_file)
+        if out_idx is None:
+            return f"error: invalid index path {index_file!r}"
+        res = _ingest(source, work_dir=ws / ".local_sdk_media", index_path=out_idx)
+        return res.summary or f"Captioned {len(res.frames)} frames into {out_idx}"
+
+    tools = [
+        repo_map,
+        read_symbol,
+        read_file,
+        search_text,
+        git_inspect,
+        run_verify,
+        probe_media,
+        index_media,
+    ]
     if index_path is not None:
         from local_sdk.index import LocalIndex
 

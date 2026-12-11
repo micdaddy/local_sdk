@@ -227,9 +227,11 @@ def index_media(
     saved_index: Optional[str] = None
     if index_path is not None:
         idx_file = Path(index_path).expanduser().resolve()
-        idx = LocalIndex(client=cli, model=embed_model)
-        if idx_file.exists():
-            idx.load(idx_file)
+        idx = (
+            LocalIndex.load(idx_file, client=cli)
+            if idx_file.exists()
+            else LocalIndex(client=cli, model=embed_model)
+        )
         items: List[Dict[str, Any]] = [
             {
                 "id": f"{local_path.name}@{f.timestamp_str}",
