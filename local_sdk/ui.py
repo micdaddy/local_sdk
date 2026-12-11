@@ -804,7 +804,7 @@ border-radius:6px;padding:8px;font:13px var(--mono);min-height:70px;resize:verti
     </div>
     <div class="row">
       <label for="model">model</label>
-      <select id="model" style="flex:1;min-width:0;width:100%;text-overflow:ellipsis"></select>
+      <select id="model" style="flex:1;min-width:0;width:100%"></select>
     </div>
     <div class="row">
       <label><input type="checkbox" id="edit"> --edit</label>
