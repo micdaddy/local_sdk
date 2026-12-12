@@ -1,6 +1,6 @@
 import math
 
-from nes_cameos import CAMEOS, DUCK_FRAMES, NES_PAL
+from nes_cameos import CAMEOS, DUCK_FALL, DUCK_FRAMES, DUCK_SHOT, NES_PAL
 
 PAL = {
     **{f"N_{k}": v for k, v in NES_PAL.items()},
@@ -194,16 +194,29 @@ def arena_rows(
     w, h = max(42, cols - 4), 24 + stg * 2
     cv = _build_forest(w, h, tick)
     rnd, ph = tick // 64, tick % 64
+    c_ph = tick % 16
+    hit_x, hit_y = int(w * 0.35), 2
     for d_i, (spd_d, y_base_d, rev) in enumerate(
         [(1.0, 1, False), (1.35, 3, True), (0.8, 2, False)]
     ):
-        raw_d = DUCK_FRAMES[((tick + d_i) // 2) % 2]
+        pos_f = (
+            ((tick - (c_ph - 4 if (d_i == 0 and c_ph >= 5) else 0)) * spd_d + d_i * 19)
+            % max(20, w - 8)
+        ) / max(19, w - 9)
+        dx0 = int((w - 10) * (1.0 - pos_f if rev else pos_f))
+        dy0 = y_base_d + ((tick + d_i * 3) // 3) % 2
+        if d_i == 0:
+            hit_x, hit_y = dx0 + 4, dy0 + 2
+            raw_d = (
+                DUCK_SHOT
+                if 5 <= c_ph <= 7
+                else (DUCK_FALL if c_ph >= 8 else DUCK_FRAMES[(tick // 2) % 2])
+            )
+            if c_ph >= 8:
+                dy0 = min(h - 7, dy0 + int(((c_ph - 7) / 8.0) * (h - 8 - dy0)))
+        else:
+            raw_d = DUCK_FRAMES[((tick + d_i) // 2) % 2]
         duck = [["." if ch == "." else f"N_{ch}" for ch in (r[::-1] if rev else r)] for r in raw_d]
-        pos_f = ((tick * spd_d + d_i * 19) % max(20, w - 8)) / max(19, w - 9)
-        dx0, dy0 = (
-            int((w - 10) * (1.0 - pos_f if rev else pos_f)),
-            y_base_d + ((tick + d_i * 3) // 3) % 2,
-        )
         for r_i, row in enumerate(duck):
             for c_i, ch in enumerate(row):
                 if ch != "." and 0 <= dy0 + r_i < h and 0 <= dx0 + c_i < w:
@@ -299,20 +312,15 @@ def arena_rows(
         for dx in range(-2, 3):
             if 0 <= bx + dx < w:
                 cv[by][bx + dx] = ("W" if ph >= 16 else "T") if p_atk else "F"
-    if ph % 16 in range(5, 11):
-        t_prog = (ph % 16 - 5) / 5.0
-        ax_d, ay_d = int(cx - (cx - w * 0.25) * t_prog), int(y_base - (y_base - 2) * t_prog)
-        for dx in range(-2, 3):
-            for dy in (-1, 0, 1):
-                if (
-                    0 <= ax_d + dx < w
-                    and 0 <= ay_d + dy < h
-                    and abs(dx) + abs(dy) <= (3 if t_prog > 0.75 else 1)
-                ):
+    if 0 <= c_ph <= 6:
+        t_prog = min(1.0, c_ph / 4.0)
+        ax_d, ay_d = int(cx + (hit_x - cx) * t_prog), int(y_base + (hit_y - y_base) * t_prog)
+        rad_a = 3 if c_ph >= 4 else 1
+        for dx in range(-rad_a, rad_a + 1):
+            for dy in range(-2, 3):
+                if 0 <= ax_d + dx < w and 0 <= ay_d + dy < h and abs(dx) + abs(dy) <= rad_a:
                     cv[ay_d + dy][ax_d + dx] = (
-                        "W"
-                        if (t_prog > 0.75 and dx == 0)
-                        else ("L" if (dx + tick) % 2 == 0 else "F")
+                        "W" if (c_ph >= 4 and dx == 0) else ("L" if (dx + tick) % 2 == 0 else "F")
                     )
     out = []
     for y in range(0, h, 2):

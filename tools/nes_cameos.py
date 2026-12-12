@@ -157,6 +157,8 @@ CAMEOS = [
         ],
     ),
 ]
+DUCK_SHOT = ["..WW..WW..", ".WWRWWRWW.", "YWWWWWWWWY", ".HHHHHHHH.", "..OO..OO.."]
+DUCK_FALL = ["..OO..OO..", ".HHHHHHHH.", "WWHHHHHHWW", ".GGGGGGGG.", "..GGKGOO.."]
 DUCK_FRAMES = [
     ["..GG......", ".GGKGOO...", ".WWWW.....", "HHHHHHHH..", ".HHHHHH..."],
     ["..GG......", ".GGKGOO...", ".WWWW.....", ".HHHHHH...", "HHHHHHHH.."],
