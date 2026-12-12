@@ -148,20 +148,22 @@ def bar_str(ratio, w=None, cols=64):
 
 def _build_forest(w: int, h: int, tick: int) -> list[list[str]]:
     cv = [["." for _ in range(w)] for _ in range(h)]
-    for tx in (w * 0.05, w * 0.18, w * 0.35, w * 0.5, w * 0.65):
+    for tx in range(3, w - 2, max(10, w // 5)):
         for dy in range(4, h - 5):
-            cv[dy][int(tx)] = "B"
+            cv[dy][tx] = "B"
         for ry, rad in [(1, 2), (2, 4), (3, 5), (4, 4), (5, 3)]:
             for dx in range(-rad, rad + 1):
-                if 0 <= int(tx) + dx < w:
-                    cv[ry][int(tx) + dx] = (
+                if 0 <= tx + dx < w:
+                    cv[ry][tx + dx] = (
                         "S" if (dx + ry) % 3 == 0 else ("M" if (dx + ry) % 2 == 0 else "E")
                     )
     for x in range(w):
-        cv[h - 5][x] = "S" if x % 4 == 0 else "M"
-        cv[h - 4][x] = "M" if x % 3 == 0 else "E"
-        cv[h - 3][x] = "P" if x % 5 == 0 else "N"
-        cv[h - 2][x], cv[h - 1][x] = ("N" if x % 4 != 0 else "B"), "B"
+        cv[h - 5][x], cv[h - 4][x] = ("S" if x % 4 == 0 else "M"), ("M" if x % 3 == 0 else "E")
+        cv[h - 3][x], cv[h - 2][x], cv[h - 1][x] = (
+            ("P" if x % 5 == 0 else "N"),
+            ("N" if x % 4 != 0 else "B"),
+            "B",
+        )
     return cv
 
 
@@ -177,8 +179,8 @@ def _ko_pose(grid: list[str]) -> list[str]:
     flat = [r.strip(".") for r in grid if r.strip(".")]
     return ["." * 18] * (len(grid) - 3) + [
         "..R..RRRR..R......",
-        "." + (flat[-3][:16] if len(flat) >= 3 else "KKKKKKKKKKKKKKKK"),
-        "." + (flat[-2][:16] if len(flat) >= 2 else "KKKKKKKKKKKKKKKK"),
+        "." + (flat[-3][:16] if len(flat) >= 3 else "K" * 16),
+        "." + (flat[-2][:16] if len(flat) >= 2 else "K" * 16),
     ]
 
 
@@ -190,29 +192,111 @@ def arena_rows(
     w, h = max(42, cols - 4), 24 + stg * 2
     cv = _build_forest(w, h, tick)
     rnd, ph = tick // 64, tick % 64
-    assist_on = False
-    duck = [["." if ch == "." else f"N_{ch}" for ch in r] for r in DUCK_FRAMES[(tick // 2) % 2]]
-    dx0, dy0 = int((w - 10) * ((tick % 48) / 47.0)), 1 + (tick // 4) % 2
-    for r_i, row in enumerate(duck):
-        for c_i, ch in enumerate(row):
-            if ch != "." and 0 <= dy0 + r_i < h and 0 <= dx0 + c_i < w:
-                cv[dy0 + r_i][dx0 + c_i] = ch
-    cameo_name, assist_on = None, False
-    if True:
-        c_name, c_atk, c_grid = CAMEOS[rnd % len(CAMEOS)]
-        cameo_name, assist_on = c_name, (rnd % 2 == 0)
-        cx_bg = int(w * 0.14) if assist_on else int((w - 10) * (ph / 63.0))
-        cy_bg = (h - 3 - len(c_grid)) if assist_on else (h - 7 - len(c_grid))
-        prefixed = [["." if ch == "." else f"N_{ch}" for ch in r] for r in c_grid]
-        for r_i, row in enumerate(prefixed):
+    for d_i, (spd_d, y_base_d, rev) in enumerate(
+        [(1.0, 1, False), (1.35, 3, True), (0.8, 2, False)]
+    ):
+        raw_d = DUCK_FRAMES[((tick + d_i) // 2) % 2]
+        duck = [["." if ch == "." else f"N_{ch}" for ch in (r[::-1] if rev else r)] for r in raw_d]
+        pos_f = ((tick * spd_d + d_i * 19) % max(20, w - 8)) / max(19, w - 9)
+        dx0, dy0 = (
+            int((w - 10) * (1.0 - pos_f if rev else pos_f)),
+            y_base_d + ((tick + d_i * 3) // 3) % 2,
+        )
+        for r_i, row in enumerate(duck):
             for c_i, ch in enumerate(row):
-                if ch != "." and 0 <= cy_bg + r_i < h and 0 <= cx_bg + c_i < w:
-                    cv[cy_bg + r_i][cx_bg + c_i] = ch
-        if assist_on and 24 <= ph < 46:
-            ax = cx_bg + 10 + int(((ph - 24) / 39.0) * max(4, int(w * 0.60) - cx_bg - 10))
-            for dx in range(-2, 3):
-                if 0 <= ax + dx < w:
-                    cv[cy_bg + 4][ax + dx] = f"N_{c_atk}"
+                if ch != "." and 0 <= dy0 + r_i < h and 0 <= dx0 + c_i < w:
+                    cv[dy0 + r_i][dx0 + c_i] = ch
+    c_name, c_atk, c_grid = CAMEOS[rnd % len(CAMEOS)]
+    cameo_name, assist_on = c_name, (rnd % 2 == 0)
+    p_wins = sum(1 for r in range(rnd) if (r % 2 != 0) and ((r * 7 + 3) % 7 == 0))
+    c_wins, p_win_cur = rnd - p_wins, (not assist_on) and ((rnd * 7 + 3) % 7 == 0)
+    ko, beam = ph >= 54, 32 <= ph < 54
+    cx_bg = int(w * 0.14) if assist_on else int((w - 10) * (ph / 63.0))
+    cy_bg = (h - 3 - len(c_grid)) if assist_on else (h - 8 - len(c_grid))
+    c_draw_bg = _ko_pose(c_grid) if (assist_on and ko) else c_grid
+    for r_i, row in enumerate(c_draw_bg):
+        for c_i, ch in enumerate(row):
+            if ch != "." and 0 <= cy_bg + r_i < h and 0 <= cx_bg + c_i < w:
+                cv[cy_bg + r_i][cx_bg + c_i] = f"N_{ch}"
+    pika, char = [list(r) for r in p_raw], [list(r) for r in c_raw]
+    fl_r = 4 if stg == 0 else (5 if stg == 1 else 8)
+    char[fl_r][16], char[fl_r][17] = [("L", "F"), ("F", "L"), ("G", "L")][tick % 3]
+    spd = 0.26 if active else 0.18
+    px = int(w * 0.04 + w * 0.26 * (0.5 + 0.5 * math.sin(tick * spd)))
+    cx = int(w * 0.60 + w * 0.24 * (0.5 + 0.5 * math.cos(tick * (spd * 0.92))))
+    jump = (
+        4
+        if (16 <= ph < 32 and ph % 4 in (1, 2))
+        else (2 if (ko and p_win_cur and ph % 2 == 0) else 0)
+    )
+    c_jump = (
+        3
+        if (16 <= ph < 32 and ph % 4 in (2, 3))
+        else (2 if (ko and not p_win_cur and ph % 2 == 0) else 0)
+    )
+    y_base = h - 3 - len(pika)
+    if ph < 16 and ph % 2 == 0:
+        for gx in range(max(0, px - 5), px):
+            cv[y_base + len(pika) - 3][gx] = "L"
+    _stamp(
+        cv,
+        _ko_pose(p_raw) if (ko and not p_win_cur) else ["".join(r) for r in pika],
+        px,
+        y_base - jump,
+        False,
+    )
+    _stamp(
+        cv,
+        _ko_pose(c_raw) if (ko and p_win_cur) else ["".join(r) for r in char],
+        cx,
+        y_base - c_jump,
+        False,
+    )
+    if assist_on and 24 <= ph < 46:
+        ax = cx_bg + 10 + int(((ph - 24) / 39.0) * max(4, int(w * 0.60) - cx_bg - 10))
+        for dx in range(-2, 3):
+            if 0 <= ax + dx < w:
+                cv[cy_bg + 4][ax + dx] = f"N_{c_atk}"
+    by = y_base + len(pika) // 2
+    if beam or ko:
+        clash = int(
+            px
+            + 18
+            + (cx - px - 19)
+            * (
+                0.5
+                + 0.22 * math.sin(ph * 0.5)
+                + (0.28 if (ko and p_win_cur) else (-0.28 if ko else 0.0))
+            )
+        )
+        for x in range(px + 17, min(w, clash + 1)):
+            cv[by][x] = "T" if (x + tick) % 2 == 0 else "Y"
+            if (x + tick) % 3 == 0:
+                cv[by - 1][x] = "L"
+        for x in range(max(0, clash), min(w, cx)):
+            for dy_b in (-1, 0, 1) if assist_on else (0,):
+                if 0 <= by + dy_b < h:
+                    cv[by + dy_b][x] = "F" if (x + tick + dy_b) % 2 == 0 else "G"
+            if (x + tick) % 3 == 0 and by - 2 >= 0:
+                cv[by - 2][x] = "L"
+        r_lim = 4 if (assist_on and (beam or ko)) else 3
+        for dx in range(-r_lim, r_lim + 1):
+            for dy in (-2, -1, 0, 1):
+                if 0 <= clash + dx < w and 0 <= by + dy < h and abs(dx) + abs(dy) <= r_lim:
+                    cv[by + dy][clash + dx] = (
+                        "W" if dx == 0 else ("L" if (dx + tick) % 2 == 0 else "F")
+                    )
+    else:
+        span = max(4, cx - px - 17)
+        p_atk = (ph // 8) % 2 == 0
+        bx = (
+            (px + 17 + int(((ph % 8) / 7.0) * span))
+            if p_atk
+            else (cx - 1 - int(((ph % 8) / 7.0) * span))
+        )
+        for dx in range(-2, 3):
+            if 0 <= bx + dx < w:
+                cv[by][bx + dx] = ("W" if ph >= 16 else "T") if p_atk else "F"
     if ph % 16 in range(5, 11):
         t_prog = (ph % 16 - 5) / 5.0
         ax_d, ay_d = int(cx - (cx - w * 0.25) * t_prog), int(y_base - (y_base - 2) * t_prog)
