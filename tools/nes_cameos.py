@@ -183,4 +183,10 @@ def scoreboard_line(lbl: str, pw: int, cw: int, cameo: str | None, assist: bool,
         if (cameo and assist)
         else (f" \x1b[90m[{cameo}]\x1b[0m" if cameo else "")
     )
-    return f"\x1b[1;38;2;255;224;0m\u26a1 PIKA {pw}\x1b[0m \x1b[90mvs\x1b[0m \x1b[1;38;2;255;109;0mCHAR {cw} \U0001f525\x1b[0m  \x1b[38;2;0;229;255m({lbl})\x1b[0m{c_str}  {tag}"
+    return (
+        f"\x1b[1;38;2;255;224;0m\u26a1 PIKA {pw}\x1b[0m "
+        f"\x1b[90mvs\x1b[0m "
+        f"\x1b[1;38;2;255;109;0mCHAR {cw} \U0001f525\x1b[0m  "
+        f"\x1b[38;2;0;229;255m({lbl})\x1b[0m"
+        f"{c_str}  {tag}"
+    )
