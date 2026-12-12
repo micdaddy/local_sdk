@@ -119,7 +119,7 @@ def main():
                 cols, rows = shutil.get_terminal_size((64, 24))
                 act = S["w"] or (time.time() - S["act"]) < 2.2 or S["g"] > 35
                 art, lbl, (pw_sc, cw_sc), cameo, assist = arena_rows(
-                    tick, act, min(2, S["xp"] // 2), cols
+                    tick, act, min(2, (S["xp"] + (tick // 64)) // 2), cols
                 )
                 bw = max(16, cols - 28)
                 fr = min(1.0, S["tps"] / max(1.0, S["peak"]))
@@ -142,7 +142,12 @@ def main():
                     ]
                     + [f"  {x}" for x in S["logs"]]
                 )
-            sys.stdout.write("\x1b[H" + "\n".join(f"{ln}\x1b[K" for ln in (out + [""] * 23)[:23]))
+            sys.stdout.write(
+                "\x1b[H"
+                + "\n".join(
+                    f"{ln}\x1b[K" for ln in (out + [""] * max(25, rows - 1))[: max(25, rows - 1)]
+                )
+            )
             sys.stdout.flush()
             tick += 1
             time.sleep(0.18)

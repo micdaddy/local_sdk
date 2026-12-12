@@ -149,9 +149,9 @@ def bar_str(ratio, w=None, cols=64):
 def _build_forest(w: int, h: int, tick: int) -> list[list[str]]:
     cv = [["." for _ in range(w)] for _ in range(h)]
     for tx in (w * 0.05, w * 0.18, w * 0.35, w * 0.5, w * 0.65):
-        for dy in range(3, h - 5):
+        for dy in range(4, h - 5):
             cv[dy][int(tx)] = "B"
-        for ry, rad in [(0, 2), (1, 3), (2, 4), (3, 3)]:
+        for ry, rad in [(1, 2), (2, 4), (3, 5), (4, 4), (5, 3)]:
             for dx in range(-rad, rad + 1):
                 if 0 <= int(tx) + dx < w:
                     cv[ry][int(tx) + dx] = (
@@ -187,7 +187,7 @@ def arena_rows(
 ) -> tuple[list[str], str, tuple[int, int], str | None, bool]:
     stg = max(0, min(2, evo_stage))
     lbl, p_raw, c_raw = STAGES[stg]
-    w, h = max(42, cols - 4), 20 + stg * 2
+    w, h = max(42, cols - 4), 24 + stg * 2
     cv = _build_forest(w, h, tick)
     rnd, ph = tick // 64, tick % 64
     assist_on = False
