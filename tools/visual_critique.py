@@ -130,7 +130,8 @@ def resolve_vision_model(client: Any, requested: str = "gemma4") -> str:
         models = client.list_models()
     except Exception:
         return requested
-    gemma = [m for m in models if "gemma-4" in m.lower() and not m.lower().endswith("-think")]
+    ids = [m["id"] if isinstance(m, dict) else str(m) for m in models]
+    gemma = [m for m in ids if "gemma-4" in m.lower() and not m.lower().endswith("-think")]
     return gemma[0] if gemma else requested
 
 
