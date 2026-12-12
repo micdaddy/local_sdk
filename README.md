@@ -1,4 +1,4 @@
-﻿# local-sdk
+# local-sdk
 
 Minimal client for a local OpenAI-compatible inference server at
 `http://localhost:8080/v1`. No runtime dependencies.
@@ -535,3 +535,13 @@ This repository includes zero-dependency cross-platform utilities (`tools/ai_too
 
 ## License
 This project is licensed under the [MIT License](LICENSE).
+
+## Playwright + Gemma-4 Visual Critique (	ools/visual_critique.py)
+
+Capture desktop (1440x900) and mobile (390x844) screenshots via portable Playwright and run automated Gemma-4 UI critique:
+
+```bash
+python tools/visual_critique.py http://127.0.0.1:8090 --viewport both
+```
+
+uild_workspace_registry() also auto-registers the isual_critique(url, focus="", viewport="both") tool whenever 	ools/visual_critique.py is available.
