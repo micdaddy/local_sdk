@@ -122,6 +122,18 @@ def capture_screenshots(
     )
 
 
+def resolve_vision_model(client: Any, requested: str = "gemma4") -> str:
+    """Resolve short aliases like gemma4 to a live server Gemma-4 vision model ID."""
+    if requested.lower() not in {"gemma4", "gemma-4", "auto", "vision"}:
+        return requested
+    try:
+        models = client.list_models()
+    except Exception:
+        return requested
+    gemma = [m for m in models if "gemma-4" in m.lower() and not m.lower().endswith("-think")]
+    return gemma[0] if gemma else requested
+
+
 def critique_ui(
     url: str,
     *,
@@ -138,17 +150,18 @@ def critique_ui(
         url, out_prefix=out_prefix, webdev_root=webdev_root, use_brave=use_brave
     )
     sdk_client = client if client is not None else Client()
+    active_model = resolve_vision_model(sdk_client, model)
     desktop_notes = ""
     mobile_notes = ""
     if "desktop" in viewports:
-        res = sdk_client.vision(f"[Desktop 1440x900] {prompt}", shots.desktop, model=model)
+        res = sdk_client.vision(f"[Desktop 1440x900] {prompt}", shots.desktop, model=active_model)
         desktop_notes = res.content
     if "mobile" in viewports:
-        res = sdk_client.vision(f"[Mobile 390x844] {prompt}", shots.mobile, model=model)
+        res = sdk_client.vision(f"[Mobile 390x844] {prompt}", shots.mobile, model=active_model)
         mobile_notes = res.content
     return VisualCritiqueResult(
         url=url,
-        model=model,
+        model=active_model,
         desktop_path=shots.desktop,
         mobile_path=shots.mobile,
         desktop_critique=desktop_notes,
@@ -179,7 +192,12 @@ def build_visual_critique_tool(
         prompt = f"{DEFAULT_CRITIQUE_PROMPT} Focus: {focus}" if focus else DEFAULT_CRITIQUE_PROMPT
         vps = ("desktop", "mobile") if viewport == "both" else (viewport,)
         report = critique_ui(
-            url, prompt=prompt, model=model, viewports=vps, webdev_root=webdev_root, client=client
+            url,
+            prompt=prompt,
+            model=model,
+            viewports=vps,
+            webdev_root=webdev_root,
+            client=client,
         )
         return json.dumps(asdict(report), indent=2)
 
