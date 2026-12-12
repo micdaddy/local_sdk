@@ -126,9 +126,51 @@ def _collect_telemetry() -> Dict[str, Any]:
             ram_total_gb = round(st.ullTotalPhys / (1024**3), 1)
             ram_used_gb = round((st.ullTotalPhys - st.ullAvailPhys) / (1024**3), 1)
     ram_pct = round((ram_used_gb / ram_total_gb * 100.0) if ram_total_gb else 0.0, 1)
+    import re as _re
+
+    llama_stats: Dict[str, Any] = {
+        "active_model": "",
+        "tokens_per_sec": 0.0,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "latency_ms": 0.0,
+    }
+    try:
+        with urllib.request.urlopen("http://" + "127.0.0.1:8080/running", timeout=1.5) as r:
+            running = json.loads(r.read().decode("utf-8", errors="replace")).get("running", [])
+            if running:
+                llama_stats["active_model"] = str(running[0].get("model", ""))
+    except Exception:
+        pass
+    try:
+        with urllib.request.urlopen("http://" + "127.0.0.1:8080/logs", timeout=1.5) as r:
+            lines = r.read().decode("utf-8", errors="replace").splitlines()[-120:]
+        re_prompt = _re.compile(r"prompt eval time\s*=\s*([\d.]+)\s*ms\s*/\s*(\d+)\s*tokens")
+        re_eval = _re.compile(
+            r"(?<!prompt )eval time\s*=\s*([\d.]+)\s*ms\s*/\s*(\d+)\s*runs.*?"
+            r"([\d.]+)\s*tokens per second"
+        )
+        p_ms = 0.0
+        e_ms = 0.0
+        for ln in lines:
+            if m := re_prompt.search(ln):
+                p_ms = float(m.group(1))
+                llama_stats["prompt_tokens"] = int(m.group(2))
+            if m := re_eval.search(ln):
+                e_ms = float(m.group(1))
+                llama_stats["completion_tokens"] = int(m.group(2))
+                llama_stats["tokens_per_sec"] = round(float(m.group(3)), 1)
+        llama_stats["total_tokens"] = (
+            llama_stats["prompt_tokens"] + llama_stats["completion_tokens"]
+        )
+        llama_stats["latency_ms"] = round(p_ms + e_ms, 1)
+    except Exception:
+        pass
     return {
         "gpu": gpu,
         "ram": {"used_gb": ram_used_gb, "total_gb": ram_total_gb, "pct": ram_pct},
+        "inference": llama_stats,
     }
 
 

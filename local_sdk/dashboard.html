@@ -483,6 +483,19 @@ async function pollTelemetry(){
       document.getElementById("g-ram-v").textContent=t.ram.used_gb+" / "+t.ram.total_gb+" GB";
       document.getElementById("g-ram-b").style.width=Math.min(100,t.ram.pct)+"%";
     }
+    if(t.inference&&!running){
+      const inf=t.inference;
+      if(inf.tokens_per_sec>0||inf.total_tokens>0){
+        $("s-tps").textContent=inf.tokens_per_sec;
+        $("s-prompt").textContent=inf.prompt_tokens;
+        $("s-completion").textContent=inf.completion_tokens;
+        $("s-total").textContent=inf.total_tokens;
+        $("s-latency").textContent=inf.latency_ms;
+      }
+      if(inf.active_model){
+        $("baseurl").textContent="http://localhost:8080/v1 ["+inf.active_model+"]";
+      }
+    }
   }catch(_e){}
 }
 pollTelemetry();
