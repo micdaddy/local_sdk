@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
-from local_sdk import Client
+from local_sdk import Client, ModelSpec, register_model
 
 DEFAULT_CRITIQUE_PROMPT = (
     "Critique this web UI screenshot for layout alignment, visual hierarchy, contrast, "
@@ -132,7 +132,11 @@ def resolve_vision_model(client: Any, requested: str = "gemma4") -> str:
         return requested
     ids = [m["id"] if isinstance(m, dict) else str(m) for m in models]
     gemma = [m for m in ids if "gemma-4" in m.lower() and not m.lower().endswith("-think")]
-    return gemma[0] if gemma else requested
+    if not gemma:
+        return requested
+    found = gemma[0]
+    register_model(ModelSpec(name=found, tags=("chat", "vision", "fast")))
+    return found
 
 
 def critique_ui(
