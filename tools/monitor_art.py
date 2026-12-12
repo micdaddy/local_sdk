@@ -1,4 +1,5 @@
 import math
+import random
 
 from nes_cameos import CAMEOS, DUCK_FALL, DUCK_FRAMES, DUCK_SHOT, NES_PAL, PRINCESS_SHREK
 
@@ -190,6 +191,14 @@ def _ko_pose(grid: list[str]) -> list[str]:
     ]
 
 
+def _round_event(rnd: int) -> tuple[str, str, list[str], bool]:
+    rng = random.Random(rnd * 9973 + 42)
+    weights = [1 if c[0] == "PEACH" else 4 for c in CAMEOS]
+    c_name, c_atk, c_grid = rng.choices(CAMEOS, weights=weights, k=1)[0]
+    ogre = (c_name == "PEACH") and (rng.random() < 0.55)
+    return c_name, c_atk, c_grid, ogre
+
+
 def arena_rows(
     tick: int, active: bool, evo_stage: int = 0, cols: int = 64
 ) -> tuple[list[str], str, tuple[int, int], str | None, bool]:
@@ -238,9 +247,10 @@ def arena_rows(
     ogre_win = assist_on and c_name == "PEACH"
     c_wins, p_win_cur = rnd - p_wins, ogre_win
     ko, beam = ph >= 54, 32 <= ph < 54
-    cx_bg = min(int(w * 0.44), int(w * 0.14) if assist_on else int((w - 10) * (ph / 63.0)))
+    target_bg = max(1, int(w * 0.04))
+    cx_bg = int(-10 + (target_bg + 10) * min(1.0, ph / 16.0))
     cy_bg = (h - 3 - len(c_grid)) if assist_on else (h - 4 - len(c_grid))
-    active_grid = PRINCESS_SHREK if (ogre_win and ph >= 36) else c_grid
+    active_grid = PRINCESS_SHREK if (ogre_win and ph >= 34) else c_grid
     c_draw_bg = _ko_pose(active_grid) if (assist_on and ko and not ogre_win) else active_grid
     for sx in range(max(0, cx_bg + 1), min(w, cx_bg + len(c_draw_bg[0]) - 1)):
         cv[min(h - 1, cy_bg + len(c_draw_bg))][sx] = "K"
@@ -253,7 +263,11 @@ def arena_rows(
     char[fl_r][16], char[fl_r][17] = [("L", "F"), ("F", "L"), ("G", "L")][tick % 3]
     spd = 0.26 if active else 0.18
     cx = int(w * 0.66 + w * 0.16 * (0.5 + 0.5 * math.cos(tick * (spd * 0.92))))
-    px = min(cx - 19, int(w * 0.04 + w * 0.28 * (0.5 + 0.5 * math.sin(tick * spd))))
+    min_px = max(target_bg + 12, cx_bg + 11)
+    px = max(
+        min_px,
+        min(cx - 19, int(min_px + max(2, (cx - 21 - min_px)) * (0.5 + 0.5 * math.sin(tick * spd)))),
+    )
     jump = (
         4
         if (16 <= ph < 32 and ph % 4 in (1, 2))
