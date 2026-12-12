@@ -191,6 +191,7 @@ def arena_rows(
     lbl, p_raw, c_raw = STAGES[stg]
     w, h = max(42, cols - 4), 20 + stg * 2
     cv = _build_forest(w, h, tick)
+    assist_on = False
     duck = [
         ["." if ch == "." else (f"N_{ch}" if assist_on else f"B_{ch}") for ch in r]
         for r in DUCK_FRAMES[(tick // 2) % 2]
