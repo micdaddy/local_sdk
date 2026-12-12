@@ -235,16 +235,10 @@ def arena_rows(
                 max_y = (h - 4) if (d_i == 0 and duck_hit and c_ph >= 12) else h
                 if ch != "." and 0 <= dy0 + r_i < max_y and 0 <= dx0 + c_i < w:
                     cv[dy0 + r_i][dx0 + c_i] = ch
-    c_name, c_atk, c_grid = CAMEOS[rnd % len(CAMEOS)]
+    c_name, c_atk, c_grid, ogre_win = _round_event(rnd)
     assist_on = True
-    cameo_name = "PRINCESS SHREK" if (c_name == "PEACH" and ph >= 36) else c_name
-    p_wins = sum(
-        1
-        for r in range(rnd)
-        if (r % 2 == 0 and CAMEOS[r % len(CAMEOS)][0] == "PEACH")
-        or (r % 2 != 0 and (r * 7 + 3) % 7 == 0)
-    )
-    ogre_win = assist_on and c_name == "PEACH"
+    cameo_name = "PRINCESS SHREK" if (ogre_win and ph >= 34) else c_name
+    p_wins = sum(1 for r in range(rnd) if _round_event(r)[3])
     c_wins, p_win_cur = rnd - p_wins, ogre_win
     ko, beam = ph >= 54, 32 <= ph < 54
     target_bg = max(1, int(w * 0.04))
@@ -297,7 +291,6 @@ def arena_rows(
         False,
     )
     if ogre_win and 26 <= ph <= 42:
-        aur = 2 if ph < 36 else 5
         for dx in range(-4, 5):
             for dy in range(-3, 4):
                 if 0 <= cx_bg + 5 + dx < w and 0 <= cy_bg + 5 + dy < h and abs(dx) + abs(dy) <= 4:
