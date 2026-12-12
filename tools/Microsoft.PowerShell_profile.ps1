@@ -348,11 +348,7 @@ function Start-Router {
         }
         $pyExe = (Get-Command python -EA 0).Source; if (-not $pyExe) { $pyExe = _Find-SdkPython }
         $monCmd = "`$Host.UI.RawUI.WindowTitle='Engine-Monitor'; chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; & '$pyExe' '$monPy'"
-        if (Get-Command wt.exe -EA 0) {
-            Start-Process wt.exe -ArgumentList @('-w', 'new', '--title', 'Engine-Monitor', '--suppressApplicationTitle', 'powershell.exe', '-NoProfile', '-NoExit', '-Command', $monCmd)
-        } else {
-            Start-Process powershell.exe -ArgumentList @('-NoProfile', '-NoExit', '-Command', $monCmd)
-        }
+        Start-Process conhost.exe -ArgumentList @('powershell.exe', '-NoProfile', '-NoExit', '-Command', $monCmd)
     }
 }
 
@@ -596,11 +592,7 @@ function Start-Router {
         }
         $pyExe = (Get-Command python -EA 0).Source; if (-not $pyExe) { $pyExe = _Find-SdkPython }
         $monCmd = "`$Host.UI.RawUI.WindowTitle='Engine-Monitor'; chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; & '$pyExe' '$monPy'"
-        if (Get-Command wt.exe -EA 0) {
-            Start-Process wt.exe -ArgumentList @('-w', 'new', '--title', 'Engine-Monitor', '--suppressApplicationTitle', 'powershell.exe', '-NoProfile', '-NoExit', '-Command', $monCmd)
-        } else {
-            Start-Process powershell.exe -ArgumentList @('-NoProfile', '-NoExit', '-Command', $monCmd)
-        }
+        Start-Process conhost.exe -ArgumentList @('powershell.exe', '-NoProfile', '-NoExit', '-Command', $monCmd)
     }
 }
 
@@ -688,11 +680,7 @@ function Start-Router {
         }
         $pyExe = (Get-Command python -EA 0).Source; if (-not $pyExe) { $pyExe = _Find-SdkPython }
         $monCmd = "`$Host.UI.RawUI.WindowTitle='Engine-Monitor'; chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; & '$pyExe' '$monPy'"
-        if (Get-Command wt.exe -EA 0) {
-            Start-Process wt.exe -ArgumentList @('-w', 'new', '--title', 'Engine-Monitor', '--suppressApplicationTitle', 'powershell.exe', '-NoProfile', '-NoExit', '-Command', $monCmd)
-        } else {
-            Start-Process powershell.exe -ArgumentList @('-NoProfile', '-NoExit', '-Command', $monCmd)
-        }
+        Start-Process conhost.exe -ArgumentList @('powershell.exe', '-NoProfile', '-NoExit', '-Command', $monCmd)
     }
 }
 

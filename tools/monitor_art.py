@@ -23,7 +23,7 @@ PAL = {
 }
 STAGES = [
     (
-        "PICHU vs CHARMANDER",
+        "PIKACHU vs CHARMANDER",
         [
             "...KK........KK...",
             "...KKK......KKK...",
@@ -184,9 +184,7 @@ def arena_rows(
     cv = _build_forest(w, h, tick)
     pika, char = [list(r) for r in p_raw], [list(r) for r in c_raw]
     fl_r = 4 if stg == 0 else (5 if stg == 1 else 8)
-    char[fl_r][int(w * 0.28)], char[fl_r][int(w * 0.32)] = [("L", "F"), ("F", "L"), ("G", "L")][
-        tick % 3
-    ]
+    char[fl_r][16], char[fl_r][17] = [("L", "F"), ("F", "L"), ("G", "L")][tick % 3]
     px = int(w * 0.05 + 0.08 * w * (0.5 + 0.5 * math.sin(tick * (0.14 if active else 0.05))))
     cx = int(w * 0.35 - 0.08 * w * (0.5 + 0.5 * math.cos(tick * (0.12 if active else 0.045))))
     y_base = h - 3 - len(pika)

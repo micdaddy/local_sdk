@@ -108,7 +108,7 @@ def _evo_sprites(pct: int, tick: int) -> tuple[list[str], list[str], str]:
     fl, sp = ("W" if (tick % 8) < 4 else "R"), ("T" if (tick % 6) < 3 else " ")
     sets = [
         (
-            "PICHU / CHARMANDER",
+            "PIKACHU / CHARMANDER",
             [
                 " K    K ",
                 " KK  KK ",
@@ -216,7 +216,7 @@ class ThinkingEqualizer:
         max_steps: int | None = None,
     ) -> None:
         self.label, self.bands, self.interval = label, bands, 1.0 / fps
-        self.levels = [0.0] * bands
+        self.levels = [0.24] * bands
         self.peaks = [0.0] * bands
         self.vels = [0.0] * bands
         self.holds = [0] * bands
