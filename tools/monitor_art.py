@@ -201,33 +201,26 @@ def arena_rows(
     w, h = max(42, cols - 4), 32
     cv = _build_forest(w, h, tick)
     rnd, ph = tick // 64, tick % 64
-    c_ph, duck_hit = tick % 16, True
-    hit_x, hit_y = int(w * 0.35), 2
-    for d_i, (spd_d, y_base_d, rev) in enumerate(
-        [(1.0, 1, False), (1.35, 3, True), (0.8, 2, False)]
-    ):
-        pos_f = (
-            (((tick * spd_d + d_i * 19) % max(20, w - 8)) / max(19, w - 9))
-            if d_i != 0
-            else min(0.92, (min(4, c_ph) / 11.0) + ((tick // 16) * 0.21) % 0.62)
-        )
-        dx0, dy0 = (
-            min(int(w * 0.56), int((w - 10) * (1.0 - pos_f if rev else pos_f))),
-            y_base_d + ((tick + d_i * 3) // 3) % 2,
-        )
-        if d_i == 0:
+    d_ph, target_d = tick % 8, (tick // 8) % 3
+    hit_x, hit_y = int(w * 0.32), 2
+    max_dx = max(16, int(w * 0.48))
+    for d_i, (y_base_d, x_off) in enumerate([(1, 0.0), (3, 0.14), (2, 0.07)]):
+        local_ph = (tick + d_i * 16) % 24
+        shot_now = local_ph >= 12
+        fly_t = min(12, local_ph) / 12.0
+        dx0 = int(max_dx * (x_off + 0.72 * fly_t))
+        dy0 = y_base_d + ((tick + d_i) // 2) % 2
+        if d_i == target_d and d_ph <= 4:
             hit_x, hit_y = dx0 + 4, dy0 + 2
-            raw_d = (
-                DUCK_SHOT
-                if 5 <= c_ph <= 7
-                else (DUCK_FALL if c_ph >= 8 else DUCK_FRAMES[(tick // 2) % 2])
-            )
-            if c_ph >= 8:
-                dy0 = min(h - 4, dy0 + int(((c_ph - 7) / 6.0) * (h - 4 - dy0)))
+        if local_ph in (12, 13, 14):
+            raw_d = DUCK_SHOT
+        elif local_ph >= 15:
+            raw_d = DUCK_FALL
+            dy0 = min(h - 4, dy0 + int(((local_ph - 14) / 9.0) * (h - 4 - dy0)))
         else:
-            raw_d = DUCK_FRAMES[((tick + d_i) // 2) % 2]
-        duck = [["." if ch == "." else f"N_{ch}" for ch in (r[::-1] if rev else r)] for r in raw_d]
-        max_y = (h - 4) if (d_i == 0 and duck_hit and c_ph >= 12) else h
+            raw_d = DUCK_FRAMES[(tick + d_i) % 2]
+        duck = [["." if ch == "." else f"N_{ch}" for ch in r] for r in raw_d]
+        max_y = (h - 4) if local_ph >= 20 else h
         for r_i, row in enumerate(duck):
             for c_i, ch in enumerate(row):
                 if ch != "." and 0 <= dy0 + r_i < max_y and 0 <= dx0 + c_i < w:
@@ -351,10 +344,10 @@ def arena_rows(
         for dx in range(-2, 3):
             if 0 <= bx + dx < w:
                 cv[by][bx + dx] = ("W" if ph >= 16 else "T") if p_atk else "F"
-    if 0 <= c_ph <= 6:
-        t_prog = min(1.0, c_ph / 4.0)
+    if 0 <= d_ph <= 4:
+        t_prog = min(1.0, d_ph / 3.0)
         ax_d, ay_d = int(cx + (hit_x - cx) * t_prog), int(y_base + (hit_y - y_base) * t_prog)
-        rad_a = 3 if c_ph >= 4 else 1
+        rad_a = 3 if d_ph >= 3 else 1
         for dx in range(-rad_a, rad_a + 1):
             for dy in range(-2, 3):
                 if 0 <= ax_d + dx < w and 0 <= ay_d + dy < h and abs(dx) + abs(dy) <= rad_a:
