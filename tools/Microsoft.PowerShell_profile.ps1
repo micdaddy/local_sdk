@@ -369,7 +369,7 @@ function qwen {
 
     Start-Router
 
-    $workDir = if ((Get-Location).Path -like "$sdkRoot*") { (Get-Location).Path } else { $sdkRoot }
+    $workDir = (Get-Location).Path
     $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($PromptArgs -join ' ')))
     $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; `$msg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$b64')); & '$pyExe' -m local_sdk agent -m qwen3.5-9b --edit `$msg"
     Start-Process conhost.exe -ArgumentList @("powershell.exe", "-NoProfile", "-NoExit", "-Command", $cmd)
@@ -392,7 +392,7 @@ function gemma {
 
     Start-Router
 
-    $workDir = if ((Get-Location).Path -like "$sdkRoot*") { (Get-Location).Path } else { $sdkRoot }
+    $workDir = (Get-Location).Path
     $env:GEMMA_ARG = ($PromptArgs -join ' ')
     if ($env:GEMMA_ARG -match '^https?://') {
         $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; Set-Location '$workDir'; & '$pyExe' (Join-Path '$sdkRoot' 'tools\visual_critique.py') `$env:GEMMA_ARG --viewport both"
@@ -640,7 +640,7 @@ function qwen {
 
     Start-Router
 
-    $workDir = if ((Get-Location).Path -like "$sdkRoot*") { (Get-Location).Path } else { $sdkRoot }
+    $workDir = (Get-Location).Path
     $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($PromptArgs -join ' ')))
     $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; `$msg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$b64')); & '$pyExe' -m local_sdk agent -m qwen3.5-9b --edit `$msg"
     Start-Process conhost.exe -ArgumentList @("powershell.exe", "-NoProfile", "-NoExit", "-Command", $cmd)
@@ -728,7 +728,7 @@ function qwen {
 
     Start-Router
 
-    $workDir = if ((Get-Location).Path -like "$sdkRoot*") { (Get-Location).Path } else { $sdkRoot }
+    $workDir = (Get-Location).Path
     $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($PromptArgs -join ' ')))
     $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; `$msg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$b64')); & '$pyExe' -m local_sdk agent -m qwen3.5-9b --edit `$msg"
     Start-Process conhost.exe -ArgumentList @("powershell.exe", "-NoProfile", "-NoExit", "-Command", $cmd)
