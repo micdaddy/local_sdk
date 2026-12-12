@@ -193,10 +193,7 @@ def arena_rows(
     cv = _build_forest(w, h, tick)
     rnd, ph = tick // 64, tick % 64
     assist_on = False
-    duck = [
-        ["." if ch == "." else (f"N_{ch}" if assist_on else f"B_{ch}") for ch in r]
-        for r in DUCK_FRAMES[(tick // 2) % 2]
-    ]
+    duck = [["." if ch == "." else f"N_{ch}" for ch in r] for r in DUCK_FRAMES[(tick // 2) % 2]]
     dx0, dy0 = int((w - 10) * ((tick % 48) / 47.0)), 1 + (tick // 4) % 2
     for r_i, row in enumerate(duck):
         for c_i, ch in enumerate(row):
@@ -206,10 +203,7 @@ def arena_rows(
     if True:
         c_name, c_atk, c_grid = CAMEOS[rnd % len(CAMEOS)]
         cameo_name, assist_on = c_name, (rnd % 2 == 0)
-        prefixed = [
-            ["." if ch == "." else (f"N_{ch}" if assist_on else f"B_{ch}") for ch in r]
-            for r in c_grid
-        ]
+        prefixed = [["." if ch == "." else f"N_{ch}" for ch in r] for r in c_grid]
         cx_bg = int(w * 0.14) if assist_on else int((w - 10) * (ph / 63.0))
         cy_bg = (h - 3 - len(prefixed)) if assist_on else (h - 8 - len(prefixed))
         for r_i, row in enumerate(prefixed):
