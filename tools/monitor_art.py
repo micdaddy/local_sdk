@@ -159,9 +159,9 @@ def _build_forest(w: int, h: int, tick: int) -> list[list[str]]:
                         else ("M" if (dx + ry) % 2 == 0 else "E")
                     )
     for x in range(w):
-        cv[h - 5][x] = "S" if (x + tick // 4) % 4 == 0 else "M"
+        cv[h - 5][x] = "S" if x % 4 == 0 else "M"
         cv[h - 4][x] = "M" if x % 3 == 0 else "E"
-        cv[h - 3][x] = "P" if (x + tick // 3) % 5 == 0 else "N"
+        cv[h - 3][x] = "P" if x % 5 == 0 else "N"
         cv[h - 2][x], cv[h - 1][x] = ("N" if x % 4 != 0 else "B"), "B"
     return cv
 
