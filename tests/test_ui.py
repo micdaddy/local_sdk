@@ -59,7 +59,10 @@ def _post(base_url: str, path: str, payload: dict, stream: bool = False, headers
         headers={"Content-Type": "application/json", **(headers or {})},
         method="POST",
     )
-    resp = urllib.request.urlopen(request, timeout=10)
+    try:
+        resp = urllib.request.urlopen(request, timeout=10)
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read().decode("utf-8"))
     if stream:
         return resp
     with resp:
@@ -389,5 +392,54 @@ def test_get_api_telemetry() -> None:
     from local_sdk.ui import _collect_telemetry
 
     data = _collect_telemetry()
-    assert "gpu" in data and "ram" in data
-    assert "util_pct" in data["gpu"] and "pct" in data["ram"]
+    assert "gpu" in data
+    assert "ram" in data
+    assert "util_pct" in data["gpu"]
+    assert "pct" in data["ram"]
+
+
+def test_api_critique_400_missing_url(tmp_path, monkeypatch) -> None:
+    server, base = _start_server(tmp_path, monkeypatch)
+    try:
+        status, resp = _post(base, "/api/critique", {})
+        assert status == 400
+        assert resp.get("error") == "url is required"
+    finally:
+        server.shutdown()
+
+
+def test_api_critique_200_mocked(tmp_path, monkeypatch) -> None:
+    server, base = _start_server(tmp_path, monkeypatch)
+    try:
+        import importlib
+        from dataclasses import dataclass
+        from unittest.mock import patch
+
+        @dataclass
+        class MockResult:
+            url: str
+            model: str
+            desktop_path: str
+            mobile_path: str
+            desktop_critique: str
+            mobile_critique: str
+
+        def _exec(mod):
+            mod.DEFAULT_CRITIQUE_PROMPT = 'Default'
+            mod.critique_ui = lambda *a, **kw: MockResult(
+                'http://x.y', 'gemma4', '', '', 'ok-d', 'ok-m'
+            )
+            return mod
+
+        with patch.object(importlib.util, "spec_from_file_location") as spec:
+            spec.return_value.loader.exec_module.side_effect = _exec
+
+            mock_mod = type("m", (), {"__file__": str(Path(__file__).parent)})
+            spec.return_value.loader.exec_module(mock_mod)
+
+            payload = {"url": "http://x.y", "viewport": "desktop", "focus": "hello"}
+            status, resp = _post(base, "/api/critique", payload)
+            assert status == 200
+            assert resp['result']['desktop_critique'] == 'ok-d'
+    finally:
+        server.shutdown()

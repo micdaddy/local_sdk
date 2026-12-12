@@ -127,6 +127,14 @@ textarea{width:100%;background:#0d1117;color:var(--text);border:1px solid var(--
       <input type="text" id="media-query" placeholder="Search indexed video frames & audio..." style="flex:1;min-width:0">
       <button id="btn-media-search" type="button">Search</button>
     </div>
+    <h2 style="margin-top:14px">Visual Critique (Playwright + Gemma 4)</h2>
+    <div class="row">
+      <input type="text" id="critique-url" value="http://127.0.0.1:8090" placeholder="target URL" style="flex:1;min-width:0">
+      <select id="critique-viewport" style="flex:0 0 120px"><option value="both" selected>both</option><option value="desktop">desktop</option><option value="mobile">mobile</option></select>
+      <input type="text" id="critique-focus" placeholder="optional focus" style="flex:1;min-width:0">
+      <button id="btn-critique" type="button">Critique</button>
+    </div>
+    <div id="critique-log" class="logbox" style="margin-top:4px"></div>
   </section>
   <section>
     <h2>Runner</h2>
@@ -468,6 +476,26 @@ $("btn-media-search").onclick = async () => {
     if (r.error) log("error", r.error);
     else if (!(r.hits || []).length) log("info", "no matching media hits");
     else for (const h of r.hits) log("done", "[" + h.score + "] " + h.text.slice(0, 260));
+  } catch (e) { log("error", String(e)); }
+};
+$("btn-critique").onclick = async () => {
+  const url = $("critique-url").value.trim();
+  const viewport = $("critique-viewport").value;
+  const focus = $("critique-focus").value.trim();
+  log("info", "critiquing " + url + " (" + viewport + ")...");
+  try {
+    const r = await (await fetch("/api/critique", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, viewport, focus }),
+    })).json();
+    const res = r.result || {};
+    if (r.error) log("error", r.error);
+    else if (res.desktop_critique) {
+      log("done", "desktop: " + (res.desktop_critique || "").slice(0, 260));
+    } if (res.mobile_critique) {
+      log("done", "mobile: " + (res.mobile_critique || "").slice(0, 260));
+    }
   } catch (e) { log("error", String(e)); }
 };
 async function pollTelemetry(){

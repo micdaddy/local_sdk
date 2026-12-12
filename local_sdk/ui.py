@@ -662,6 +662,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._handle_run()
         elif path == "/api/cancel":
             self._handle_cancel()
+        elif path == "/api/critique":
+            self._handle_critique()
         else:
             self._send_json({"error": "not found"}, status=404)
 
@@ -734,6 +736,45 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     ],
                 }
             )
+        except Exception as exc:
+            self._send_json({"error": str(exc)}, status=400)
+
+    def _handle_critique(self) -> None:
+        import importlib.util
+        from pathlib import Path
+
+        body = self._read_json()
+        url = str(body.get("url") or "").strip()
+        if not url:
+            self._send_json({"error": "url is required"}, status=400)
+            return
+        focus = str(body.get("focus") or "")
+        viewport = str(body.get("viewport") or "both").lower()
+        model = str(body.get("model") or "gemma4")
+        if viewport not in ("both", "desktop", "mobile"):
+            self._send_json(
+                {"error": "viewport must be in ('both','desktop','mobile')"}, status=400
+            )
+            return
+        tools_path = Path(__file__).resolve().parent.parent / "tools" / "visual_critique.py"
+        spec = importlib.util.spec_from_file_location("visual_critique", tools_path)
+        if spec is None or spec.loader is None:
+            self._send_json({"error": f"failed to load: {tools_path}"}, status=400)
+            return
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        try:
+            vps = ("desktop", "mobile") if viewport == "both" else (viewport,)
+            prompt = (
+                f"{mod.DEFAULT_CRITIQUE_PROMPT} Focus: {focus}"
+                if focus
+                else mod.DEFAULT_CRITIQUE_PROMPT
+            )
+            res = mod.critique_ui(
+                url, prompt=prompt, model=model, viewports=vps, client=self.client
+            )
+            from dataclasses import asdict
+            self._send_json({"ok": True, "result": asdict(res)})
         except Exception as exc:
             self._send_json({"error": str(exc)}, status=400)
 
