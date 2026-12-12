@@ -191,6 +191,34 @@ def arena_rows(
     lbl, p_raw, c_raw = STAGES[stg]
     w, h = max(42, cols - 4), 20 + stg * 2
     cv = _build_forest(w, h, tick)
+    duck = [
+        ["." if ch == "." else (f"N_{ch}" if assist_on else f"B_{ch}") for ch in r]
+        for r in DUCK_FRAMES[(tick // 2) % 2]
+    ]
+    dx0, dy0 = int((w - 10) * ((tick % 48) / 47.0)), 1 + (tick // 4) % 2
+    for r_i, row in enumerate(duck):
+        for c_i, ch in enumerate(row):
+            if ch != "." and 0 <= dy0 + r_i < h and 0 <= dx0 + c_i < w:
+                cv[dy0 + r_i][dx0 + c_i] = ch
+    cameo_name, assist_on = None, False
+    if True:
+        c_name, c_atk, c_grid = CAMEOS[rnd % len(CAMEOS)]
+        cameo_name, assist_on = c_name, (rnd % 2 == 0)
+        prefixed = [
+            ["." if ch == "." else (f"N_{ch}" if assist_on else f"B_{ch}") for ch in r]
+            for r in c_grid
+        ]
+        cx_bg = int(w * 0.14) if assist_on else int((w - 10) * (ph / 63.0))
+        cy_bg = (h - 3 - len(prefixed)) if assist_on else (h - 8 - len(prefixed))
+        for r_i, row in enumerate(prefixed):
+            for c_i, ch in enumerate(row):
+                if ch != "." and 0 <= cy_bg + r_i < h and 0 <= cx_bg + c_i < w:
+                    cv[cy_bg + r_i][cx_bg + c_i] = ch
+        if assist_on and ph >= 24:
+            ax = cx_bg + 10 + int(((ph - 24) / 39.0) * max(4, int(w * 0.60) - cx_bg - 10))
+            for dx in range(-2, 3):
+                if 0 <= ax + dx < w:
+                    cv[cy_bg + 4][ax + dx] = f"N_{c_atk}"
     pika, char = [list(r) for r in p_raw], [list(r) for r in c_raw]
     fl_r = 4 if stg == 0 else (5 if stg == 1 else 8)
     char[fl_r][16], char[fl_r][17] = [("L", "F"), ("F", "L"), ("G", "L")][tick % 3]
@@ -270,28 +298,6 @@ def arena_rows(
         for dx in range(-2, 3):
             if 0 <= bx + dx < w:
                 cv[by][bx + dx] = ("W" if ph >= 16 else "T") if p_atk else "F"
-    duck = [["." if ch == "." else f"N_{ch}" for ch in r] for r in DUCK_FRAMES[(tick // 2) % 2]]
-    dx0, dy0 = int((w - 10) * ((tick % 48) / 47.0)), 1 + (tick // 4) % 2
-    for r_i, row in enumerate(duck):
-        for c_i, ch in enumerate(row):
-            if ch != "." and 0 <= dy0 + r_i < h and 0 <= dx0 + c_i < w:
-                cv[dy0 + r_i][dx0 + c_i] = ch
-    cameo_name, assist_on = None, False
-    if True:
-        c_name, c_atk, c_grid = CAMEOS[rnd % len(CAMEOS)]
-        cameo_name, assist_on = c_name, (rnd % 2 == 0)
-        prefixed = [["." if ch == "." else f"N_{ch}" for ch in r] for r in c_grid]
-        cx_bg = int(w * 0.14) if assist_on else int((w - 10) * (ph / 63.0))
-        cy_bg = (h - 3 - len(prefixed)) if assist_on else (h - 5 - len(prefixed))
-        for r_i, row in enumerate(prefixed):
-            for c_i, ch in enumerate(row):
-                if ch != "." and 0 <= cy_bg + r_i < h and 0 <= cx_bg + c_i < w:
-                    cv[cy_bg + r_i][cx_bg + c_i] = ch
-        if assist_on and ph >= 24:
-            ax = cx_bg + 10 + int(((ph - 24) / 39.0) * max(4, cx - cx_bg - 10))
-            for dx in range(-2, 3):
-                if 0 <= ax + dx < w:
-                    cv[cy_bg + 4][ax + dx] = f"N_{c_atk}"
     out = []
     for y in range(0, h, 2):
         ln = []
