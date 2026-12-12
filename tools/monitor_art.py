@@ -1,6 +1,6 @@
 import math
 
-from nes_cameos import CAMEOS, NES_PAL
+from nes_cameos import CAMEOS, DUCK_FRAMES, NES_PAL
 
 PAL = {
     **{f"N_{k}": v for k, v in NES_PAL.items()},
