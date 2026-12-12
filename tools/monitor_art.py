@@ -1,55 +1,126 @@
 import math
-import random
 
 PAL = {
     ".": None,
-    "K": (28, 30, 38),
+    "K": (22, 24, 30),
     "Y": (255, 224, 0),
-    "D": (218, 165, 0),
+    "D": (212, 160, 0),
     "R": (255, 38, 78),
     "W": (255, 255, 255),
     "O": (255, 109, 0),
-    "B": (255, 214, 138),
+    "A": (224, 52, 36),
+    "C": (255, 218, 150),
     "T": (0, 229, 255),
     "F": (255, 23, 68),
-    "G": (255, 158, 0),
-    "L": (255, 245, 120),
+    "G": (255, 168, 0),
+    "L": (255, 248, 130),
+    "E": (26, 94, 42),
+    "M": (46, 139, 64),
+    "S": (88, 178, 72),
+    "B": (110, 72, 42),
+    "N": (146, 100, 62),
+    "P": (178, 132, 86),
 }
-PIKA = [
-    ".KK..........KK.",
-    ".KYK........KYK.",
-    ".KYYK......KYYK.",
-    "..KYYKKKKKKYYK..",
-    "..KYYYYYYYYYYK..",
-    ".KYYWYYYYYYWYYK.",
-    ".KYYKYYYYYYKYYK.",
-    ".KRRYYYYYYYYRRK.",
-    ".KRRYYYKYYYYRRK.",
-    "..KYYYYYYYYYYK..",
-    "...KYYYYYYYYK...",
-    "..KYYYYYYYYYYK..",
-    "..KDYYYYYYYYDK..",
-    "..KDYYYYYYYYDK..",
-    "...KYYYYYYYYK...",
-    "....KKK..KKK....",
-]
-CHAR = [
-    "....KKKKKK......",
-    "...KOOOOOOK.....",
-    "..KOOOOOOOOK....",
-    "..KOOTOOOOTOK...",
-    "..KOOOOOOOOOK...",
-    "...KOOOOOOOK....",
-    "....KOOOOOK..FL.",
-    "...KOBBBBOK.FGL.",
-    "..KOOBBBBOK.FGL.",
-    "..KOOBBBBOK..FK.",
-    "...KOBBBBOK..K..",
-    "...KOOOOOOK.K...",
-    "....KOOOOOKK....",
-    "....KOOOOOK.....",
-    "....KOOOOOK.....",
-    ".....KK.KK......",
+STAGES = [
+    (
+        "PICHU vs CHARMANDER",
+        [
+            "...KK........KK...",
+            "...KKK......KKK...",
+            "....KYYKKKKYYK....",
+            "....KYYYYYYYYK....",
+            "...KYYWYYYYWYYK...",
+            "...KRRYYYYYYRRK...",
+            "....KYYYYYYYYK....",
+            "....KYYYYYYYYK....",
+            ".....KYYYYYYK.....",
+            ".....KK....KK.....",
+        ],
+        [
+            ".....KKKKKK.......",
+            "....KOOOOOOK......",
+            "...KOOTOOOTOK.....",
+            "...KOOOOOOOOOK....",
+            "....KOOOOOOOK...FL",
+            "....KOBBBBOK...FGL",
+            "....KOBBBBOK....FK",
+            ".....KOOOOOK...K..",
+            ".....KOOOOOKK.....",
+            ".....KK..KK.......",
+        ],
+    ),
+    (
+        "PIKACHU vs CHARMELEON",
+        [
+            "..KK..........KK..",
+            "..KYK........KYK..",
+            "..KYYK......KYYK..",
+            "...KYYKKKKKKYYK...",
+            "...KYYYYYYYYYYK...",
+            "..KYYWYYYYYYWYYK..",
+            "..KYYKYYYYYYKYYK..",
+            "..KRRYYYYYYYYRRK..",
+            "..KRRYYYKYYYYRRK..",
+            "...KYYYYYYYYYYK...",
+            "..KKYYYYYYYYYYK.YY",
+            ".KDDKYYYYYYYYYKYYY",
+            "...KDYYYYYYYYDK...",
+            "....KKK....KKK....",
+        ],
+        [
+            ".......KKKK.......",
+            ".....KKAAAAKK.....",
+            "....KAAAAAAAOK....",
+            "....KAATAAATOK....",
+            "....KAAAAAAAAK....",
+            ".....KAAAAAAK...FL",
+            "....KACCCCCAK..FGL",
+            "...KAACCCCCAK..FGL",
+            "...KAACCCCCAK...FK",
+            "....KACCCCCAK...K.",
+            "....KAAAAAAAK..K..",
+            ".....KAAAAAAKK....",
+            ".....KAAAAAAK.....",
+            ".....KKK..KKK.....",
+        ],
+    ),
+    (
+        "RAICHU vs CHARIZARD",
+        [
+            ".KKO..........OKK.",
+            ".KDDK........KDDK.",
+            "..KDDK......KDDK..",
+            "...KDDKKKKKKDDK...",
+            "...KDDDDDDDDDDK...",
+            "..KDDWDDDDDDWDDK..",
+            "..KRRDDDDDDDDRRK..",
+            "...KDDDDDDDDDDK...",
+            "..KKDDDDDDDDDDK.YY",
+            ".KYYKDDDDDDDDDKYYY",
+            "..KKDCCCCCCCDDKYY.",
+            "...KDCCCCCCCCDK...",
+            "...KDDDDDDDDDDK...",
+            "....KDDDDDDDDK....",
+            "....KKK....KKK....",
+        ],
+        [
+            ".....KK....KK.....",
+            "....KOOOKKOOOK....",
+            "...KOOOOOOOOOOK...",
+            "TT.KOOTOOOOTOOK.TT",
+            "TTTKOOOOOOOOOOKTTT",
+            "TT.KOBBBBBBBBOK.TT",
+            "T..KOOBBBBBBBOK..T",
+            "...KOOBBBBBBBOK...",
+            "....KOBBBBBBBOK.FL",
+            "....KOOOOOOOOOKFGL",
+            ".....KOOOOOOOK.FGL",
+            ".....KOOOOOOOK..FK",
+            ".....KOOOOOOOK..K.",
+            ".....KOOOOOOOKK...",
+            ".....KKK..KKK.....",
+        ],
+    ),
 ]
 STOPS = [(0.0, (0, 229, 255)), (0.45, (255, 224, 0)), (0.8, (255, 109, 0)), (1.0, (255, 23, 68))]
 
@@ -72,19 +143,75 @@ def bar_str(ratio, w=22):
     )
 
 
-def sprite(grid, phase, is_char, active):
-    rows = [list(r) for r in grid]
-    if is_char:
-        rows[6][13], rows[6][14], rows[7][12] = [("L", "F", "G"), ("F", "L", "F"), ("G", "L", "L")][
-            phase % 3
-        ]
-    elif active and phase % 2 == 1:
-        rows[7][0], rows[8][0], rows[7][15], rows[8][15] = "T", "L", "L", "T"
+def _build_forest(w: int, h: int, tick: int) -> list[list[str]]:
+    cv = [["." for _ in range(w)] for _ in range(h)]
+    for tx in (3, 14, 27, 40, 51):
+        for dy in range(3, h - 5):
+            cv[dy][tx] = "B"
+        for ry, rad in [(0, 2), (1, 3), (2, 4), (3, 3)]:
+            for dx in range(-rad, rad + 1):
+                if 0 <= tx + dx < w:
+                    cv[ry][tx + dx] = (
+                        "S"
+                        if (dx + ry + tick // 6) % 3 == 0
+                        else ("M" if (dx + ry) % 2 == 0 else "E")
+                    )
+    for x in range(w):
+        cv[h - 5][x] = "S" if (x + tick // 4) % 4 == 0 else "M"
+        cv[h - 4][x] = "M" if x % 3 == 0 else "E"
+        cv[h - 3][x] = "P" if (x + tick // 3) % 5 == 0 else "N"
+        cv[h - 2][x], cv[h - 1][x] = ("N" if x % 4 != 0 else "B"), "B"
+    return cv
+
+
+def _stamp(cv: list[list[str]], grid: list[str], x0: int, y0: int, flip: bool) -> None:
+    for r_i, row in enumerate(grid):
+        src = row[::-1] if flip else row
+        for c_i, ch in enumerate(src):
+            if ch != "." and 0 <= y0 + r_i < len(cv) and 0 <= x0 + c_i < len(cv[0]):
+                cv[y0 + r_i][x0 + c_i] = ch
+
+
+def arena_rows(tick: int, active: bool, evo_stage: int = 0) -> tuple[list[str], str]:
+    stg = max(0, min(2, evo_stage))
+    lbl, p_raw, c_raw = STAGES[stg]
+    w, h = 56, 16 + stg * 2
+    cv = _build_forest(w, h, tick)
+    pika, char = [list(r) for r in p_raw], [list(r) for r in c_raw]
+    fl_r = 4 if stg == 0 else (5 if stg == 1 else 8)
+    char[fl_r][16], char[fl_r][17] = [("L", "F"), ("F", "L"), ("G", "L")][tick % 3]
+    px = int(3 + 8 * (0.5 + 0.5 * math.sin(tick * (0.14 if active else 0.05))))
+    cx = int(35 - 8 * (0.5 + 0.5 * math.cos(tick * (0.12 if active else 0.045))))
+    y_base = h - 3 - len(pika)
+    _stamp(
+        cv,
+        ["".join(r) for r in pika],
+        px,
+        y_base - (1 if active and tick % 3 == 1 else 0),
+        math.cos(tick * (0.14 if active else 0.05)) < 0,
+    )
+    _stamp(
+        cv,
+        ["".join(r) for r in char],
+        cx,
+        y_base - (1 if active and tick % 3 == 2 else 0),
+        math.sin(tick * (0.12 if active else 0.045)) > 0,
+    )
+    if active:
+        bx = (
+            (px + 17 + int(((tick % 10) / 9.0) * max(4, cx - px - 17)))
+            if (tick // 10) % 2 == 0
+            else (cx - 1 - int(((tick % 10) / 9.0) * max(4, cx - px - 17)))
+        )
+        for dx in range(-2, 3):
+            if 0 <= bx + dx < w:
+                cv[y_base + 5][bx + dx] = "T" if (tick // 10) % 2 == 0 else "F"
     out = []
-    for y in range(0, len(rows), 2):
+    for y in range(0, h, 2):
         ln = []
-        for x in range(len(rows[0])):
-            t, b = PAL.get(rows[y][x]), PAL.get(rows[y + 1][x])
+        for x in range(w):
+            t = PAL.get(cv[y][x])
+            b = PAL.get(cv[y + 1][x])
             if t and b:
                 ln.append(f"\x1b[38;2;{t[0]};{t[1]};{t[2]};48;2;{b[0]};{b[1]};{b[2]}m\u2580\x1b[0m")
             elif t:
@@ -93,40 +220,5 @@ def sprite(grid, phase, is_char, active):
                 ln.append(f"\x1b[38;2;{b[0]};{b[1]};{b[2]}m\u2584\x1b[0m")
             else:
                 ln.append(" ")
-        out.append("".join(ln))
-    return out
-
-
-def arena_rows(tick, active):
-    p, c = sprite(PIKA, tick, False, active), sprite(CHAR, tick, True, active)
-    en = 0.85 if active else (0.18 + 0.08 * math.sin(tick * 0.25))
-    hs = [
-        min(
-            1.0,
-            en
-            * (
-                0.45 * (0.5 + 0.5 * math.sin(tick * (0.55 if active else 0.18) + b * 0.55))
-                + 0.55 * (random.uniform(0.15, 1.0) if active else 0.25)
-            ),
-        )
-        for b in range(16)
-    ]
-    eq = [
-        "".join(
-            f"\x1b[38;2;{cr};{cg};{cb}m\u2588\x1b[0m"
-            if h > (3 - r) / 4 + 0.12
-            else (
-                f"\x1b[38;2;{cr};{cg};{cb}m\u2584\x1b[0m"
-                if h > (3 - r) / 4
-                else "\x1b[38;2;40;44;54m\u00b7\x1b[0m"
-            )
-            for b, h in enumerate(hs)
-            for cr, cg, cb in [lerp(b / 15)]
-        )
-        for r in range(4)
-    ]
-    bp, bc = (1 if active and tick % 2 == 1 else 0), (1 if active and tick % 2 == 0 else 0)
-    return [
-        f"   {p[i - bp] if 0 <= i - bp < 8 else ' ' * 16}{f'  {eq[i - 2]}  ' if 2 <= i <= 5 else ' ' * 20}{c[i - bc] if 0 <= i - bc < 8 else ' ' * 16}"  # noqa: E501
-        for i in range(8)
-    ]
+        out.append("  " + "".join(ln))
+    return out, lbl

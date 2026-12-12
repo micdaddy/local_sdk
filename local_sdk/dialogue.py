@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import importlib.machinery
-import subprocess
 import sys
 import types
 import wave
@@ -96,7 +95,9 @@ def _install_shims() -> None:
     tv.transforms = tvt
     tv.io = _shim("torchvision.io")
     tv.__getattr__ = lambda n: (  # noqa: E501
-        (_ for _ in ()).throw(AttributeError(n)) if n.startswith("__") else _shim(f"torchvision.{n}")  # noqa: E501  # noqa: E501
+        (_ for _ in ()).throw(AttributeError(n))
+        if n.startswith("__")
+        else _shim(f"torchvision.{n}")  # noqa: E501  # noqa: E501
     )
 
 
@@ -170,6 +171,8 @@ def say_dialogue(
     _install_shims()
     import perth
 
+    from local_sdk.audio_mix import master_turn, mix_dialogue_turns
+
     perth.PerthImplicitWatermarker = lambda *a, **k: type(
         "W", (), {"apply_watermark": lambda s, w, sample_rate=24000: w}
     )()
@@ -183,49 +186,27 @@ def say_dialogue(
     out.parent.mkdir(parents=True, exist_ok=True)
     parts: list[Path] = []
     for i, (spk, line) in enumerate(turns):
-        print(f"Generating {i+1}/{len(turns)} [{spk}]...", flush=True)
+        print(f"Generating {i + 1}/{len(turns)} [{spk}]...", flush=True)
         wav = model.generate(
             line,
             audio_prompt_path=resolve_voice_preset(spk),
             exaggeration=exaggeration,
         )
-        arr = np.clip(
-            wav.detach().cpu().numpy().squeeze() * 32767.0, -32768, 32767
-        ).astype(np.int16)
+        arr = np.clip(wav.detach().cpu().numpy().squeeze() * 32767.0, -32768, 32767).astype(
+            np.int16
+        )
         part = out.parent / f"_turn_{i:02d}_{spk}.wav"
         with wave.open(str(part), "wb") as wf:
             wf.setnchannels(1)
             wf.setsampwidth(2)
             wf.setframerate(model.sr)
             wf.writeframes(arr.tobytes())
+        part = master_turn(part, spk, sample_rate=model.sr)
         parts.append(part)
-    lst = out.parent / "_concat.txt"
-    lst.write_text(
-        "\n".join(f"file {p.resolve().as_posix()}" for p in parts),
-        encoding="utf-8",
-    )
-    subprocess.run(
-        [
-            "ffmpeg",
-            "-y",
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-f",
-            "concat",
-            "-safe",
-            "0",
-            "-i",
-            str(lst),
-            "-c",
-            "copy",
-            str(out),
-        ],
-        check=True,
-    )
+    parts_sorted = sorted(parts)
+    mix_dialogue_turns(parts_sorted, out)
     for p in parts:
         p.unlink(missing_ok=True)
-    lst.unlink(missing_ok=True)
     return out
 
 

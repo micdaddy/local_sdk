@@ -90,51 +90,119 @@ def _grad2d(x_norm: float, y_norm: float) -> str:
         t1, c1 = stops[i + 1]
         if t0 <= t <= t1:
             f = (t - t0) / max(1e-6, t1 - t0)
-            return f"\x1b[38;2;{int(c0[0] + (c1[0] - c0[0])*f)};{int(c0[1]+(c1[1]-c0[1])*f)};{int(c0[2]+(c1[2]-c0[2])*f)}m"  # noqa: E501
+            return f"\x1b[38;2;{int(c0[0] + (c1[0] - c0[0]) * f)};{int(c0[1] + (c1[1] - c0[1]) * f)};{int(c0[2] + (c1[2] - c0[2]) * f)}m"  # noqa: E501
     return "\x1b[38;2;255;23;95m"
 
 
 def _evo_sprites(pct: int, tick: int) -> tuple[list[str], list[str], str]:
     pal = {
         "Y": (255, 224, 0),
-        "K": (45, 45, 55),
+        "K": (32, 34, 42),
         "R": (255, 55, 48),
         "O": (255, 115, 0),
         "D": (220, 45, 35),
-        "C": (255, 215, 155),
+        "C": (255, 218, 155),
         "W": (255, 250, 210),
         "T": (60, 195, 255),
     }
-
-    def render(grid: list[str]) -> list[str]:
-        return [
-            "".join(
-                " "
-                if ch == " "
-                else f"\x1b[38;2;{pal[ch][0]};{pal[ch][1]};{pal[ch][2]}m\u2588\x1b[0m"
-                for ch in row
-            )
-            for row in grid
-        ]
-
-    fl = "W" if (tick % 14) < 7 else "R"
-    if pct < 34:
-        return (
-            render(["        ", " K    K ", " YYYYYY ", " RYYYYR "]),
-            render(["  OOO   ", " OOTOO  ", f" OCCCO {fl}", "  O O  O"]),
+    fl, sp = ("W" if (tick % 8) < 4 else "R"), ("T" if (tick % 6) < 3 else " ")
+    sets = [
+        (
             "PICHU / CHARMANDER",
-        )
-    if pct < 68:
-        return (
-            render(["K      K", "YY    YY", " YKYYKY ", " RYYYYR "]),
-            render(["   DD   ", "  OODO  ", f" OCCCO {fl}", "  D  D O"]),
+            [
+                " K    K ",
+                " KK  KK ",
+                f"{sp}YYYYYY{sp}",
+                " YKYYKY ",
+                " RYYYYR ",
+                "  YYYY  ",
+                "  Y  Y  ",
+                "        ",
+            ],
+            [
+                "  OOOO  ",
+                " OOOOOO ",
+                " OOTOO  ",
+                " OOOOOO ",
+                f" OCCCO{fl}",
+                f" OCCCO{fl}",
+                "  O  O  ",
+                "        ",
+            ],
+        ),
+        (
             "PIKACHU / CHARMELEON",
-        )
-    return (
-        render(["KO    OK", " YYYYYY ", " YKYYKY ", " RCCCCR "]),
-        render(["T  OO  T", "TOODDOOT", f" OCCCO {fl}", "  O  O O"]),
-        "RAICHU / CHARIZARD",
-    )
+            [
+                "K      K",
+                "KY    YK",
+                " KYYYYK ",
+                f"{sp}YKYYKY{sp}",
+                " RYYYYR ",
+                " YYYYYY ",
+                " YYYYYY ",
+                " YY  YY ",
+            ],
+            [
+                "   DD   ",
+                "  DDDD  ",
+                " DOODOO ",
+                " DDDDDD ",
+                f" OCCCO{fl}",
+                f" DDDDD{fl}",
+                " DD  DD ",
+                "        ",
+            ],
+        ),
+        (
+            "RAICHU / CHARIZARD",
+            [
+                "KO    OK",
+                " YYYYYY ",
+                " YKYYKY ",
+                " RCCCCR ",
+                " OOOOOO ",
+                " OCCCCO ",
+                " OO  OO ",
+                "     YY ",
+            ],
+            [
+                "T  OO  T",
+                "TOODDOOT",
+                "TDOODOOT",
+                "TDDDDDDT",
+                f" OCCCO{fl}",
+                f" DDDDD{fl}",
+                " DD  DD ",
+                "        ",
+            ],
+        ),
+    ]
+    lbl, lg, rg = sets[0 if pct < 34 else (1 if pct < 68 else 2)]
+
+    def walk(g: list[str], ph: float) -> list[str]:
+        off, flp = int(3 * (0.5 + 0.5 * math.sin(ph))), math.cos(ph) < 0
+        out = [" " * 11]
+        for y in range(0, 8, 2):
+            r1 = (" " * off) + (g[y][::-1] if flp else g[y]) + (" " * (3 - off))
+            r2 = (" " * off) + (g[y + 1][::-1] if flp else g[y + 1]) + (" " * (3 - off))
+            out.append(
+                "".join(
+                    f"[38;2;{pal[a][0]};{pal[a][1]};{pal[a][2]};48;2;{pal[b][0]};{pal[b][1]};{pal[b][2]}m▀[0m"
+                    if (a != " " and b != " ")
+                    else (
+                        f"[38;2;{pal[a][0]};{pal[a][1]};{pal[a][2]}m▀[0m"
+                        if a != " "
+                        else (
+                            f"[38;2;{pal[b][0]};{pal[b][1]};{pal[b][2]}m▄[0m" if b != " " else " "
+                        )
+                    )
+                    for a, b in zip(r1, r2)
+                )
+            )
+        out.append("".join("[38;2;56;152;68;48;2;132;88;52m▀[0m" for _ in range(11)))
+        return out
+
+    return walk(lg, tick * 0.22), walk(rg, tick * 0.19 + 1.2), lbl
 
 
 class ThinkingEqualizer:
@@ -260,7 +328,7 @@ class ThinkingEqualizer:
         left_sp, right_sp, evo_lbl = _evo_sprites(evo_pct, self._tick)
         cols = shutil.get_terminal_size((80, 24)).columns
         vb = max(1, min(self.bands, cols - 22))
-        rows = [[], [], [], []]
+        rows = [[], [], [], [], [], []]
         for i in range(vb):
             nf = i / max(1, vb - 1)
             w1, w2, w3 = (
@@ -286,12 +354,15 @@ class ThinkingEqualizer:
             else:
                 self.vels[i] += 0.007
                 self.peaks[i] = max(0.0, self.peaks[i] - self.vels[i])
-            sl, spk = min(8, int(round(self.levels[i] * 8))), min(8, int(round(self.peaks[i] * 8)))
-            for r_idx in range(4):
+            sl, spk = (
+                min(12, int(round(self.levels[i] * 12))),
+                min(12, int(round(self.peaks[i] * 12))),
+            )
+            for r_idx in range(6):
                 lo = r_idx * 2
                 sub = max(0, min(2, sl - lo))
                 if sub > 0:
-                    col = _grad2d(nf, (lo + sub) / 8.0)
+                    col = _grad2d(nf, (lo + sub) / 12.0)
                     rows[r_idx].append(f"{col}{HALF if sub == 1 else FULL}\x1b[0m")
                 elif lo < spk <= lo + 2:
                     rows[r_idx].append(f"\x1b[38;2;255;250;205m{CAP}\x1b[0m")
@@ -309,7 +380,7 @@ class ThinkingEqualizer:
             f"\x1b[90m{st:<6}\x1b[0m "
             f"\x1b[38;2;255;160;64m[{evo_lbl}]\x1b[0m"
         )
-        body = [f"  {left_sp[k]} {''.join(rows[3 - k])} {right_sp[k]}" for k in range(4)]
+        body = [f"  {left_sp[k]} {''.join(rows[5 - k])} {right_sp[k]}" for k in range(6)]
         return "\n".join([hdr] + body)
 
     def _run(self) -> None:

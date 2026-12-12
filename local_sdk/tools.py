@@ -442,7 +442,7 @@ def run_tool_loop(
 
     tools = registry.schemas()
     result = ToolRunResult()
-    seen_sigs: set[Tuple[str, str]] = set()
+    seen_sigs: Dict[Tuple[str, str], int] = {}
 
     for step in range(1, max_steps + 1):
         response = client.chat(
@@ -481,9 +481,12 @@ def run_tool_loop(
             try:
                 arguments = _coerce_arguments(function.get("arguments"))
                 sig = _call_sig(name, arguments)
-                if sig in seen_sigs:
+                cnt = seen_sigs.get(sig, 0) + 1
+                seen_sigs[sig] = cnt
+                if cnt >= 3:
+                    raise ToolLimitExceeded(f"aborted repeated duplicate tool call: {name}")
+                if cnt > 1:
                     raise ToolError(_DUP_CALL_MSG)
-                seen_sigs.add(sig)
                 value = registry.dispatch(name, arguments)
             except ToolError as exc:
                 result.calls.append(ToolCall(name=name, arguments={}, error=str(exc)))
@@ -545,7 +548,7 @@ async def async_run_tool_loop(
 
     tools = registry.schemas()
     result = ToolRunResult()
-    seen_sigs: set[Tuple[str, str]] = set()
+    seen_sigs: Dict[Tuple[str, str], int] = {}
 
     for step in range(1, max_steps + 1):
         response = await _maybe_await(client.chat(messages, model=model, tools=tools, **kwargs))
@@ -577,9 +580,12 @@ async def async_run_tool_loop(
             try:
                 arguments = _coerce_arguments(function.get("arguments"))
                 sig = _call_sig(name, arguments)
-                if sig in seen_sigs:
+                cnt = seen_sigs.get(sig, 0) + 1
+                seen_sigs[sig] = cnt
+                if cnt >= 3:
+                    raise ToolLimitExceeded(f"aborted repeated duplicate tool call: {name}")
+                if cnt > 1:
                     raise ToolError(_DUP_CALL_MSG)
-                seen_sigs.add(sig)
                 value = await _dispatch_async(registry, name, arguments)
             except ToolError as exc:
                 result.calls.append(ToolCall(name=name, arguments={}, error=str(exc)))
@@ -852,7 +858,7 @@ async def _async_stream_events(
 
     tools = registry.schemas()
     result = ToolRunResult()
-    seen_sigs: set[Tuple[str, str]] = set()
+    seen_sigs: Dict[Tuple[str, str], int] = {}
 
     for step in range(1, max_steps + 1):
         response = await _maybe_await(
@@ -894,9 +900,12 @@ async def _async_stream_events(
             try:
                 arguments = _coerce_arguments(function.get("arguments"))
                 sig = _call_sig(name, arguments)
-                if sig in seen_sigs:
+                cnt = seen_sigs.get(sig, 0) + 1
+                seen_sigs[sig] = cnt
+                if cnt >= 3:
+                    raise ToolLimitExceeded(f"aborted repeated duplicate tool call: {name}")
+                if cnt > 1:
                     raise ToolError(_DUP_CALL_MSG)
-                seen_sigs.add(sig)
                 value = await _dispatch_async(registry, name, arguments)
             except ToolError as exc:
                 result.calls.append(ToolCall(name=name, arguments={}, error=str(exc)))
