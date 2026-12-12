@@ -3,7 +3,6 @@ import random
 
 from nes_cameos import CAMEOS, DUCK_FALL, DUCK_FRAMES, DUCK_SHOT, NES_PAL, PRINCESS_SHREK
 
-NES_PAL = NES_PAL
 PAL = {
     **{f"N_{k}": v for k, v in NES_PAL.items()},
     ".": None,
@@ -148,7 +147,7 @@ _forest_cache: dict[tuple[int, int], list[list[str]]] = {}
 
 def _build_forest(w: int, h: int, tick: int) -> list[list[str]]:
     if (w, h) in _forest_cache:
-        return _forest_cache[(w, h)]
+        return [row[:] for row in _forest_cache[(w, h)]]
     cv = [["." for _ in range(w)] for _ in range(h)]
     for tx in range(3, w - 2, max(10, w // 5)):
         for dy in range(4, h - 5):
@@ -379,11 +378,11 @@ def arena_rows(
         for x in range(w):
             t, b = PAL.get(cv[y][x]), PAL.get(cv[y + 1][x])
             if t and b:
-                ln.append(f"\x1b[38;2;{t[0]};{t[1]};{t[2]};48;2;{b[0]};{b[1]};{b[2]}m▀\x1b[0m")
+                ln.append(f"\x1b[38;2;{t[0]};{t[1]};{t[2]};48;2;{b[0]};{b[1]};{b[2]}mâ–€\x1b[0m")
             elif t:
-                ln.append(f"\x1b[38;2;{t[0]};{t[1]};{t[2]}m▀\x1b[0m")
+                ln.append(f"\x1b[38;2;{t[0]};{t[1]};{t[2]}mâ–€\x1b[0m")
             elif b:
-                ln.append(f"\x1b[38;2;{b[0]};{b[1]};{b[2]}m▄\x1b[0m")
+                ln.append(f"\x1b[38;2;{b[0]};{b[1]};{b[2]}mâ–„\x1b[0m")
             else:
                 ln.append(" ")
         out.append("  " + "".join(ln))
