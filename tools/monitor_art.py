@@ -198,7 +198,7 @@ def arena_rows(
     w, h = max(42, cols - 4), 28 + stg * 2
     cv = _build_forest(w, h, tick)
     rnd, ph = tick // 64, tick % 64
-    c_ph, duck_hit = tick % 16, ((tick // 16) % 3 != 2)
+    c_ph, duck_hit = tick % 16, True
     hit_x, hit_y = int(w * 0.35), 2
     for d_i, (spd_d, y_base_d, rev) in enumerate(
         [(1.0, 1, False), (1.35, 3, True), (0.8, 2, False)]
