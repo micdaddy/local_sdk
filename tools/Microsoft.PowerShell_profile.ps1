@@ -393,12 +393,11 @@ function gemma {
     Start-Router
 
     $workDir = if ((Get-Location).Path -like "$sdkRoot*") { (Get-Location).Path } else { $sdkRoot }
-    $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($PromptArgs -join ' ')))
-    $joinedArgs = $PromptArgs -join ' '
-    if ($joinedArgs -match '^https?://') {
-        $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; `$msg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$b64')); & '$pyExe' (Join-Path '$sdkRoot' 'tools\visual_critique.py') `$msg --viewport both"
+    $env:GEMMA_ARG = ($PromptArgs -join ' ')
+    if ($env:GEMMA_ARG -match '^https?://') {
+        $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; Set-Location '$workDir'; & '$pyExe' (Join-Path '$sdkRoot' 'tools\visual_critique.py') `$env:GEMMA_ARG --viewport both"
     } else {
-        $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; `$msg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$b64')); & '$pyExe' -m local_sdk agent -m gemma4 --edit `$msg"
+        $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; Set-Location '$workDir'; & '$pyExe' -m local_sdk agent -m gemma4 --edit `$env:GEMMA_ARG"
     }
     Start-Process conhost.exe -ArgumentList @("powershell.exe", "-NoProfile", "-NoExit", "-Command", $cmd)
 }
