@@ -154,9 +154,7 @@ def _build_forest(w: int, h: int, tick: int) -> list[list[str]]:
             for dx in range(-rad, rad + 1):
                 if 0 <= int(tx) + dx < w:
                     cv[ry][int(tx) + dx] = (
-                        "S"
-                        if (dx + ry + tick // 6) % 3 == 0
-                        else ("M" if (dx + ry) % 2 == 0 else "E")
+                        "S" if (dx + ry) % 3 == 0 else ("M" if (dx + ry) % 2 == 0 else "E")
                     )
     for x in range(w):
         cv[h - 5][x] = "S" if x % 4 == 0 else "M"
