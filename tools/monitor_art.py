@@ -208,11 +208,26 @@ def arena_rows(
             for c_i, ch in enumerate(row):
                 if ch != "." and 0 <= cy_bg + r_i < h and 0 <= cx_bg + c_i < w:
                     cv[cy_bg + r_i][cx_bg + c_i] = ch
-        if assist_on and ph >= 24:
+        if assist_on and 24 <= ph < 46:
             ax = cx_bg + 10 + int(((ph - 24) / 39.0) * max(4, int(w * 0.60) - cx_bg - 10))
             for dx in range(-2, 3):
                 if 0 <= ax + dx < w:
                     cv[cy_bg + 4][ax + dx] = f"N_{c_atk}"
+    if ph % 16 in range(5, 11):
+        t_prog = (ph % 16 - 5) / 5.0
+        ax_d, ay_d = int(cx - (cx - w * 0.25) * t_prog), int(y_base - (y_base - 2) * t_prog)
+        for dx in range(-2, 3):
+            for dy in (-1, 0, 1):
+                if (
+                    0 <= ax_d + dx < w
+                    and 0 <= ay_d + dy < h
+                    and abs(dx) + abs(dy) <= (3 if t_prog > 0.75 else 1)
+                ):
+                    cv[ay_d + dy][ax_d + dx] = (
+                        "W"
+                        if (t_prog > 0.75 and dx == 0)
+                        else ("L" if (dx + tick) % 2 == 0 else "F")
+                    )
     out = []
     for y in range(0, h, 2):
         ln = []
