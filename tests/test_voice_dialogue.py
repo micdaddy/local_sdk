@@ -78,8 +78,10 @@ def test_hardware_rta_hourglass_and_eta() -> None:
 
 def test_audio_mix_dialogue_turns_and_fallback(tmp_path: Path) -> None:
     import wave
-    import numpy as np
     from unittest.mock import patch
+
+    import numpy as np
+
     from local_sdk.audio_mix import master_turn, mix_dialogue_turns
 
     p1, p2 = tmp_path / "t1.wav", tmp_path / "t2.wav"
@@ -91,7 +93,10 @@ def test_audio_mix_dialogue_turns_and_fallback(tmp_path: Path) -> None:
             wf.setframerate(24000)
             wf.writeframes(tone.tobytes())
     with patch("shutil.which", return_value=None):
-        assert master_turn(p1, "charmander") == p1
+        import pytest
+
+        with pytest.raises(FileNotFoundError):
+            master_turn(p1, "charmander")
     out = mix_dialogue_turns([p1, p2], tmp_path / "mixed.wav", gap_ms=45)
     assert out.exists()
     with wave.open(str(out), "rb") as wf:
@@ -100,6 +105,7 @@ def test_audio_mix_dialogue_turns_and_fallback(tmp_path: Path) -> None:
 
 def test_run_tool_loop_three_strike_duplicate_breaker() -> None:
     import pytest
+
     from local_sdk.tools import ToolLimitExceeded, ToolRegistry, run_tool_loop
 
     class _LoopClient:
@@ -116,7 +122,10 @@ def test_run_tool_loop_three_strike_duplicate_breaker() -> None:
                 ]
             }
 
-    reg = ToolRegistry([lambda: "ok"], names=["ping"])
+    def ping() -> str:
+        return "ok"
+
+    reg = ToolRegistry([ping])
     with pytest.raises(ToolLimitExceeded, match="aborted repeated duplicate tool call"):
         run_tool_loop(_LoopClient(), "loop", reg, max_steps=10)
 
