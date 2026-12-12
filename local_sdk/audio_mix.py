@@ -59,6 +59,8 @@ def mix_dialogue_turns(parts: List[Path], out_wav: Path, gap_ms: int = 45) -> Pa
     """Mix dialogue turns with tight silence padding and 20ms crossfade using numpy/wave."""
     if not parts:
         raise ValueError("parts list must not be empty")
+    import wave
+
     import numpy as np
 
     chunks: list[np.ndarray] = []
