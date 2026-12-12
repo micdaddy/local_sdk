@@ -135,6 +135,13 @@ textarea{width:100%;background:#0d1117;color:var(--text);border:1px solid var(--
       <button id="btn-critique" type="button">Critique</button>
     </div>
     <div id="critique-log" class="logbox" style="margin-top:4px"></div>
+    <h2 style="margin-top:14px">Voice / TTS (voices/presets.json)</h2>
+    <div class="row">
+      <select id="voice-preset" style="flex:0 0 140px"><option value="pikachu" selected>pikachu</option></select>
+      <input type="text" id="voice-text" placeholder="Enter text to synthesize..." style="flex:1;min-width:0">
+      <button id="btn-voice-speak" type="button">Speak</button>
+    </div>
+    <audio id="voice-player" controls style="width:100%;margin-top:6px;display:none"></audio>
   </section>
   <section>
     <h2>Runner</h2>
@@ -495,6 +502,38 @@ $("btn-critique").onclick = async () => {
       log("done", "desktop: " + (res.desktop_critique || "").slice(0, 260));
     } if (res.mobile_critique) {
       log("done", "mobile: " + (res.mobile_critique || "").slice(0, 260));
+    }
+  } catch (e) { log("error", String(e)); }
+};
+async function loadVoices(){
+  try{
+    const r = await (await fetch("/api/voices")).json();
+    const sel = $("voice-preset");
+    if (sel && Array.isArray(r.voices) && r.voices.length) {
+      sel.innerHTML = r.voices.map(v => '<option value="' + v + '">' + v + '</option>').join("");
+      if (r.voices.includes("pikachu")) sel.value = "pikachu";
+    }
+  }catch(_e){}
+}
+loadVoices();
+$("btn-voice-speak").onclick = async () => {
+  const voice = $("voice-preset").value || "pikachu";
+  const text = $("voice-text").value.trim();
+  log("info", "synthesizing [" + voice + "]...");
+  try {
+    const r = await (await fetch("/api/voice", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, voice, play: false }),
+    })).json();
+    if (r.error) { log("error", r.error); return; }
+    const res = r.result || {};
+    log("done", "voice [" + (res.voice || voice) + "] via " + (res.backend || "tts"));
+    const player = $("voice-player");
+    if (player && r.audio_url) {
+      player.src = r.audio_url + "&t=" + Date.now();
+      player.style.display = "block";
+      player.play().catch(() => {});
     }
   } catch (e) { log("error", String(e)); }
 };

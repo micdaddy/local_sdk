@@ -443,3 +443,38 @@ def test_api_critique_200_mocked(tmp_path, monkeypatch) -> None:
             assert resp['result']['desktop_critique'] == 'ok-d'
     finally:
         server.shutdown()
+
+
+def test_api_voices_and_tts_endpoints(tmp_path, monkeypatch) -> None:
+    server, base = _start_server(tmp_path, monkeypatch)
+    try:
+        with urllib.request.urlopen(f"{base}/api/voices", timeout=5) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        assert "pikachu" in payload["voices"]
+
+        status, err = _post(base, "/api/voice", {"text": ""})
+        assert status == 400
+        assert err["error"] == "text is required"
+
+        import tempfile
+        from local_sdk.voice import VoiceResult
+
+        wav_dir = Path(tempfile.mkdtemp(prefix="ui_voice_test_"))
+        wav_file = wav_dir / "pikachu.wav"
+        wav_file.write_bytes(b"RIFF_TEST_WAV")
+
+        def fake_synth(text, *, voice="pikachu", **_kw):
+            return VoiceResult(text, voice, "", str(wav_file), "windows-sapi")
+
+        monkeypatch.setattr("local_sdk.voice.synthesize_speech", fake_synth)
+        status, ok = _post(base, "/api/voice", {"text": "Hello", "voice": "pikachu"})
+        assert status == 200
+        assert ok["ok"] is True
+        assert ok["result"]["backend"] == "windows-sapi"
+
+        with urllib.request.urlopen(f"{base}{ok['audio_url']}", timeout=5) as audio_resp:
+            assert audio_resp.status == 200
+            assert audio_resp.read() == b"RIFF_TEST_WAV"
+    finally:
+        server.shutdown()
+        server.server_close()

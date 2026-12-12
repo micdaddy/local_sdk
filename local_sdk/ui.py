@@ -636,6 +636,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
             )
         elif path == "/api/telemetry":
             self._send_json(_collect_telemetry())
+        elif path == "/api/voices":
+            from local_sdk.voice import list_voices
+
+            self._send_json({"voices": sorted(list_voices().keys())})
+        elif path == "/api/voice/audio":
+            self._handle_voice_audio()
         elif path == "/api/checkpoints":
             self._send_json(
                 {
@@ -664,6 +670,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._handle_cancel()
         elif path == "/api/critique":
             self._handle_critique()
+        elif path == "/api/voice":
+            self._handle_voice()
         else:
             self._send_json({"error": "not found"}, status=404)
 
@@ -777,6 +785,47 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._send_json({"ok": True, "result": asdict(res)})
         except Exception as exc:
             self._send_json({"error": str(exc)}, status=400)
+
+    def _handle_voice(self) -> None:
+        from dataclasses import asdict
+        from urllib.parse import quote
+
+        from local_sdk.voice import synthesize_speech
+
+        body = self._read_json()
+        text = str(body.get("text") or "").strip()
+        if not text:
+            self._send_json({"error": "text is required"}, status=400)
+            return
+        voice = str(body.get("voice") or "pikachu").strip() or "pikachu"
+        play = bool(body.get("play", False))
+        try:
+            res = synthesize_speech(text, voice=voice, play=play)
+            audio_url = f"/api/voice/audio?path={quote(res.output_wav)}"
+            self._send_json({"ok": True, "result": asdict(res), "audio_url": audio_url})
+        except Exception as exc:
+            self._send_json({"error": str(exc)}, status=400)
+
+    def _handle_voice_audio(self) -> None:
+        import tempfile
+        from urllib.parse import parse_qs, urlparse
+
+        qs = parse_qs(urlparse(self.path).query)
+        raw = (qs.get("path") or [""])[0]
+        if not raw:
+            self._send_json({"error": "path is required"}, status=400)
+            return
+        target = Path(raw).resolve()
+        tmp_root = Path(tempfile.gettempdir()).resolve()
+        if target.suffix.lower() != ".wav" or not target.is_file() or tmp_root not in target.parents:
+            self._send_json({"error": "invalid audio path"}, status=400)
+            return
+        data = target.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "audio/wav")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def _handle_scan(self) -> None:
         found = scan_model_paths([str(p) for p in auto_model_roots()])
