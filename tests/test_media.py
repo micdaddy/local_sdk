@@ -121,10 +121,11 @@ def test_transcribe_audio_missing_whisper(tmp_path: Path) -> None:
         proc = SimpleNamespace(returncode=0, stdout="", stderr="")
         return proc
 
-    with patch("shutil.which", side_effect=lambda name: f"C:/tools/{name}.exe"), patch(
-        "subprocess.run", side_effect=fake_run
+    with (
+        patch("shutil.which", side_effect=lambda name: f"C:/tools/{name}.exe"),
+        patch("subprocess.run", side_effect=fake_run),
     ):
-        result = transcribe_audio(str(vid))
+        result = transcribe_audio(str(vid), work_dir=tmp_path)
     assert result == ""
 
 
@@ -136,10 +137,11 @@ def test_transcribe_audio_ffmpeg_failure(tmp_path: Path) -> None:
         proc = SimpleNamespace(returncode=1, stdout="", stderr="")
         return proc
 
-    with patch("shutil.which", side_effect=lambda name: f"C:/tools/{name}.exe"), patch(
-        "subprocess.run", side_effect=fake_run
+    with (
+        patch("shutil.which", side_effect=lambda name: f"C:/tools/{name}.exe"),
+        patch("subprocess.run", side_effect=fake_run),
     ):
-        result = transcribe_audio(str(vid))
+        result = transcribe_audio(str(vid), work_dir=tmp_path)
     assert result == ""
 
 
@@ -172,8 +174,9 @@ def test_transcribe_audio_success(tmp_path: Path) -> None:
             proc = SimpleNamespace(returncode=0, stdout="", stderr="")
         return proc
 
-    with patch("shutil.which", side_effect=lambda name: f"C:/tools/{name}.exe"), patch(
-        "subprocess.run", side_effect=fake_run
+    with (
+        patch("shutil.which", side_effect=lambda name: f"C:/tools/{name}.exe"),
+        patch("subprocess.run", side_effect=fake_run),
     ):
-        result = transcribe_audio(str(vid))
+        result = transcribe_audio(str(vid), work_dir=tmp_path)
     assert result == "Hello world."

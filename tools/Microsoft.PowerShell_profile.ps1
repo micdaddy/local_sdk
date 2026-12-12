@@ -221,3 +221,19 @@ function rta {
     if ($sdkRoot) { Set-Location $sdkRoot }
     try { & $pyExe -m local_sdk.rta_exec @CmdArgs } finally { Set-Location $prev }
 }
+function handoff {
+    $sdk = _Find-LocalSdk
+    $st  = if ($sdk) { (git -C $sdk status -s) -join '; ' } else { 'unknown' }
+    $txt = @"
+Continue working on _LOCAL_AI_SDK (locate dynamically via Get-PSDrive -PSProvider FileSystem; locate Python via _ENGINES\ComfyUI\venv\Scripts\python.exe with fallback to python).
+MANDATORY RULES:
+1. Keep EVERY PowerShell or code block compact and strictly UNDER 55 LINES so markdown fences never break out.
+2. Break Qwen edits into small modular files (<85 lines) to stay within Qwen3.5-9B's 32K context budget.
+3. Always dot-source `$PROFILE and run syncTools after modifying anything in tools\.
+4. Launch Qwen tasks via `$PROFILE `qwen` ('single-quoted prompt') so Aider-Agent snaps top-portrait and Start-Router/Engine-Monitor runs bottom-portrait.
+5. Do NOT run git commit or git push until live tests pass and I confirm.
+Current repo status: $st
+"@
+    Set-Clipboard -Value $txt
+    Write-Host "Copied new-tab bootstrap prompt to clipboard! Paste it into any new tab." -ForegroundColor Cyan
+}

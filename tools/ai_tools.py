@@ -162,7 +162,7 @@ def check_port(port=8080):
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
-def cmd_sts():
+def _plain_sts():
     print("\n--- GPU VRAM ---")
     print(get_gpu_info())
     print("\n--- System RAM (CPU Spillover) ---")
@@ -254,15 +254,19 @@ import re as _re  # noqa: E402
 
 if os.name == "nt":
     os.system("")
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
 
 
 def _bat(pct, w=24):
     stops = [
-        (0, (0, 229, 255)),
+        (0.0, (0, 229, 255)),
         (0.35, (124, 77, 255)),
         (0.65, (255, 224, 0)),
         (0.85, (255, 109, 0)),
-        (1, (255, 23, 68)),
+        (1.0, (255, 23, 68)),
     ]
 
     def c(t):
@@ -275,13 +279,13 @@ def _bat(pct, w=24):
                 return tuple(int(c0[k] + (c1[k] - c0[k]) * f) for k in range(3))
         return stops[-1][1]
 
-    n = int(round(max(0, min(100, pct)) / 100 * w))
+    n = int(round(max(0.0, min(100.0, pct)) / 100.0 * w))
     bar = "".join(
-        f"\x1b[38;2;{r};{g};{b}mÃ¢â€“Ë†\x1b[0m" if i < n else "\x1b[38;2;55;60;72mÃ¢â€“â€˜\x1b[0m"
+        f"\x1b[38;2;{r};{g};{b}m\u2588\x1b[0m" if i < n else "\x1b[38;2;55;60;72m\u2591\x1b[0m"
         for i, (r, g, b) in enumerate(c(i / max(1, w - 1)) for i in range(w))
     )
-    er, eg, eb = c(pct / 100)
-    return f"  [{bar}]\x1b[38;2;{er};{eg};{eb}mÃ¢â€“ÂÃ¢Å¡Â¡ {pct:5.1f}%\x1b[0m"
+    er, eg, eb = c(pct / 100.0)
+    return f"  [{bar}]\x1b[38;2;{er};{eg};{eb}m\u258c\u26a1 {pct:5.1f}%\x1b[0m"
 
 
 def _poke():
@@ -304,17 +308,17 @@ def _poke():
                     line.append(" ")
                 elif a == b:
                     r, g, bl = pal[a]
-                    line.append(f"\x1b[38;2;{r};{g};{bl}mâ–ˆ\x1b[0m")
+                    line.append(f"\x1b[38;2;{r};{g};{bl}m\u2588\x1b[0m")
                 elif a == " ":
                     r, g, bl = pal[b]
-                    line.append(f"\x1b[38;2;{r};{g};{bl}mâ–„\x1b[0m")
+                    line.append(f"\x1b[38;2;{r};{g};{bl}m\u2584\x1b[0m")
                 elif b == " ":
                     r, g, bl = pal[a]
-                    line.append(f"\x1b[38;2;{r};{g};{bl}mâ–€\x1b[0m")
+                    line.append(f"\x1b[38;2;{r};{g};{bl}m\u2580\x1b[0m")
                 else:
                     r, g, bl = pal[a]
                     fr, fg, fb = pal[b]
-                    line.append(f"\x1b[38;2;{r};{g};{bl};48;2;{fr};{fg};{fb}mâ–€\x1b[0m")
+                    line.append(f"\x1b[38;2;{r};{g};{bl};48;2;{fr};{fg};{fb}m\u2580\x1b[0m")
             out.append("".join(line))
         return out
 
@@ -353,7 +357,22 @@ def _poke():
     return "\n" + "\n".join(f"   {a}      {b}" for a, b in zip(p, m))
 
 
-_orig_sts = cmd_sts
+def _friendly_role(name, cl):
+    nl, cll = name.lower(), cl.lower()
+    if "llama-swap" in nl:
+        return "Router (:8080)", "Model swapper & API proxy"
+    if "llama-server" in nl:
+        m = _re.search(r"([A-Za-z0-9._-]+-\d+[Bb][A-Za-z0-9._-]*)", cl)
+        return "LLM Engine", (m.group(1) if m else "llama-server")
+    if "autohotkey" in nl:
+        return "Portrait-Snap", "Top/Bottom window tiler"
+    if "engine_monitor.py" in cll:
+        return "Engine-Monitor", "Lower portrait telemetry HUD"
+    if "local_sdk" in cll and "agent" in cll:
+        return "Aider-Agent", "Qwen coding agent"
+    if "ai_tools.py" in cll:
+        return None
+    return name, cl[:48]
 
 
 def cmd_sts():
@@ -367,16 +386,22 @@ def cmd_sts():
     print("\n--- System RAM ---")
     print(ram + ("\n" + _bat(float(m2.group(1)) / float(m2.group(2)) * 100) if m2 else ""))
     print("\n--- Active AI Processes ---")
-    procs = list_ai_procs()
-    print(
-        f"  {'PID':<8} {'Name':<20} {'RAM_MB':<10} Command\n"
-        + "\n".join(f"  {p:<8} {n:<20} {r:<10} {c}" for p, n, r, c in procs)
-        if procs
-        else "  None running."
-    )
+    rows = []
+    for pid, name, mb, cl in list_ai_procs():
+        info = _friendly_role(name, cl)
+        if info:
+            role, detail = info
+            rows.append(f"  {pid:<7} {role:<16} {mb + ' MB':<10} {detail}")
+    if rows:
+        print(f"  {'PID':<7} {'Role':<16} {'RAM':<10} Detail")
+        print("\n".join(rows))
+    else:
+        print("  None running.")
     print("\n--- Port 8080 Status ---")
     print(
-        "  Ã¢Å¡Â¡ Router LISTENING on port 8080\n" if check_port(8080) else "  Port 8080 is closed.\n"  # noqa: E501
+        "  \u26a1 Router LISTENING on :8080\n"
+        if check_port(8080)
+        else "  Port 8080 is closed.\n"
     )
 
 
@@ -388,4 +413,3 @@ if __name__ == "__main__":
         cmd_rst()
     elif action == "sdk":
         cmd_find_sdk()
-

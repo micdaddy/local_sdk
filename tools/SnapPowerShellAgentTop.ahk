@@ -1,4 +1,4 @@
-#Requires AutoHotkey v2.0
+﻿#Requires AutoHotkey v2.0
 #SingleInstance Ignore
 
 DllCall("SetThreadDpiAwarenessContext", "Ptr", -3, "Ptr") ; Per-Monitor DPI Aware v2
@@ -52,6 +52,10 @@ TilePortraitWindows() {
     halfH := Height // 2
 
     for hwnd in WinGetList() {
+        proc := ""
+        try proc := WinGetProcessName("ahk_id " hwnd)
+        if !(proc ~= "i)^(WindowsTerminal|pwsh|powershell|conhost)\.exe$")
+            continue
         title := ""
         try title := WinGetTitle("ahk_id " hwnd)
         if (!title)
@@ -90,7 +94,7 @@ TilePortraitWindows() {
     }
 }
 
-#HotIf WinActive("Aider-Agent")
+#HotIf WinActive("Aider-Agent") && (WinActive("ahk_exe conhost.exe") || WinActive("ahk_exe WindowsTerminal.exe") || WinActive("ahk_exe powershell.exe") || WinActive("ahk_exe pwsh.exe"))
 global HasConsoleSelection := false
 
 ^a:: {
@@ -116,3 +120,6 @@ global HasConsoleSelection := false
     }
 }
 #HotIf
+
+
+

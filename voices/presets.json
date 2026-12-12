@@ -2,5 +2,12 @@
   "unc": "voices/unc.wav",
   "nephew": "voices/nephew.wav",
   "jensen": "voices/jensen.wav",
-  "pikachu": "voices/pikachu.wav"
+  "pikachu": "voices/pikachu.wav",
+  "charmander": "voices/charmander.wav",
+  "charmeleon": "voices/charmeleon.wav",
+  "charizard": "voices/charizard.wav",
+  "pichu": "voices/pichu.wav",
+  "raichu": "voices/raichu.wav",
+  "kenny": "voices/kenny.wav",
+  "stan": "voices/stan.wav"
 }

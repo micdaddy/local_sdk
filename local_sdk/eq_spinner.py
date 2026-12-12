@@ -13,8 +13,7 @@ from pathlib import Path
 if os.name == "nt":
     os.system("")
 
-BLOCKS = " \u2581\u2582\u2583\u2584\u2585\u2586\u2587\u2588"
-PEAK_CAP = "\u2580"
+HALF, FULL, CAP, DOT = "\u2584", "\u2588", "\u2580", "\u00b7"
 HIST_PATH = Path("tmp/eq_history.json")
 _ACTIVE: ThinkingEqualizer | None = None
 _SESSION_TOKENS = 0
@@ -77,43 +76,85 @@ def _save_est(label: str, elapsed: float) -> None:
         pass
 
 
-def _aurora(pos: float) -> str:
+def _grad2d(x_norm: float, y_norm: float) -> str:
     stops = [
-        (0.0, (41, 121, 255)),
-        (0.30, (0, 229, 255)),
-        (0.60, (29, 233, 182)),
-        (0.82, (255, 213, 79)),
-        (1.0, (255, 112, 67)),
+        (0.0, (0, 180, 255)),
+        (0.28, (0, 245, 212)),
+        (0.55, (255, 224, 0)),
+        (0.78, (255, 107, 0)),
+        (1.0, (255, 23, 95)),
     ]
-    t = max(0.0, min(1.0, pos))
+    t = max(0.0, min(1.0, 0.58 * y_norm + 0.42 * x_norm))
     for i in range(len(stops) - 1):
         t0, c0 = stops[i]
         t1, c1 = stops[i + 1]
         if t0 <= t <= t1:
             f = (t - t0) / max(1e-6, t1 - t0)
-            return f"\x1b[38;2;{int(c0[0] + (c1[0] - c0[0]) * f)};{int(c0[1] + (c1[1] - c0[1]) * f)};{int(c0[2] + (c1[2] - c0[2]) * f)}m"  # noqa: E501
-    return "\x1b[38;2;255;112;67m"
+            return f"\x1b[38;2;{int(c0[0] + (c1[0] - c0[0])*f)};{int(c0[1]+(c1[1]-c0[1])*f)};{int(c0[2]+(c1[2]-c0[2])*f)}m"  # noqa: E501
+    return "\x1b[38;2;255;23;95m"
+
+
+def _evo_sprites(pct: int, tick: int) -> tuple[list[str], list[str], str]:
+    pal = {
+        "Y": (255, 224, 0),
+        "K": (45, 45, 55),
+        "R": (255, 55, 48),
+        "O": (255, 115, 0),
+        "D": (220, 45, 35),
+        "C": (255, 215, 155),
+        "W": (255, 250, 210),
+        "T": (60, 195, 255),
+    }
+
+    def render(grid: list[str]) -> list[str]:
+        return [
+            "".join(
+                " "
+                if ch == " "
+                else f"\x1b[38;2;{pal[ch][0]};{pal[ch][1]};{pal[ch][2]}m\u2588\x1b[0m"
+                for ch in row
+            )
+            for row in grid
+        ]
+
+    fl = "W" if (tick % 14) < 7 else "R"
+    if pct < 34:
+        return (
+            render(["        ", " K    K ", " YYYYYY ", " RYYYYR "]),
+            render(["  OOO   ", " OOTOO  ", f" OCCCO {fl}", "  O O  O"]),
+            "PICHU / CHARMANDER",
+        )
+    if pct < 68:
+        return (
+            render(["K      K", "YY    YY", " YKYYKY ", " RYYYYR "]),
+            render(["   DD   ", "  OODO  ", f" OCCCO {fl}", "  D  D O"]),
+            "PIKACHU / CHARMELEON",
+        )
+    return (
+        render(["KO    OK", " YYYYYY ", " YKYYKY ", " RCCCCR "]),
+        render(["T  OO  T", "TOODDOOT", f" OCCCO {fl}", "  O  O O"]),
+        "RAICHU / CHARIZARD",
+    )
 
 
 class ThinkingEqualizer:
     def __init__(
         self,
         label: str = "THINKING",
-        bands: int = 28,
-        fps: float = 30.0,
+        bands: int = 96,
+        fps: float = 18.0,
         est_total: float | None = None,
         step: int | None = None,
         max_steps: int | None = None,
     ) -> None:
         self.label, self.bands, self.interval = label, bands, 1.0 / fps
-        self.levels, self.peaks, self.vels, self.holds = (
-            [0.0] * bands,
-            [0.0] * bands,
-            [0.0] * bands,
-            [0] * bands,
-        )
-        self._energy, self._gpu, self._last_gpu = 0.32, 0.2, 0.0
-        self._tokens, self._start = 0, time.perf_counter()
+        self.levels = [0.0] * bands
+        self.peaks = [0.0] * bands
+        self.vels = [0.0] * bands
+        self.holds = [0] * bands
+        self._energy, self._gpu, self._last_gpu = 0.36, 0.2, 0.0
+        self._tokens, self._start, self._tick = 0, time.perf_counter(), 0
+        self._start = time.perf_counter()
         self._est_total = est_total if (est_total and est_total > 0) else _load_est(label)
         self._cur_step, self._max_steps = step, max_steps
         self._drawn, self._stop, self._lock, self._running, self._thread = (
@@ -128,7 +169,7 @@ class ThinkingEqualizer:
         inc = max(1, tokens)
         self._tokens += inc
         add_session_tokens(inc)
-        self._energy = min(1.0, self._energy + 0.25)
+        self._energy = min(1.0, self._energy + 0.28)
         self.label = mode
 
     def start(self) -> ThinkingEqualizer:
@@ -143,13 +184,11 @@ class ThinkingEqualizer:
         return self
 
     def _clear(self) -> None:
-        if self._drawn == 3:
-            sys.stdout.write("\r\x1b[2K\x1b[1A\r\x1b[2K\x1b[1A\r\x1b[2K")
-        elif self._drawn == 2:
-            sys.stdout.write("\r\x1b[2K\x1b[1A\r\x1b[2K")
-        elif self._drawn == 1:
-            sys.stdout.write("\r\x1b[2K")
-        self._drawn = 0
+        if self._drawn > 0:
+            sys.stdout.write("\r\x1b[2K" + ("\x1b[1A\r\x1b[2K" * (self._drawn - 1)) + "\x1b[?25h")
+            self._drawn = 0
+        else:
+            sys.stdout.write("\x1b[?25h")
 
     def stop(self) -> None:
         global _ACTIVE
@@ -166,73 +205,112 @@ class ThinkingEqualizer:
             _save_est(self.label, el)
             if sys.stdout.isatty():
                 with self._lock:
-                    self._clear()
+                    sys.stdout.write(
+                        "\r\x1b[2K" + ("\x1b[1A\r\x1b[2K" * max(0, self._drawn - 1)) + "\x1b[?25h"
+                    )
+                    self._drawn = 0
                     tps = min(999.9, self._tokens / el)
                     st = (
                         f"S{self._cur_step}/{self._max_steps}"
                         if (self._cur_step and self._max_steps)
                         else "STEP"
                     )
-                    sys.stdout.write(
-                        f"\x1b[38;2;29;233;182m  \u2713\x1b[0m \x1b[1;38;2;0;229;255m{self.label:<8}\x1b[0m \x1b[90m|\x1b[0m \x1b[37m{st:<6}\x1b[0m \x1b[90m|\x1b[0m \x1b[38;2;255;213;79m+{self._tokens:>4} tok\x1b[0m \x1b[90m(total: {_SESSION_TOKENS:>5}) | {el:4.1f}s | {tps:5.1f} t/s\x1b[0m\n"  # noqa: E501
+                    trail = (
+                        f"\x1b[38;2;29;233;182m  \u2713\x1b[0m "
+                        f"\x1b[1;38;2;0;229;255m{self.label:<8}\x1b[0m "
+                        f"\x1b[90m|\x1b[0m "
+                        f"\x1b[37m{st:<6}\x1b[0m "
+                        f"\x1b[90m|\x1b[0m "
+                        f"\x1b[38;2;255;213;79m+{self._tokens:>4} tok\x1b[0m "
+                        f"\x1b[90m(total: {_SESSION_TOKENS:>5}) | {el:4.1f}s | {tps:5.1f} t/s\x1b[0m\n"  # noqa: E501
                     )
+                    sys.stdout.write(trail)
                     sys.stdout.flush()
 
+    def _step(self, t: float) -> str:
+        return self._frame(t)
+
     def _frame(self, t: float) -> str:
+        self._tick += 1
         now = time.perf_counter()
         if now - self._last_gpu > 0.8:
-            self._last_gpu = now
-            self._gpu = max(0.15, _gpu_util())
-        drive = max(self._energy, 0.28 + 0.55 * self._gpu)
-        self._energy = max(0.20, self._energy * 0.92)
+            self._last_gpu, self._gpu = now, max(0.15, _gpu_util())
+        drive = max(self._energy, 0.30 + 0.55 * self._gpu)
+        self._energy = max(0.22, self._energy * 0.92)
         el = max(0.001, now - self._start)
         tps = min(999.9, self._tokens / el)
         est = max(0.4, self._est_total)
         frac, rem = (
             (el / est, max(0.1, est - el))
             if el < est
-            else (0.90 + 0.08 * (1.0 - math.exp(-(el - est) / max(1.0, est))), max(0.5, 0.35 * est))
+            else (
+                0.90 + 0.08 * (1.0 - math.exp(-(el - est) / max(1.0, est))),
+                max(0.5, 0.35 * est),
+            )
         )
         pct = min(99, max(1, int(round(frac * 100))))
         st = f"S{self._cur_step}/{self._max_steps}" if (self._cur_step and self._max_steps) else ""
-        vb = max(10, min(self.bands, (shutil.get_terminal_size((80, 24)).columns - 4) // 3))
-        top_c, bot_c = [], []
+        evo_pct = min(
+            100,
+            int(
+                (_SESSION_TOKENS / 1000.0) * 60
+                + ((self._cur_step or 1) / max(1, self._max_steps or 12)) * 40
+            ),
+        )
+        left_sp, right_sp, evo_lbl = _evo_sprites(evo_pct, self._tick)
+        cols = shutil.get_terminal_size((80, 24)).columns
+        vb = max(1, min(self.bands, cols - 22))
+        rows = [[], [], [], []]
         for i in range(vb):
             nf = i / max(1, vb - 1)
-            w1 = 0.5 + 0.5 * math.sin(t * 3.8 - nf * 5.2)
-            w2 = 0.5 + 0.5 * math.cos(t * 2.3 + nf * 8.4)
-            w3 = 0.5 + 0.5 * math.sin(t * 6.1 + nf * 3.1)
-            env = 0.45 + 0.55 * math.sin(nf * math.pi)
-            target = min(1.0, (0.18 + 0.82 * (0.45 * w1 + 0.35 * w2 + 0.20 * w3) * env) * drive)
-            self.levels[i] = 0.28 * target + 0.72 * self.levels[i]
+            w1, w2, w3 = (
+                0.5 + 0.5 * math.sin(t * 4.5 - nf * 10.5),
+                0.5 + 0.5 * math.cos(t * 2.9 + nf * 16.0),
+                0.5 + 0.5 * math.sin(t * 7.2 + nf * 6.5),
+            )
+            target = min(
+                1.0,
+                (
+                    0.16
+                    + 0.84
+                    * (0.45 * w1 + 0.35 * w2 + 0.20 * w3)
+                    * (0.42 + 0.58 * math.sin(nf * math.pi))
+                )
+                * drive,
+            )
+            self.levels[i] = 0.18 * target + 0.82 * self.levels[i]
             if self.levels[i] >= self.peaks[i]:
-                self.peaks[i], self.vels[i], self.holds[i] = self.levels[i], 0.0, 16
+                self.peaks[i], self.vels[i], self.holds[i] = self.levels[i], 0.0, 15
             elif self.holds[i] > 0:
                 self.holds[i] -= 1
             else:
-                self.vels[i] += 0.008
+                self.vels[i] += 0.007
                 self.peaks[i] = max(0.0, self.peaks[i] - self.vels[i])
-            sl, spk = (
-                min(16, int(round(self.levels[i] * 16))),
-                min(16, int(round(self.peaks[i] * 16))),
-            )
-            bi, ti = min(8, sl), max(0, sl - 8)
-            bot_c.append(
-                f"{_aurora(bi / 16.0)}{BLOCKS[bi] * 2}\x1b[0m"
-                if bi > 0
-                else (
-                    f"\x1b[38;2;255;248;225m{PEAK_CAP * 2}\x1b[0m"
-                    if 0 < spk <= 8
-                    else "\x1b[38;2;35;46;62m\u2581\u2581\x1b[0m"
-                )
-            )
-            top_c.append(
-                f"{_aurora((8 + ti) / 16.0)}{BLOCKS[ti] * 2}\x1b[0m"
-                if ti > 0
-                else (f"\x1b[38;2;255;248;225m{PEAK_CAP * 2}\x1b[0m" if spk > 8 else "  ")
-            )
-        hdr = f"  \x1b[1;38;2;0;229;255m{self.label:<8}\x1b[0m \x1b[38;2;255;213;79m{pct:2d}%\x1b[0m \x1b[90m|\x1b[0m \x1b[37mETA {rem:4.1f}s\x1b[0m \x1b[90m|\x1b[0m \x1b[38;2;29;233;182m{tps:5.1f} t/s\x1b[0m \x1b[90m{st:<6}\x1b[0m"  # noqa: E501
-        return f"{hdr}\n  {' '.join(top_c)}\n  {' '.join(bot_c)}"
+            sl, spk = min(8, int(round(self.levels[i] * 8))), min(8, int(round(self.peaks[i] * 8)))
+            for r_idx in range(4):
+                lo = r_idx * 2
+                sub = max(0, min(2, sl - lo))
+                if sub > 0:
+                    col = _grad2d(nf, (lo + sub) / 8.0)
+                    rows[r_idx].append(f"{col}{HALF if sub == 1 else FULL}\x1b[0m")
+                elif lo < spk <= lo + 2:
+                    rows[r_idx].append(f"\x1b[38;2;255;250;205m{CAP}\x1b[0m")
+                elif r_idx == 0:
+                    rows[r_idx].append(f"\x1b[38;2;40;55;75m{DOT}\x1b[0m")
+                else:
+                    rows[r_idx].append(" ")
+        hdr = (
+            f"  \x1b[1;38;2;0;229;255m{self.label:<8}\x1b[0m "
+            f"\x1b[38;2;255;213;79m{pct:2d}%\x1b[0m "
+            f"\x1b[90m|\x1b[0m "
+            f"\x1b[37mETA {rem:4.1f}s\x1b[0m "
+            f"\x1b[90m|\x1b[0m "
+            f"\x1b[38;2;29;233;182m{tps:5.1f} t/s\x1b[0m "
+            f"\x1b[90m{st:<6}\x1b[0m "
+            f"\x1b[38;2;255;160;64m[{evo_lbl}]\x1b[0m"
+        )
+        body = [f"  {left_sp[k]} {''.join(rows[3 - k])} {right_sp[k]}" for k in range(4)]
+        return "\n".join([hdr] + body)
 
     def _run(self) -> None:
         t0 = time.perf_counter()
@@ -241,8 +319,8 @@ class ThinkingEqualizer:
             with self._lock:
                 if self._stop.is_set() or not self._running:
                     break
-                self._clear()
-                sys.stdout.write(fr)
-                self._drawn = 3
+                prefix = "\x1b[?25l\r\x1b[4A" if self._drawn == 5 else "\x1b[?25l\r"
+                sys.stdout.write(prefix + fr)
+                self._drawn = 5
                 sys.stdout.flush()
             self._stop.wait(self.interval)

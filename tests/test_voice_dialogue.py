@@ -62,7 +62,7 @@ def test_thinking_equalizer_step_and_pulse() -> None:
     eq.pulse(tokens=10, mode="CODING")
     frame = eq._step(1.0)
     assert "CODING" in frame
-    assert "tok/s" in frame
+    assert ("tok/s" in frame or "t/s" in frame)
 
 def test_hardware_rta_hourglass_and_eta() -> None:
     from local_sdk.rta_exec import HardwareRTA
