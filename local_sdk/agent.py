@@ -297,6 +297,23 @@ def build_workspace_registry(
         probe_media,
         index_media,
     ]
+    vc_script = ws / "tools" / "visual_critique.py"
+    if not vc_script.is_file():
+        vc_script = Path.home() / ".local_sdk" / "visual_critique.py"
+    if vc_script.is_file():
+
+        def visual_critique(url: str, focus: str = "", viewport: str = "both") -> str:
+            """Screenshot a URL via Playwright and critique UI with Gemma 4."""
+            import importlib.util
+
+            spec = importlib.util.spec_from_file_location("_vc", vc_script)
+            if spec is None or spec.loader is None:
+                return "error: visual_critique unavailable"
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod.build_visual_critique_tool()(url=url, focus=focus, viewport=viewport)
+
+        tools.append(visual_critique)
     if index_path is not None:
         from local_sdk.index import LocalIndex
 
