@@ -282,7 +282,8 @@ def arena_rows(
         y_base - c_jump,
         False,
     )
-    if ogre_win and 36 <= ph <= 40:
+    if ogre_win and 26 <= ph <= 42:
+        aur = 2 if ph < 36 else 5
         for dx in range(-4, 5):
             for dy in range(-3, 4):
                 if 0 <= cx_bg + 5 + dx < w and 0 <= cy_bg + 5 + dy < h and abs(dx) + abs(dy) <= 4:
@@ -305,7 +306,13 @@ def arena_rows(
             )
         )
         for x in range(px + 17, min(w, clash + 1)):
-            cv[by][x] = "T" if (x + tick) % 2 == 0 else "Y"
+            for dy_p in range(-stg, stg + 1):
+                if 0 <= by + dy_p < h:
+                    cv[by + dy_p][x] = (
+                        "W"
+                        if (stg == 2 and dy_p == 0 and (x + tick) % 3 == 0)
+                        else ("T" if (x + tick + dy_p) % 2 == 0 else "Y")
+                    )
             if (x + tick) % 3 == 0:
                 cv[by - 1][x] = "L"
         for x in range(max(0, clash), min(w, cx)):
@@ -314,7 +321,7 @@ def arena_rows(
                     cv[by + dy_b][x] = "F" if (x + tick + dy_b) % 2 == 0 else "G"
             if (x + tick) % 3 == 0 and by - 2 >= 0:
                 cv[by - 2][x] = "L"
-        r_lim = 4 if (assist_on and (beam or ko)) else 3
+        r_lim = (4 if assist_on else 3) + stg
         for dx in range(-r_lim, r_lim + 1):
             for dy in (-2, -1, 0, 1):
                 if 0 <= clash + dx < w and 0 <= by + dy < h and abs(dx) + abs(dy) <= r_lim:
