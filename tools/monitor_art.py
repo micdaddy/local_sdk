@@ -206,7 +206,6 @@ def arena_rows(
     max_dx = max(16, int(w * 0.48))
     for d_i, (y_base_d, x_off) in enumerate([(1, 0.0), (3, 0.14), (2, 0.07)]):
         local_ph = (tick + d_i * 16) % 24
-        shot_now = local_ph >= 12
         fly_t = min(12, local_ph) / 12.0
         dx0 = int(max_dx * (x_off + 0.72 * fly_t))
         dy0 = y_base_d + ((tick + d_i) // 2) % 2
@@ -352,7 +351,7 @@ def arena_rows(
             for dy in range(-2, 3):
                 if 0 <= ax_d + dx < w and 0 <= ay_d + dy < h and abs(dx) + abs(dy) <= rad_a:
                     cv[ay_d + dy][ax_d + dx] = (
-                        "W" if (c_ph >= 4 and dx == 0) else ("L" if (dx + tick) % 2 == 0 else "F")
+                        "W" if (d_ph >= 3 and dx == 0) else ("L" if (dx + tick) % 2 == 0 else "F")
                     )
     out = []
     for y in range(0, h, 2):
