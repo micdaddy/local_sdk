@@ -157,7 +157,7 @@ CAMEOS = [
         ],
     ),
 ]
-OGRE_PEACH = [
+PRINCESS_SHREK = [
     "...Y.Y.Y..",
     "..GYYYYYG.",
     ".GGGGGGGGG",

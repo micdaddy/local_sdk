@@ -1,6 +1,6 @@
 import math
 
-from nes_cameos import CAMEOS, DUCK_FALL, DUCK_FRAMES, DUCK_SHOT, NES_PAL, OGRE_PEACH
+from nes_cameos import CAMEOS, DUCK_FALL, DUCK_FRAMES, DUCK_SHOT, NES_PAL, PRINCESS_SHREK
 
 PAL = {
     **{f"N_{k}": v for k, v in NES_PAL.items()},
@@ -227,7 +227,8 @@ def arena_rows(
                 if ch != "." and 0 <= dy0 + r_i < max_y and 0 <= dx0 + c_i < w:
                     cv[dy0 + r_i][dx0 + c_i] = ch
     c_name, c_atk, c_grid = CAMEOS[rnd % len(CAMEOS)]
-    cameo_name, assist_on = c_name, (rnd % 2 == 0)
+    assist_on = True
+    cameo_name = "PRINCESS SHREK" if (c_name == "PEACH" and ph >= 36) else c_name
     p_wins = sum(
         1
         for r in range(rnd)
@@ -235,11 +236,11 @@ def arena_rows(
         or (r % 2 != 0 and (r * 7 + 3) % 7 == 0)
     )
     ogre_win = assist_on and c_name == "PEACH"
-    c_wins, p_win_cur = rnd - p_wins, ogre_win or ((not assist_on) and ((rnd * 7 + 3) % 7 == 0))
+    c_wins, p_win_cur = rnd - p_wins, ogre_win
     ko, beam = ph >= 54, 32 <= ph < 54
     cx_bg = int(w * 0.14) if assist_on else int((w - 10) * (ph / 63.0))
     cy_bg = (h - 3 - len(c_grid)) if assist_on else (h - 4 - len(c_grid))
-    active_grid = OGRE_PEACH if (ogre_win and ph >= 36) else c_grid
+    active_grid = PRINCESS_SHREK if (ogre_win and ph >= 36) else c_grid
     c_draw_bg = _ko_pose(active_grid) if (assist_on and ko and not ogre_win) else active_grid
     for sx in range(max(0, cx_bg + 1), min(w, cx_bg + len(c_draw_bg[0]) - 1)):
         cv[min(h - 1, cy_bg + len(c_draw_bg))][sx] = "K"
