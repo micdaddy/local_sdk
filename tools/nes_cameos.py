@@ -157,6 +157,18 @@ CAMEOS = [
         ],
     ),
 ]
+OGRE_PEACH = [
+    "...Y.Y.Y..",
+    "..GYYYYYG.",
+    ".GGGGGGGGG",
+    ".GGKGGKGG.",
+    ".GGGGGGGG.",
+    "..GGGGGG..",
+    ".GGGGGGGG.",
+    "GGGGGGGGGG",
+    "HHGGGGGGHH",
+    ".GGGGGGGG.",
+]
 DUCK_SHOT = ["..WW..WW..", ".WWRWWRWW.", "YWWWWWWWWY", ".HHHHHHHH.", "..OO..OO.."]
 DUCK_FALL = ["..OO..OO..", ".HHHHHHHH.", "WWHHHHHHWW", ".GGGGGGGG.", "..GGKGOO.."]
 DUCK_FRAMES = [

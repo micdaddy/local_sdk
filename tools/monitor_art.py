@@ -1,6 +1,6 @@
 import math
 
-from nes_cameos import CAMEOS, DUCK_FALL, DUCK_FRAMES, DUCK_SHOT, NES_PAL
+from nes_cameos import CAMEOS, DUCK_FALL, DUCK_FRAMES, DUCK_SHOT, NES_PAL, OGRE_PEACH
 
 PAL = {
     **{f"N_{k}": v for k, v in NES_PAL.items()},
@@ -194,7 +194,7 @@ def arena_rows(
     w, h = max(42, cols - 4), 24 + stg * 2
     cv = _build_forest(w, h, tick)
     rnd, ph = tick // 64, tick % 64
-    c_ph = tick % 16
+    c_ph, duck_hit = tick % 16, ((tick // 16) % 3 != 2)
     hit_x, hit_y = int(w * 0.35), 2
     for d_i, (spd_d, y_base_d, rev) in enumerate(
         [(1.0, 1, False), (1.35, 3, True), (0.8, 2, False)]
@@ -219,17 +219,24 @@ def arena_rows(
         duck = [["." if ch == "." else f"N_{ch}" for ch in (r[::-1] if rev else r)] for r in raw_d]
         for r_i, row in enumerate(duck):
             for c_i, ch in enumerate(row):
-                max_y = (h - 4) if (d_i == 0 and c_ph >= 12) else h
+                max_y = (h - 4) if (d_i == 0 and duck_hit and c_ph >= 12) else h
                 if ch != "." and 0 <= dy0 + r_i < max_y and 0 <= dx0 + c_i < w:
                     cv[dy0 + r_i][dx0 + c_i] = ch
     c_name, c_atk, c_grid = CAMEOS[rnd % len(CAMEOS)]
     cameo_name, assist_on = c_name, (rnd % 2 == 0)
-    p_wins = sum(1 for r in range(rnd) if (r % 2 != 0) and ((r * 7 + 3) % 7 == 0))
-    c_wins, p_win_cur = rnd - p_wins, (not assist_on) and ((rnd * 7 + 3) % 7 == 0)
+    p_wins = sum(
+        1
+        for r in range(rnd)
+        if (r % 2 == 0 and CAMEOS[r % len(CAMEOS)][0] == "PEACH")
+        or (r % 2 != 0 and (r * 7 + 3) % 7 == 0)
+    )
+    ogre_win = assist_on and c_name == "PEACH"
+    c_wins, p_win_cur = rnd - p_wins, ogre_win or ((not assist_on) and ((rnd * 7 + 3) % 7 == 0))
     ko, beam = ph >= 54, 32 <= ph < 54
     cx_bg = int(w * 0.14) if assist_on else int((w - 10) * (ph / 63.0))
     cy_bg = (h - 3 - len(c_grid)) if assist_on else (h - 8 - len(c_grid))
-    c_draw_bg = _ko_pose(c_grid) if (assist_on and ko) else c_grid
+    active_grid = OGRE_PEACH if (ogre_win and ph >= 36) else c_grid
+    c_draw_bg = _ko_pose(active_grid) if (assist_on and ko and not ogre_win) else active_grid
     for r_i, row in enumerate(c_draw_bg):
         for c_i, ch in enumerate(row):
             if ch != "." and 0 <= cy_bg + r_i < h and 0 <= cx_bg + c_i < w:
@@ -268,11 +275,16 @@ def arena_rows(
         y_base - c_jump,
         False,
     )
-    if assist_on and 24 <= ph < 46:
+    if ogre_win and 36 <= ph <= 40:
+        for dx in range(-4, 5):
+            for dy in range(-3, 4):
+                if 0 <= cx_bg + 5 + dx < w and 0 <= cy_bg + 5 + dy < h and abs(dx) + abs(dy) <= 4:
+                    cv[cy_bg + 5 + dy][cx_bg + 5 + dx] = "N_G" if (dx + ph) % 2 == 0 else "N_Y"
+    if assist_on and 24 <= ph < 52:
         ax = cx_bg + 10 + int(((ph - 24) / 39.0) * max(4, int(w * 0.60) - cx_bg - 10))
         for dx in range(-2, 3):
             if 0 <= ax + dx < w:
-                cv[cy_bg + 4][ax + dx] = f"N_{c_atk}"
+                cv[cy_bg + 4][ax + dx] = "N_G" if (ogre_win and ph >= 36) else f"N_{c_atk}"
     by = y_base + len(pika) // 2
     if beam or ko:
         clash = int(
