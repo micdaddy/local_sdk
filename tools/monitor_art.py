@@ -195,7 +195,7 @@ def arena_rows(
 ) -> tuple[list[str], str, tuple[int, int], str | None, bool]:
     stg = max(0, min(2, evo_stage))
     lbl, p_raw, c_raw = STAGES[stg]
-    w, h = max(42, cols - 4), 28 + stg * 2
+    w, h = max(42, cols - 4), 32
     cv = _build_forest(w, h, tick)
     rnd, ph = tick // 64, tick % 64
     c_ph, duck_hit = tick % 16, True
