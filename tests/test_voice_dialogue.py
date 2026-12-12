@@ -119,3 +119,10 @@ def test_run_tool_loop_three_strike_duplicate_breaker() -> None:
     reg = ToolRegistry([lambda: "ok"], names=["ping"])
     with pytest.raises(ToolLimitExceeded, match="aborted repeated duplicate tool call"):
         run_tool_loop(_LoopClient(), "loop", reg, max_steps=10)
+
+
+def test_workspace_registry_includes_run_ruff(tmp_path: Path) -> None:
+    from local_sdk.agent import build_workspace_registry
+
+    reg = build_workspace_registry(tmp_path)
+    assert "run_ruff" in reg

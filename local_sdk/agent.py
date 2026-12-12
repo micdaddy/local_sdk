@@ -13,8 +13,24 @@ from local_sdk.tools import ToolRegistry, stream_tool_loop
 
 _IGNORE_DIRS = {".git", "__pycache__", ".venv", "venv", ".pytest_cache", ".ruff_cache"}
 _BINARY_EXTS = {
-    ".gguf", ".bin", ".bundle", ".safetensors", ".onnx", ".pt", ".pth",
-    ".exe", ".dll", ".so", ".dylib", ".zip", ".tar", ".gz", ".mp4", ".wav", ".png", ".jpg"
+    ".gguf",
+    ".bin",
+    ".bundle",
+    ".safetensors",
+    ".onnx",
+    ".pt",
+    ".pth",
+    ".exe",
+    ".dll",
+    ".so",
+    ".dylib",
+    ".zip",
+    ".tar",
+    ".gz",
+    ".mp4",
+    ".wav",
+    ".png",
+    ".jpg",
 }
 
 
@@ -151,11 +167,25 @@ def build_workspace_registry(
             return f"=== STATUS ===\n{status}\n=== DIFF ===\n{diff[:20000]}"
         return subprocess.check_output(cmd, cwd=ws, text=True)
 
-    def run_verify(test_target: str = "") -> str:
+    def run_ruff(target: str = ".", fix: bool = False) -> str:
+        """Run ``python -m ruff check`` on *target* (optionally with ``--fix``)."""
+        safe = _resolve_safe(target) if target not in ("", ".") else ws
+        if safe is None:
+            return f"error: invalid path {target!r}"
+        rel = "." if safe == ws else str(safe.relative_to(ws))
+        cmd = [sys.executable, "-m", "ruff", "check"] + (["--fix"] if fix else []) + [rel]
+        proc = subprocess.run(cmd, cwd=ws, capture_output=True, text=True)
+        return f"$ ruff check {rel} (rc={proc.returncode})\n{proc.stdout}{proc.stderr}"[-12000:]
+
+    def run_verify(test_target: str = "", ruff_only: bool = False) -> str:
         """Run ruff check and pytest (optionally on one test path) to verify code health."""
         out: List[str] = []
-        pytest_cmd = ["pytest", "-q"] + ([test_target] if test_target else [])
-        for cmd in (["ruff", "check", "local_sdk", "tests"], pytest_cmd):
+        cmds = [[sys.executable, "-m", "ruff", "check", "local_sdk", "tests", "tools"]]
+        if not ruff_only and test_target.strip().lower() != "ruff":
+            cmds.append(
+                [sys.executable, "-m", "pytest", "-q"] + ([test_target] if test_target else [])
+            )
+        for cmd in cmds:
             proc = subprocess.run(cmd, cwd=ws, capture_output=True, text=True)
             out.append(f"$ {' '.join(cmd)} (rc={proc.returncode})\n{proc.stdout}{proc.stderr}")
             if proc.returncode != 0:
@@ -263,6 +293,7 @@ def build_workspace_registry(
         search_text,
         git_inspect,
         run_verify,
+        run_ruff,
         probe_media,
         index_media,
     ]
