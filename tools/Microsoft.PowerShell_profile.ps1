@@ -51,7 +51,7 @@ function clr {
 
     $pmap = @{}; foreach ($p in $all) { $pmap[[int]$p.ProcessId] = [int]$p.ParentProcessId }
     $keep = New-Object 'System.Collections.Generic.HashSet[int]'; $null = $keep.Add([int]$PID)
-    $workers = $all | Where-Object { $liveSet.Contains([int]$_.ProcessId) -or $_.Name -in @('node.exe','git.exe') -or ($_.Name -in @('powershell.exe','pwsh.exe') -and $_.CommandLine -match 'engine_monitor\.py' -and $_.CommandLine -notmatch 'Aider-Agent') }
+    $workers = $all | Where-Object { $liveSet.Contains([int]$_.ProcessId) -or $_.Name -in @('node.exe','git.exe') -or ($_.Name -in @('powershell.exe','pwsh.exe') -and $_.CommandLine -match '(-File|-Command|\.ps1)') }
     foreach ($w in $workers) {
         $c = [int]$w.ProcessId; while ($c -gt 0 -and $keep.Add($c) -and $pmap.ContainsKey($c)) { $c = $pmap[$c] }
     }
@@ -209,9 +209,7 @@ function qwen {
 
     $workDir = if ((Get-Location).Path -like "$sdkRoot*") { (Get-Location).Path } else { $sdkRoot }
     $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($PromptArgs -join ' ')))
-    $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; `$msg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$b64')); Write-Host '
-============================================================' -ForegroundColor DarkCyan; Write-Host '  THIS IS WHAT CAME IN THE INPUTS:' -ForegroundColor Cyan; ($msg -split '(?<=[.?!;])\s+') | Where-Object { $_.Trim() } | ForEach-Object { Write-Host ('   * ' + $_.Trim()) -ForegroundColor White }; Write-Host '============================================================
-' -ForegroundColor DarkCyan; & '$pyExe' -m local_sdk agent -m qwen3.5-9b --edit `$msg"
+    $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; `$msg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$b64')); & '$pyExe' -m local_sdk agent -m qwen3.5-9b --edit `$msg"
     Start-Process conhost.exe -ArgumentList @("powershell.exe", "-NoProfile", "-NoExit", "-Command", $cmd)
 }
 

@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -41,7 +42,7 @@ S = {
 L = threading.Lock()
 
 
-def gpu_loop():
+def gpu_loop(cols=64):
     cmd = [
         "nvidia-smi",
         "--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw",
@@ -78,7 +79,7 @@ def gpu_loop():
         time.sleep(1.0)
 
 
-def sse_loop():
+def sse_loop(cols=64):
     while True:
         try:
             req = urllib.request.Request(
@@ -115,8 +116,10 @@ def main():
     try:
         while True:
             with L:
+                cols, rows = shutil.get_terminal_size((64, 24))
                 act = S["w"] or (time.time() - S["act"]) < 2.2 or S["g"] > 35
-                art, lbl = arena_rows(tick, act, min(2, S["xp"] // 2))
+                art, lbl = arena_rows(tick, act, min(2, S["xp"] // 2), cols)
+                bw = max(16, cols - 28)
                 fr = min(1.0, S["tps"] / max(1.0, S["peak"]))
                 tag = (
                     "\x1b[1;38;2;255;23;68m\u26a1 BATTLE\x1b[0m"
@@ -130,10 +133,10 @@ def main():
                     ]
                     + art
                     + [
-                        f"  \x1b[38;2;0;229;255mGPU \x1b[0m [{bar_str(S['g'] / 100)}] {S['g']:3d}% {S['t']}\u00b0C {S['pw']:4.0f}W",  # noqa: E501
-                        f"  \x1b[38;2;255;224;0mVRAM\x1b[0m [{bar_str(S['vu'] / S['vt'])}] {S['vu']}/{S['vt']} MB",  # noqa: E501
-                        f"  \x1b[38;2;255;109;0mPROG\x1b[0m [{bar_str(S['p'])}] {S['p']:4.2f}",
-                        f"  \x1b[38;2;0;255;136mFLOW\x1b[0m [{bar_str(fr)}] {S['tps']:4.1f}/{S['peak']:4.1f} t/s",  # noqa: E501
+                        f"  \x1b[38;2;0;229;255mGPU \x1b[0m [{bar_str(S['g'] / 100, bw)}] {S['g']:3d}% {S['t']}\u00b0C {S['pw']:4.0f}W",  # noqa: E501
+                        f"  \x1b[38;2;255;224;0mVRAM\x1b[0m [{bar_str(S['vu'] / S['vt'], bw)}] {S['vu']}/{S['vt']} MB",  # noqa: E501
+                        f"  \x1b[38;2;255;109;0mPROG\x1b[0m [{bar_str(S['p'], bw)}] {S['p']:4.2f}",
+                        f"  \x1b[38;2;0;255;136mFLOW\x1b[0m [{bar_str(fr, bw)}] {S['tps']:4.1f}/{S['peak']:4.1f} t/s",  # noqa: E501
                     ]
                     + [f"  {x}" for x in S["logs"]]
                 )

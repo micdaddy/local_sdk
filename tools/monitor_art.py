@@ -135,7 +135,9 @@ def lerp(t):
     return STOPS[-1][1]
 
 
-def bar_str(ratio, w=22):
+def bar_str(ratio, w=None, cols=64):
+    if w is None:
+        w = max(16, cols - 28)
     n = int(round(max(0.0, min(1.0, ratio)) * w))
     return "".join(
         f"\x1b[38;2;{r};{g};{b}m\u2588\x1b[0m" if i < n else "\x1b[38;2;50;56;68m\u2591\x1b[0m"
@@ -145,13 +147,13 @@ def bar_str(ratio, w=22):
 
 def _build_forest(w: int, h: int, tick: int) -> list[list[str]]:
     cv = [["." for _ in range(w)] for _ in range(h)]
-    for tx in (3, 14, 27, 40, 51):
+    for tx in (w * 0.05, w * 0.18, w * 0.35, w * 0.5, w * 0.65):
         for dy in range(3, h - 5):
-            cv[dy][tx] = "B"
+            cv[dy][int(tx)] = "B"
         for ry, rad in [(0, 2), (1, 3), (2, 4), (3, 3)]:
             for dx in range(-rad, rad + 1):
-                if 0 <= tx + dx < w:
-                    cv[ry][tx + dx] = (
+                if 0 <= int(tx) + dx < w:
+                    cv[ry][int(tx) + dx] = (
                         "S"
                         if (dx + ry + tick // 6) % 3 == 0
                         else ("M" if (dx + ry) % 2 == 0 else "E")
@@ -172,16 +174,21 @@ def _stamp(cv: list[list[str]], grid: list[str], x0: int, y0: int, flip: bool) -
                 cv[y0 + r_i][x0 + c_i] = ch
 
 
-def arena_rows(tick: int, active: bool, evo_stage: int = 0) -> tuple[list[str], str]:
+def arena_rows(
+    tick: int, active: bool, evo_stage: int = 0, cols: int = 64
+) -> tuple[list[str], str]:
     stg = max(0, min(2, evo_stage))
     lbl, p_raw, c_raw = STAGES[stg]
-    w, h = 56, 16 + stg * 2
+    w = max(42, cols - 4)
+    h = 16 + stg * 2
     cv = _build_forest(w, h, tick)
     pika, char = [list(r) for r in p_raw], [list(r) for r in c_raw]
     fl_r = 4 if stg == 0 else (5 if stg == 1 else 8)
-    char[fl_r][16], char[fl_r][17] = [("L", "F"), ("F", "L"), ("G", "L")][tick % 3]
-    px = int(3 + 8 * (0.5 + 0.5 * math.sin(tick * (0.14 if active else 0.05))))
-    cx = int(35 - 8 * (0.5 + 0.5 * math.cos(tick * (0.12 if active else 0.045))))
+    char[fl_r][int(w * 0.28)], char[fl_r][int(w * 0.32)] = [("L", "F"), ("F", "L"), ("G", "L")][
+        tick % 3
+    ]
+    px = int(w * 0.05 + 0.08 * w * (0.5 + 0.5 * math.sin(tick * (0.14 if active else 0.05))))
+    cx = int(w * 0.35 - 0.08 * w * (0.5 + 0.5 * math.cos(tick * (0.12 if active else 0.045))))
     y_base = h - 3 - len(pika)
     _stamp(
         cv,
@@ -198,10 +205,11 @@ def arena_rows(tick: int, active: bool, evo_stage: int = 0) -> tuple[list[str], 
         math.sin(tick * (0.12 if active else 0.045)) > 0,
     )
     if active:
+        span = max(4, cx - px - 17)
         bx = (
-            (px + 17 + int(((tick % 10) / 9.0) * max(4, cx - px - 17)))
+            (px + 17 + int(((tick % 10) / 9.0) * span))
             if (tick // 10) % 2 == 0
-            else (cx - 1 - int(((tick % 10) / 9.0) * max(4, cx - px - 17)))
+            else (cx - 1 - int(((tick % 10) / 9.0) * span))
         )
         for dx in range(-2, 3):
             if 0 <= bx + dx < w:
