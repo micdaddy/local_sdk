@@ -191,6 +191,7 @@ def arena_rows(
     lbl, p_raw, c_raw = STAGES[stg]
     w, h = max(42, cols - 4), 20 + stg * 2
     cv = _build_forest(w, h, tick)
+    rnd, ph = tick // 64, tick % 64
     assist_on = False
     duck = [
         ["." if ch == "." else (f"N_{ch}" if assist_on else f"B_{ch}") for ch in r]
@@ -223,7 +224,6 @@ def arena_rows(
     pika, char = [list(r) for r in p_raw], [list(r) for r in c_raw]
     fl_r = 4 if stg == 0 else (5 if stg == 1 else 8)
     char[fl_r][16], char[fl_r][17] = [("L", "F"), ("F", "L"), ("G", "L")][tick % 3]
-    rnd, ph = tick // 64, tick % 64
     p_wins = sum(1 for r in range(rnd) if ((r * 7 + 3) % 5) in (0, 2, 4))
     c_wins, p_win_cur = rnd - p_wins, ((rnd * 7 + 3) % 5) in (0, 2, 4)
     ko, beam = ph >= 54, 32 <= ph < 54
