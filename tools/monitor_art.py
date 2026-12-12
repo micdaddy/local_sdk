@@ -238,7 +238,7 @@ def arena_rows(
     ogre_win = assist_on and c_name == "PEACH"
     c_wins, p_win_cur = rnd - p_wins, ogre_win
     ko, beam = ph >= 54, 32 <= ph < 54
-    cx_bg = int(w * 0.14) if assist_on else int((w - 10) * (ph / 63.0))
+    cx_bg = min(int(w * 0.44), int(w * 0.14) if assist_on else int((w - 10) * (ph / 63.0)))
     cy_bg = (h - 3 - len(c_grid)) if assist_on else (h - 4 - len(c_grid))
     active_grid = PRINCESS_SHREK if (ogre_win and ph >= 36) else c_grid
     c_draw_bg = _ko_pose(active_grid) if (assist_on and ko and not ogre_win) else active_grid
@@ -252,8 +252,8 @@ def arena_rows(
     fl_r = 4 if stg == 0 else (5 if stg == 1 else 8)
     char[fl_r][16], char[fl_r][17] = [("L", "F"), ("F", "L"), ("G", "L")][tick % 3]
     spd = 0.26 if active else 0.18
-    px = int(w * 0.04 + w * 0.26 * (0.5 + 0.5 * math.sin(tick * spd)))
-    cx = int(w * 0.60 + w * 0.24 * (0.5 + 0.5 * math.cos(tick * (spd * 0.92))))
+    cx = int(w * 0.66 + w * 0.16 * (0.5 + 0.5 * math.cos(tick * (spd * 0.92))))
+    px = min(cx - 19, int(w * 0.04 + w * 0.28 * (0.5 + 0.5 * math.sin(tick * spd))))
     jump = (
         4
         if (16 <= ph < 32 and ph % 4 in (1, 2))
