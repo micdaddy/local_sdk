@@ -201,25 +201,24 @@ def arena_rows(
     w, h = max(42, cols - 4), 32
     cv = _build_forest(w, h, tick)
     rnd, ph = tick // 64, tick % 64
-    d_ph, target_d = tick % 8, (tick // 8) % 3
-    hit_x, hit_y = int(w * 0.32), 2
     max_dx = max(16, int(w * 0.48))
-    for d_i, (y_base_d, x_off) in enumerate([(1, 0.0), (3, 0.14), (2, 0.07)]):
-        local_ph = (tick + d_i * 16) % 24
-        fly_t = min(12, local_ph) / 12.0
-        dx0 = int(max_dx * (x_off + 0.72 * fly_t))
+    aa_shots: list[tuple[int, int, bool]] = []
+    for d_i, (y_base_d, x_off) in enumerate([(1, 0.0), (3, 0.12), (2, 0.06)]):
+        local_ph = (tick + d_i * 6) % 18
+        fly_t = min(9, local_ph) / 9.0
+        dx0 = int(max_dx * (x_off + 0.74 * fly_t))
         dy0 = y_base_d + ((tick + d_i) // 2) % 2
-        if d_i == target_d and d_ph <= 4:
-            hit_x, hit_y = dx0 + 4, dy0 + 2
-        if local_ph in (12, 13, 14):
+        if 6 <= local_ph <= 10:
+            aa_shots.append((dx0 + 4, dy0 + 2, local_ph))
+        if 9 <= local_ph <= 11:
             raw_d = DUCK_SHOT
-        elif local_ph >= 15:
+        elif local_ph >= 12:
             raw_d = DUCK_FALL
-            dy0 = min(h - 4, dy0 + int(((local_ph - 14) / 9.0) * (h - 4 - dy0)))
+            dy0 = min(h - 4, dy0 + int(((local_ph - 11) / 6.0) * (h - 4 - dy0)))
         else:
             raw_d = DUCK_FRAMES[(tick + d_i) % 2]
         duck = [["." if ch == "." else f"N_{ch}" for ch in r] for r in raw_d]
-        max_y = (h - 4) if local_ph >= 20 else h
+        max_y = (h - 4) if local_ph >= 15 else h
         for r_i, row in enumerate(duck):
             for c_i, ch in enumerate(row):
                 if ch != "." and 0 <= dy0 + r_i < max_y and 0 <= dx0 + c_i < w:
@@ -343,15 +342,15 @@ def arena_rows(
         for dx in range(-2, 3):
             if 0 <= bx + dx < w:
                 cv[by][bx + dx] = ("W" if ph >= 16 else "T") if p_atk else "F"
-    if 0 <= d_ph <= 4:
-        t_prog = min(1.0, d_ph / 3.0)
-        ax_d, ay_d = int(cx + (hit_x - cx) * t_prog), int(y_base + (hit_y - y_base) * t_prog)
-        rad_a = 3 if d_ph >= 3 else 1
+    for tx_d, ty_d, l_ph in aa_shots:
+        t_prog = min(1.0, (l_ph - 6) / 3.0)
+        ax_d, ay_d = int(cx + (tx_d - cx) * t_prog), int(y_base + (ty_d - y_base) * t_prog)
+        rad_a = 3 if l_ph >= 9 else 1
         for dx in range(-rad_a, rad_a + 1):
             for dy in range(-2, 3):
                 if 0 <= ax_d + dx < w and 0 <= ay_d + dy < h and abs(dx) + abs(dy) <= rad_a:
                     cv[ay_d + dy][ax_d + dx] = (
-                        "W" if (d_ph >= 3 and dx == 0) else ("L" if (dx + tick) % 2 == 0 else "F")
+                        "W" if (l_ph >= 9 and dx == 0) else ("L" if (dx + tick) % 2 == 0 else "F")
                     )
     out = []
     for y in range(0, h, 2):
