@@ -306,7 +306,7 @@ python -m local_sdk media probe demo.mp4
 python -m local_sdk media ingest demo.mp4 --interval 10
 ```
 
-Includes optional local `whisper` audio transcription (`transcribe_audio`), and auto-registers `probe_media` and `index_media` in `build_workspace_registry()`.
+Includes optional local `whisper` audio transcription (`transcribe_audio`), and auto-registers `probe_media` and `index_media` in `build_workspace_registry`().
 
 ## MCP (Model Context Protocol)
 
@@ -536,7 +536,7 @@ This repository includes zero-dependency cross-platform utilities (`tools/ai_too
 ## License
 This project is licensed under the [MIT License](LICENSE).
 
-## Playwright + Gemma-4 Visual Critique (	ools/visual_critique.py)
+## Playwright + Gemma-4 Visual Critique (tools/visual_critique.py)
 
 Capture desktop (1440x900) and mobile (390x844) screenshots via portable Playwright and run automated Gemma-4 UI critique:
 
@@ -544,4 +544,4 @@ Capture desktop (1440x900) and mobile (390x844) screenshots via portable Playwri
 python tools/visual_critique.py http://127.0.0.1:8090 --viewport both
 ```
 
-uild_workspace_registry() also auto-registers the isual_critique(url, focus="", viewport="both") tool whenever 	ools/visual_critique.py is available.
+`build_workspace_registry()` also auto-registers the `visual_critique(url, focus="", viewport="both")` tool whenever `tools/visual_critique.py` is available.
