@@ -207,11 +207,14 @@ def arena_rows(
         [(1.0, 1, False), (1.35, 3, True), (0.8, 2, False)]
     ):
         pos_f = (
-            ((tick - (c_ph - 4 if (d_i == 0 and c_ph >= 5) else 0)) * spd_d + d_i * 19)
-            % max(20, w - 8)
-        ) / max(19, w - 9)
-        dx0 = int((w - 10) * (1.0 - pos_f if rev else pos_f))
-        dy0 = y_base_d + ((tick + d_i * 3) // 3) % 2
+            (((tick * spd_d + d_i * 19) % max(20, w - 8)) / max(19, w - 9))
+            if d_i != 0
+            else min(0.92, (min(4, c_ph) / 11.0) + ((tick // 16) * 0.21) % 0.62)
+        )
+        dx0, dy0 = (
+            min(int(w * 0.56), int((w - 10) * (1.0 - pos_f if rev else pos_f))),
+            y_base_d + ((tick + d_i * 3) // 3) % 2,
+        )
         if d_i == 0:
             hit_x, hit_y = dx0 + 4, dy0 + 2
             raw_d = (
@@ -220,13 +223,13 @@ def arena_rows(
                 else (DUCK_FALL if c_ph >= 8 else DUCK_FRAMES[(tick // 2) % 2])
             )
             if c_ph >= 8:
-                dy0 = min(h - 7, dy0 + int(((c_ph - 7) / 8.0) * (h - 8 - dy0)))
+                dy0 = min(h - 4, dy0 + int(((c_ph - 7) / 6.0) * (h - 4 - dy0)))
         else:
             raw_d = DUCK_FRAMES[((tick + d_i) // 2) % 2]
         duck = [["." if ch == "." else f"N_{ch}" for ch in (r[::-1] if rev else r)] for r in raw_d]
+        max_y = (h - 4) if (d_i == 0 and duck_hit and c_ph >= 12) else h
         for r_i, row in enumerate(duck):
             for c_i, ch in enumerate(row):
-                max_y = (h - 4) if (d_i == 0 and duck_hit and c_ph >= 12) else h
                 if ch != "." and 0 <= dy0 + r_i < max_y and 0 <= dx0 + c_i < w:
                     cv[dy0 + r_i][dx0 + c_i] = ch
     c_name, c_atk, c_grid, ogre_win = _round_event(rnd)
@@ -237,9 +240,9 @@ def arena_rows(
     ko, beam = ph >= 54, 32 <= ph < 54
     target_bg = max(1, int(w * 0.04))
     cx_bg = int(-10 + (target_bg + 10) * min(1.0, ph / 16.0))
-    cy_bg = _ground_y(c_draw_bg, h - 3)
     active_grid = PRINCESS_SHREK if (ogre_win and ph >= 34) else c_grid
     c_draw_bg = _ko_pose(active_grid) if (assist_on and ko and not ogre_win) else active_grid
+    cy_bg = _ground_y(c_draw_bg, h - 3)
     for sx in range(max(0, cx_bg + 1), min(w, cx_bg + len(c_draw_bg[0]) - 1)):
         cv[h - 2][sx] = "B"
     for r_i, row in enumerate(c_draw_bg):
@@ -266,33 +269,41 @@ def arena_rows(
         if (16 <= ph < 32 and ph % 4 in (2, 3))
         else (2 if (ko and not p_win_cur and ph % 2 == 0) else 0)
     )
+    p_spr = _ko_pose(p_raw) if (ko and not p_win_cur) else ["".join(r) for r in pika]
+    c_spr = _ko_pose(c_raw) if (ko and p_win_cur) else ["".join(r) for r in char]
+    y_base = _ground_y(p_spr, h - 3)
     if ph < 16 and ph % 2 == 0:
-        for gx in range(max(0, px - 5), px):
-            cv[y_base + len(pika) - 3][gx] = "L"
-    _stamp(
-        cv,
-        _ko_pose(p_raw) if (ko and not p_win_cur) else ["".join(r) for r in pika],
-        px,
-        y_base - jump,
-        False,
-    )
-    _stamp(
-        cv,
-        _ko_pose(c_raw) if (ko and p_win_cur) else ["".join(r) for r in char],
-        cx,
-        y_base - c_jump,
-        False,
-    )
+        for gx in range(max(0, px - (4 + stg * 3)), px):
+            for gy in range(0, stg + 1):
+                cv[max(0, y_base + len(pika) - 3 - gy * 2)][gx] = (
+                    "T" if (stg == 2 and gy > 0) else "L"
+                )
+    _stamp(cv, p_spr, px, y_base - jump, False)
+    _stamp(cv, c_spr, cx, _ground_y(c_spr, h - 3) - c_jump, False)
     if ogre_win and 26 <= ph <= 42:
         for dx in range(-4, 5):
             for dy in range(-3, 4):
-                if 0 <= cx_bg + 5 + dx < w and 0 <= cy_bg + 5 + dy < h and abs(dx) + abs(dy) <= 4:
-                    cv[cy_bg + 5 + dy][cx_bg + 5 + dx] = "N_G" if (dx + ph) % 2 == 0 else "N_Y"
+                if (
+                    0 <= cx_bg + 5 + dx < w
+                    and 0 <= cy_bg + 5 + dy < h
+                    and abs(dx) + abs(dy) <= (2 if ph < 36 else 5)
+                ):
+                    cv[cy_bg + 5 + dy][cx_bg + 5 + dx] = (
+                        "N_W"
+                        if (ph in (35, 36) and dx == 0)
+                        else ("N_G" if (dx + ph) % 2 == 0 else "N_Y")
+                    )
     if assist_on and 24 <= ph < 52:
         ax = cx_bg + 10 + int(((ph - 24) / 39.0) * max(4, int(w * 0.60) - cx_bg - 10))
-        for dx in range(-2, 3):
-            if 0 <= ax + dx < w:
-                cv[cy_bg + 4][ax + dx] = "N_G" if (ogre_win and ph >= 36) else f"N_{c_atk}"
+        b_span = 4 if (ogre_win and ph >= 36) else 2
+        for dx in range(-b_span, b_span + 1):
+            for dy_a in (-1, 0, 1) if (ogre_win and ph >= 36) else (0,):
+                if 0 <= ax + dx < w and 0 <= cy_bg + 4 + dy_a < h:
+                    cv[cy_bg + 4 + dy_a][ax + dx] = (
+                        ("N_W" if dy_a == 0 and dx == 0 else "N_G")
+                        if (ogre_win and ph >= 36)
+                        else f"N_{c_atk}"
+                    )
     by = y_base + len(pika) // 2
     if beam or ko:
         clash = int(
@@ -313,10 +324,11 @@ def arena_rows(
                         if (stg == 2 and dy_p == 0 and (x + tick) % 3 == 0)
                         else ("T" if (x + tick + dy_p) % 2 == 0 else "Y")
                     )
-            if (x + tick) % 3 == 0:
+            if (x + tick) % 3 == 0 and by - 1 >= 0:
                 cv[by - 1][x] = "L"
         for x in range(max(0, clash), min(w, cx)):
-            for dy_b in (-1, 0, 1) if assist_on else (0,):
+            b_h = max(stg, 1 if assist_on else 0)
+            for dy_b in range(-b_h, b_h + 1):
                 if 0 <= by + dy_b < h:
                     cv[by + dy_b][x] = "F" if (x + tick + dy_b) % 2 == 0 else "G"
             if (x + tick) % 3 == 0 and by - 2 >= 0:
