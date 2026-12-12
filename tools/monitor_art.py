@@ -153,7 +153,7 @@ def _build_forest(w: int, h: int, tick: int) -> list[list[str]]:
     for tx in range(3, w - 2, max(10, w // 5)):
         for dy in range(4, h - 5):
             cv[dy][tx] = "B"
-        for ry, rad in [(1, 2), (2, 4), (3, 5), (4, 4), (5, 3)]:
+        for ry, rad in [(1, 2), (2, 4), (3, 5), (4, 6), (5, 5), (6, 3)]:
             for dx in range(-rad, rad + 1):
                 if 0 <= tx + dx < w:
                     cv[ry][tx + dx] = (
@@ -191,7 +191,7 @@ def arena_rows(
 ) -> tuple[list[str], str, tuple[int, int], str | None, bool]:
     stg = max(0, min(2, evo_stage))
     lbl, p_raw, c_raw = STAGES[stg]
-    w, h = max(42, cols - 4), 24 + stg * 2
+    w, h = max(42, cols - 4), 28 + stg * 2
     cv = _build_forest(w, h, tick)
     rnd, ph = tick // 64, tick % 64
     c_ph, duck_hit = tick % 16, ((tick // 16) % 3 != 2)
@@ -234,9 +234,11 @@ def arena_rows(
     c_wins, p_win_cur = rnd - p_wins, ogre_win or ((not assist_on) and ((rnd * 7 + 3) % 7 == 0))
     ko, beam = ph >= 54, 32 <= ph < 54
     cx_bg = int(w * 0.14) if assist_on else int((w - 10) * (ph / 63.0))
-    cy_bg = (h - 3 - len(c_grid)) if assist_on else (h - 8 - len(c_grid))
+    cy_bg = (h - 3 - len(c_grid)) if assist_on else (h - 4 - len(c_grid))
     active_grid = OGRE_PEACH if (ogre_win and ph >= 36) else c_grid
     c_draw_bg = _ko_pose(active_grid) if (assist_on and ko and not ogre_win) else active_grid
+    for sx in range(max(0, cx_bg + 1), min(w, cx_bg + len(c_draw_bg[0]) - 1)):
+        cv[min(h - 1, cy_bg + len(c_draw_bg))][sx] = "K"
     for r_i, row in enumerate(c_draw_bg):
         for c_i, ch in enumerate(row):
             if ch != "." and 0 <= cy_bg + r_i < h and 0 <= cx_bg + c_i < w:

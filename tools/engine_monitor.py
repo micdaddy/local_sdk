@@ -145,7 +145,7 @@ def main():
             sys.stdout.write(
                 "\x1b[H"
                 + "\n".join(
-                    f"{ln}\x1b[K" for ln in (out + [""] * max(25, rows - 1))[: max(25, rows - 1)]
+                    f"{ln}\x1b[K" for ln in (out + [""] * max(27, rows - 1))[: max(27, rows - 1)]
                 )
             )
             sys.stdout.flush()
