@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta name="color-scheme" content="dark">
@@ -66,8 +66,8 @@ th{color:var(--dim);font-weight:600}
 #events .e-tool_result{color:var(--dim)}
 #events .e-error{color:var(--red)}
 #events .e-step_start,#events .e-step_done{color:var(--green)}
-#events .e-step_start::before{content:"▶ ";color:var(--green)}
-#events .e-step_done::before{content:"✓ ";color:var(--green)}
+#events .e-step_start::before{content:"â–¶ ";color:var(--green)}
+#events .e-step_done::before{content:"âœ“ ";color:var(--green)}
 .diffcard{background:#0d1117;border:1px solid var(--border);border-radius:6px;margin:4px 0;padding:6px 8px;font-family:var(--mono);font-size:12px;overflow-x:auto}
 .diffcard .d-name{color:var(--accent);margin-bottom:4px}
 .diffcard .d-add{color:var(--green)}
@@ -296,7 +296,7 @@ function renderCheckpointInspector(c){
   const stepsBox=$("ci-steps");stepsBox.innerHTML="";
   for(const s of (c.completed_steps||[])){
     const el=document.createElement("span");el.className="ci-step";
-    el.innerHTML="<b>#"+esc(s.id)+"</b> "+esc(s.worker)+" — "+esc(s.task)+
+    el.innerHTML="<b>#"+esc(s.id)+"</b> "+esc(s.worker)+" â€” "+esc(s.task)+
       " <span title=\""+esc(s.output_preview||"")+"\">["+esc(s.status||"")+"]</span>";
     stepsBox.appendChild(el);
   }
@@ -314,7 +314,7 @@ async function refreshCheckpoints(){
     for(const c of (data.checkpoints||[])){
       ckptIndex[c.path]=c;
       const o=document.createElement("option");o.value=c.path;
-      o.textContent=c.name+" — "+(c.goal||"(no goal)")+" ("+(c.completed_steps||[]).length+" done)";
+      o.textContent=c.name+" â€” "+(c.goal||"(no goal)")+" ("+(c.completed_steps||[]).length+" done)";
       sel.appendChild(o);
     }
     if(prev)sel.value=prev;
@@ -571,5 +571,6 @@ async function pollTelemetry(){
 pollTelemetry();
 setInterval(pollTelemetry,1500);
 </script>
-</body>
+<script>window.addEventListener("DOMContentLoaded",()=>{const q=new URLSearchParams(location.search).get("q");const el=document.getElementById("prompt");if(q&&el){el.value=q;history.replaceState(null,"",location.pathname);setTimeout(()=>{if(typeof run==="function")run()},250)}});</script></body>
 </html>
+

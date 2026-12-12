@@ -1,0 +1,10 @@
+﻿<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+body{margin:0;padding:10px;width:350px;background:#1e1f22;color:#eee;font-family:system-ui,sans-serif}.row{display:flex;gap:6px}
+select,input,button{background:#2b2d31;color:#fff;border:1px solid #3f4147;border-radius:6px;padding:8px;font-size:13px}
+input{flex:1;outline:none}input:focus,select:focus{border-color:#ff5500}button{background:#ff5500;border:none;font-weight:600;cursor:pointer;padding:8px 12px}.hint{margin-top:6px;font-size:11px;color:#949ba4}
+</style></head><body><form id="form" class="row"><select id="engine">
+<option value="local">Local AI SDK</option><option value="brave">Brave</option><option value="google">Google</option>
+<option value="ddg">DuckDuckGo</option><option value="wiki">Wikipedia</option><option value="reddit">Reddit</option>
+<option value="yt">YouTube</option><option value="gh">GitHub</option>
+</select><input id="query" type="text" placeholder="Search..." autofocus required><button type="submit">Go</button></form>
+<div class="hint">Enter = current tab &bull; Ctrl+Enter = new tab &bull; Alt+S = open</div><script src="popup.js"></script></body></html>

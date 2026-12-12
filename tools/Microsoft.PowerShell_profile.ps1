@@ -784,3 +784,21 @@ Current repo status: $st
     Set-Clipboard -Value $txt
     Write-Host "Copied new-tab bootstrap prompt to clipboard! Paste it into any new tab." -ForegroundColor Cyan
 }
+function steam-deals { & (Join-Path $PSScriptRoot 'Get-SteamDeals.ps1') }
+
+
+function Start-SdkUI {
+  param([switch]$Open)
+  $s = Get-PSDrive -PSProvider FileSystem | ForEach-Object { Join-Path "$($_.Name):\" "_LOCAL_AI_SDK" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+  $p = @((Join-Path $s ".venv\Scripts\python.exe"), (Join-Path $s "venv\Scripts\python.exe"), "python") | Where-Object { $_ -eq "python" -or (Test-Path $_) } | Select-Object -First 1
+  $u = "http://" + "127.0.0." + "1:80" + "90/"
+  if (-not (Get-NetTCPConnection -LocalPort 8090 -State Listen -ErrorAction SilentlyContinue)) {
+    Start-Process -FilePath $p -ArgumentList "-m local_sdk ui --port 8090 --no-browser" -WorkingDirectory $s -WindowStyle Minimized
+    Start-Sleep -Milliseconds 800
+    Write-Host "Started local_sdk UI on $u" -ForegroundColor Green
+  } else { Write-Host "local_sdk UI already listening on 8090" -ForegroundColor Cyan }
+  if ($Open) {
+    $b = @("$env:ProgramFiles\BraveSoftware\Brave-Browser\Application\brave.exe","${env:ProgramFiles(x86)}\BraveSoftware\Brave-Browser\Application\brave.exe","$env:LocalAppData\BraveSoftware\Brave-Browser\Application\brave.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if ($b) { Start-Process $b $u }
+  }
+}
