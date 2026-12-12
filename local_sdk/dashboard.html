@@ -106,7 +106,7 @@ textarea{width:100%;background:#0d1117;color:var(--text);border:1px solid var(--
 <header>
   <h1>local_sdk</h1>
   <span class="badge" id="health">checking&hellip;</span>
-  <span class="badge" id="baseurl"></span>
+  <span class="badge" id="baseurl"></span><a class="badge" href="http://127.0.0.1:8080" target="_blank" style="text-decoration:none;color:var(--accent)">Router :8080 &#8599;</a>
 </header>
 <main>
   <section>
@@ -186,6 +186,8 @@ textarea{width:100%;background:#0d1117;color:var(--text);border:1px solid var(--
     <table id="steps"><thead><tr><th>step</th><th>worker</th><th>model</th><th>ms</th><th>tok/s</th><th>prompt</th><th>compl</th><th>total</th><th>tools</th></tr></thead><tbody></tbody></table>
     <div id="events" style="margin-top:10px"></div>
     <div id="diff-container" style="margin-top:10px"></div>
+    <h3 style="margin:12px 0 6px;font-size:12px;color:var(--dim)">Live Router (:8080) Activity</h3>
+    <pre id="router-logs" style="margin:0;padding:8px;background:#0d1117;border:1px solid var(--border);border-radius:6px;font:11px var(--mono);max-height:130px;overflow:auto;color:var(--dim)"></pre>
   </section>
 </main>
 <script>
@@ -492,6 +494,7 @@ async function pollTelemetry(){
         $("s-total").textContent=inf.total_tokens;
         $("s-latency").textContent=inf.latency_ms;
       }
+      if(inf.recent_logs&&inf.recent_logs.length){$("router-logs").textContent=inf.recent_logs.join("\n");}
       if(inf.active_model){
         $("baseurl").textContent="http://localhost:8080/v1 ["+inf.active_model+"]";
       }

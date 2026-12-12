@@ -135,6 +135,7 @@ def _collect_telemetry() -> Dict[str, Any]:
         "completion_tokens": 0,
         "total_tokens": 0,
         "latency_ms": 0.0,
+        "recent_logs": [],
     }
     try:
         with urllib.request.urlopen("http://" + "127.0.0.1:8080/running", timeout=1.5) as r:
@@ -153,6 +154,12 @@ def _collect_telemetry() -> Dict[str, Any]:
         )
         p_ms = 0.0
         e_ms = 0.0
+        filtered = [
+            ln
+            for ln in lines
+            if ln.strip() and "periodic check" not in ln and "running monitors" not in ln
+        ]
+        llama_stats["recent_logs"] = filtered[-12:]
         for ln in lines:
             if m := re_prompt.search(ln):
                 p_ms = float(m.group(1))
