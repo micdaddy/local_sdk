@@ -1,6 +1,9 @@
 import math
 
+from nes_cameos import CAMEOS, NES_PAL
+
 PAL = {
+    **{f"N_{k}": v for k, v in NES_PAL.items()},
     ".": None,
     "K": (22, 24, 30),
     "Y": (255, 224, 0),
@@ -214,6 +217,22 @@ def arena_rows(
             cv[y_base + 5][bx + dx] = "W" if (ko and dx == 0) else ("T" if p_atk else "F")
             if ko and abs(dx) < 3 and y_base + 4 >= 0:
                 cv[y_base + 4][bx + dx] = "L" if p_atk else "G"
+    cameo_name, assist_on = None, False
+    if rnd % 2 == 1:
+        c_name, c_atk, c_grid = CAMEOS[(rnd // 2) % len(CAMEOS)]
+        cameo_name, assist_on = c_name, (rnd % 4 == 1)
+        prefixed = [["." if ch == "." else f"N_{ch}" for ch in r] for r in c_grid]
+        cx_bg = int(w * 0.14) if assist_on else int((w - 10) * (ph / 31.0))
+        cy_bg = (h - 3 - len(prefixed)) if assist_on else (h - 5 - len(prefixed))
+        for r_i, row in enumerate(prefixed):
+            for c_i, ch in enumerate(row):
+                if ch != "." and 0 <= cy_bg + r_i < h and 0 <= cx_bg + c_i < w:
+                    cv[cy_bg + r_i][cx_bg + c_i] = ch
+        if assist_on and ph >= 12:
+            ax = cx_bg + 10 + int(((ph - 12) / 19.0) * max(4, cx - cx_bg - 10))
+            for dx in range(-2, 3):
+                if 0 <= ax + dx < w:
+                    cv[cy_bg + 4][ax + dx] = f"N_{c_atk}"
     out = []
     for y in range(0, h, 2):
         ln = []
@@ -228,4 +247,4 @@ def arena_rows(
             else:
                 ln.append(" ")
         out.append("  " + "".join(ln))
-    return out, lbl, (p_wins, c_wins)
+    return out, lbl, (p_wins, c_wins), cameo_name, assist_on
