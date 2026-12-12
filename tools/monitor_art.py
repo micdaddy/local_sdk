@@ -219,7 +219,8 @@ def arena_rows(
         duck = [["." if ch == "." else f"N_{ch}" for ch in (r[::-1] if rev else r)] for r in raw_d]
         for r_i, row in enumerate(duck):
             for c_i, ch in enumerate(row):
-                if ch != "." and 0 <= dy0 + r_i < h and 0 <= dx0 + c_i < w:
+                max_y = (h - 4) if (d_i == 0 and c_ph >= 12) else h
+                if ch != "." and 0 <= dy0 + r_i < max_y and 0 <= dx0 + c_i < w:
                     cv[dy0 + r_i][dx0 + c_i] = ch
     c_name, c_atk, c_grid = CAMEOS[rnd % len(CAMEOS)]
     cameo_name, assist_on = c_name, (rnd % 2 == 0)
