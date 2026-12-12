@@ -204,10 +204,10 @@ def arena_rows(
     rnd, ph = tick // 64, tick % 64
     max_dx = max(16, int(w * 0.48))
     aa_shots: list[tuple[int, int, bool]] = []
-    for d_i, (y_base_d, x_off) in enumerate([(1, 0.0), (3, 0.12), (2, 0.06)]):
+    for d_i, (y_base_d, x_off) in enumerate([(1, 0.0), (3, 0.0), (2, 0.0)]):
         local_ph = (tick + d_i * 6) % 18
         fly_t = min(9, local_ph) / 9.0
-        dx0 = int(max_dx * (x_off + 0.74 * fly_t))
+        dx0 = int(-10 + (max_dx * 0.78 + 10) * fly_t)
         dy0 = y_base_d + ((tick + d_i) // 2) % 2
         if 6 <= local_ph <= 10:
             aa_shots.append((dx0 + 4, dy0 + 2, local_ph))
@@ -231,12 +231,19 @@ def arena_rows(
     c_wins, p_win_cur = rnd - p_wins, ogre_win
     ko, beam = ph >= 54, 32 <= ph < 54
     target_bg = max(1, int(w * 0.04))
-    cx_bg = int(-10 + (target_bg + 10) * min(1.0, ph / 16.0))
     active_grid = PRINCESS_SHREK if (ogre_win and ph >= 34) else c_grid
     c_draw_bg = _ko_pose(active_grid) if (assist_on and ko and not ogre_win) else active_grid
-    cy_bg = _ground_y(c_draw_bg, h - 3)
-    for sx in range(max(0, cx_bg + 1), min(w, cx_bg + len(c_draw_bg[0]) - 1)):
-        cv[h - 2][sx] = "B"
+    ground_bg = _ground_y(c_draw_bg, h - 3)
+    if c_name == "PEACH":
+        float_t = min(1.0, ph / 16.0)
+        cx_bg = target_bg + (int(2 * math.sin(ph * 0.65)) if ph < 16 else 0)
+        cy_bg = int(-12 + (ground_bg + 12) * float_t)
+    else:
+        cx_bg = int(-12 + (target_bg + 12) * min(1.0, ph / 15.0))
+        cy_bg = ground_bg
+    if cy_bg >= ground_bg - 1:
+        for sx in range(max(0, cx_bg + 1), min(w, cx_bg + len(c_draw_bg[0]) - 1)):
+            cv[h - 2][sx] = "B"
     for r_i, row in enumerate(c_draw_bg):
         for c_i, ch in enumerate(row):
             if ch != "." and 0 <= cy_bg + r_i < h and 0 <= cx_bg + c_i < w:
