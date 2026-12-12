@@ -125,15 +125,15 @@ def main():
                 )
                 out = (
                     [
-                        f"\x1b[1;38;2;255;224;0m\u26a1 {lbl}\x1b[0m  \x1b[1;36m[:8080]\x1b[0m {tag}",
-                        f"\x1b[90m  Model:\x1b[0m \x1b[1;37m{S['m']}\x1b[0m  \x1b[90mSpeed:\x1b[0m \x1b[1;38;2;0;255;136m{S['tps']:5.1f} tok/s\x1b[0m",
+                        f"\x1b[1;38;2;255;224;0m\u26a1 {lbl}\x1b[0m  \x1b[1;36m[:8080]\x1b[0m {tag}",  # noqa: E501
+                        f"\x1b[90m  Model:\x1b[0m \x1b[1;37m{S['m']}\x1b[0m  \x1b[90mSpeed:\x1b[0m \x1b[1;38;2;0;255;136m{S['tps']:5.1f} tok/s\x1b[0m",  # noqa: E501
                     ]
                     + art
                     + [
-                        f"  \x1b[38;2;0;229;255mGPU \x1b[0m [{bar_str(S['g'] / 100)}] {S['g']:3d}% {S['t']}\u00b0C {S['pw']:4.0f}W",
-                        f"  \x1b[38;2;255;224;0mVRAM\x1b[0m [{bar_str(S['vu'] / S['vt'])}] {S['vu']}/{S['vt']} MB",
+                        f"  \x1b[38;2;0;229;255mGPU \x1b[0m [{bar_str(S['g'] / 100)}] {S['g']:3d}% {S['t']}\u00b0C {S['pw']:4.0f}W",  # noqa: E501
+                        f"  \x1b[38;2;255;224;0mVRAM\x1b[0m [{bar_str(S['vu'] / S['vt'])}] {S['vu']}/{S['vt']} MB",  # noqa: E501
                         f"  \x1b[38;2;255;109;0mPROG\x1b[0m [{bar_str(S['p'])}] {S['p']:4.2f}",
-                        f"  \x1b[38;2;0;255;136mFLOW\x1b[0m [{bar_str(fr)}] {S['tps']:4.1f}/{S['peak']:4.1f} t/s",
+                        f"  \x1b[38;2;0;255;136mFLOW\x1b[0m [{bar_str(fr)}] {S['tps']:4.1f}/{S['peak']:4.1f} t/s",  # noqa: E501
                     ]
                     + [f"  {x}" for x in S["logs"]]
                 )

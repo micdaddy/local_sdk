@@ -62,7 +62,8 @@ def test_thinking_equalizer_step_and_pulse() -> None:
     eq.pulse(tokens=10, mode="CODING")
     frame = eq._step(1.0)
     assert "CODING" in frame
-    assert ("tok/s" in frame or "t/s" in frame)
+    assert "tok/s" in frame or "t/s" in frame
+
 
 def test_hardware_rta_hourglass_and_eta() -> None:
     from local_sdk.rta_exec import HardwareRTA
@@ -73,3 +74,48 @@ def test_hardware_rta_hourglass_and_eta() -> None:
     assert "TEST" in frame
     assert "ETA" in frame
     assert "MB/s" in frame
+
+
+def test_audio_mix_dialogue_turns_and_fallback(tmp_path: Path) -> None:
+    import wave
+    import numpy as np
+    from unittest.mock import patch
+    from local_sdk.audio_mix import master_turn, mix_dialogue_turns
+
+    p1, p2 = tmp_path / "t1.wav", tmp_path / "t2.wav"
+    tone = (np.sin(np.linspace(0, 40, 4800)) * 12000).astype(np.int16)
+    for p in (p1, p2):
+        with wave.open(str(p), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(24000)
+            wf.writeframes(tone.tobytes())
+    with patch("shutil.which", return_value=None):
+        assert master_turn(p1, "charmander") == p1
+    out = mix_dialogue_turns([p1, p2], tmp_path / "mixed.wav", gap_ms=45)
+    assert out.exists()
+    with wave.open(str(out), "rb") as wf:
+        assert wf.getnchannels() == 1 and wf.getframerate() == 24000 and wf.getnframes() > 9600
+
+
+def test_run_tool_loop_three_strike_duplicate_breaker() -> None:
+    import pytest
+    from local_sdk.tools import ToolLimitExceeded, ToolRegistry, run_tool_loop
+
+    class _LoopClient:
+        def chat(self, *_a, **_kw):
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "tool_calls": [
+                                {"id": "1", "function": {"name": "ping", "arguments": "{}"}}
+                            ]
+                        }
+                    }
+                ]
+            }
+
+    reg = ToolRegistry([lambda: "ok"], names=["ping"])
+    with pytest.raises(ToolLimitExceeded, match="aborted repeated duplicate tool call"):
+        run_tool_loop(_LoopClient(), "loop", reg, max_steps=10)
