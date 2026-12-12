@@ -246,7 +246,7 @@ def arena_rows(
             cv[h - 2][sx] = "B"
     if not (assist_on and ko and not ogre_win and ph >= 59):
         for r_i, row in enumerate(c_draw_bg):
-        for c_i, ch in enumerate(row):
+            for c_i, ch in enumerate(row):
                 if ch != "." and 0 <= cy_bg + r_i < h and 0 <= cx_bg + c_i < w:
                     cv[cy_bg + r_i][cx_bg + c_i] = f"N_{ch}"
     pika, char = [list(r) for r in p_raw], [list(r) for r in c_raw]
