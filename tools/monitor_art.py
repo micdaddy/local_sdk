@@ -54,7 +54,6 @@ STAGES = [
             "....KOOOOOOOK.K...",
             "....KOOOOOOOKK....",
             "....KKK..KKK......",
-            "..................",
         ],
     ),
     (
@@ -70,10 +69,8 @@ STAGES = [
             "..KYYYYYYYYYYYK.YY",
             ".KYYYYYYYYYYYYKYYY",
             ".KYYYYYYYYYYYYYYK.",
-            ".KYYYYYYYYYYYYYYK.",
             "..KYYYYYYYYYYYK...",
             "...KKK.....KKK....",
-            "..................",
         ],
         [
             "......KKK.........",
@@ -86,46 +83,38 @@ STAGES = [
             ".KAAACCCCCCCAAAFGL",
             "..KKACCCCCCAKK..FK",
             "....KAAAAAAAK..K..",
-            "....KAAAAAAAK.K...",
             "....KAAAAAAAKK....",
             "....KKK..KKK......",
-            "..................",
         ],
     ),
     (
         "RAICHU vs CHARIZARD",
         [
-            ".KKO..........OKK.",
-            ".KDDK........KDDK.",
-            "..KDDK......KDDK..",
-            "...KDDKKKKKKDDK...",
-            "...KDDDDDDDDDDK...",
-            "..KDDWKDDDDWKDDK..",
-            "..KRRDDDDDDDDDRRK.",
-            "...KDDDDDDDDDDK.YY",
-            ".KKDDDDDDDDDDDKYYY",
-            "KYYKCCCCCCCCCDKKY.",
-            ".KKKCCCCCCCCCDK...",
-            "...KDDDDDDDDDDK...",
-            "....KDDDDDDDDK....",
-            "....KKK....KKK....",
-            "..................",
+            "KKK............KKK",
+            "KDDK..........KDDK",
+            ".KYDK........KDYK.",
+            "..KDDKKKKKKKKDDK..",
+            "..KDDDDDDDDDDDDK..",
+            ".KDDWKDDDDDDWKDDK.",
+            ".KRRDDDDDDDDDDRRK.",
+            "..KDDDDDDDDDDDDK..",
+            ".KDDDCCCCCCCCDDDK.",
+            ".KDDDCCCCCCCCDDDK.",
+            "..KDDDDDDDDDDDDK.Y",
+            "...KKK......KKK.KY",
         ],
         [
             "....KK....KK......",
             "....KOOOKKOOOK....",
             "....KOOOTKOOOK....",
             ".....KOOOOOOK.....",
-            "TT...KOOOOOOK...TT",
+            ".TT..KOOOOOOK..TT.",
             "TTTKOOOOOOOOOOKTTT",
             "TT.KOCCCCCCCOOK.TT",
             "T..KOCCCCCCCOOK..T",
             "...KOCCCCCCCOOK.FL",
             "....KOOOOOOOOK.FGL",
-            "....KOOOOOOOOK.FGL",
-            ".....KOOOOOOK...FK",
-            ".....KOOOOOOK..K..",
-            ".....KOOOOOOKK....",
+            ".....KOOOOOOKK..FK",
             ".....KKK..KKK.....",
         ],
     ),
@@ -172,6 +161,11 @@ def _build_forest(w: int, h: int, tick: int) -> list[list[str]]:
             "B",
         )
     return cv
+
+
+def _ground_y(grid: list[str], road_y: int) -> int:
+    last = max((i for i, r in enumerate(grid) if r.strip(".")), default=len(grid) - 1)
+    return road_y - last
 
 
 def _stamp(cv: list[list[str]], grid: list[str], x0: int, y0: int, flip: bool) -> None:
@@ -243,11 +237,11 @@ def arena_rows(
     ko, beam = ph >= 54, 32 <= ph < 54
     target_bg = max(1, int(w * 0.04))
     cx_bg = int(-10 + (target_bg + 10) * min(1.0, ph / 16.0))
-    cy_bg = (h - 3 - len(c_grid)) if assist_on else (h - 4 - len(c_grid))
+    cy_bg = _ground_y(c_draw_bg, h - 3)
     active_grid = PRINCESS_SHREK if (ogre_win and ph >= 34) else c_grid
     c_draw_bg = _ko_pose(active_grid) if (assist_on and ko and not ogre_win) else active_grid
     for sx in range(max(0, cx_bg + 1), min(w, cx_bg + len(c_draw_bg[0]) - 1)):
-        cv[min(h - 1, cy_bg + len(c_draw_bg))][sx] = "K"
+        cv[h - 2][sx] = "B"
     for r_i, row in enumerate(c_draw_bg):
         for c_i, ch in enumerate(row):
             if ch != "." and 0 <= cy_bg + r_i < h and 0 <= cx_bg + c_i < w:
@@ -272,7 +266,6 @@ def arena_rows(
         if (16 <= ph < 32 and ph % 4 in (2, 3))
         else (2 if (ko and not p_win_cur and ph % 2 == 0) else 0)
     )
-    y_base = h - 3 - len(pika)
     if ph < 16 and ph % 2 == 0:
         for gx in range(max(0, px - 5), px):
             cv[y_base + len(pika) - 3][gx] = "L"
