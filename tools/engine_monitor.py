@@ -118,7 +118,7 @@ def main():
             with L:
                 cols, rows = shutil.get_terminal_size((64, 24))
                 act = S["w"] or (time.time() - S["act"]) < 2.2 or S["g"] > 35
-                art, lbl = arena_rows(tick, act, min(2, S["xp"] // 2), cols)
+                art, lbl, (pw_sc, cw_sc) = arena_rows(tick, act, min(2, S["xp"] // 2), cols)
                 bw = max(16, cols - 28)
                 fr = min(1.0, S["tps"] / max(1.0, S["peak"]))
                 tag = (

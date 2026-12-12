@@ -172,57 +172,60 @@ def _stamp(cv: list[list[str]], grid: list[str], x0: int, y0: int, flip: bool) -
                 cv[y0 + r_i][x0 + c_i] = ch
 
 
+def _ko_pose(grid: list[str]) -> list[str]:
+    flat = [r.strip(".") for r in grid if r.strip(".")]
+    return ["." * 18] * (len(grid) - 3) + [
+        "..R..RRRR..R......",
+        "." + (flat[-3][:16] if len(flat) >= 3 else "KKKKKKKKKKKKKKKK"),
+        "." + (flat[-2][:16] if len(flat) >= 2 else "KKKKKKKKKKKKKKKK"),
+    ]
+
+
 def arena_rows(
     tick: int, active: bool, evo_stage: int = 0, cols: int = 64
-) -> tuple[list[str], str]:
+) -> tuple[list[str], str, tuple[int, int]]:
     stg = max(0, min(2, evo_stage))
     lbl, p_raw, c_raw = STAGES[stg]
-    w = max(42, cols - 4)
-    h = 16 + stg * 2
+    w, h = max(42, cols - 4), 16 + stg * 2
     cv = _build_forest(w, h, tick)
     pika, char = [list(r) for r in p_raw], [list(r) for r in c_raw]
     fl_r = 4 if stg == 0 else (5 if stg == 1 else 8)
     char[fl_r][16], char[fl_r][17] = [("L", "F"), ("F", "L"), ("G", "L")][tick % 3]
-    px = int(w * 0.05 + 0.08 * w * (0.5 + 0.5 * math.sin(tick * (0.14 if active else 0.05))))
-    cx = int(w * 0.35 - 0.08 * w * (0.5 + 0.5 * math.cos(tick * (0.12 if active else 0.045))))
+    rnd, ph = tick // 32, tick % 32
+    p_wins = sum(1 for r in range(rnd) if ((r * 7 + 3) % 5) in (0, 2, 4))
+    c_wins = rnd - p_wins
+    p_win_cur = ((rnd * 7 + 3) % 5) in (0, 2, 4)
+    ko = ph >= 26
+    spd = 0.28 if active else 0.19
+    px = int(w * 0.04 + w * 0.34 * (0.5 + 0.5 * math.sin(tick * spd)))
+    cx = int(w * 0.52 + w * 0.32 * (0.5 + 0.5 * math.cos(tick * (spd * 0.92))))
     y_base = h - 3 - len(pika)
-    _stamp(
-        cv,
-        ["".join(r) for r in pika],
-        px,
-        y_base - (1 if active and tick % 3 == 1 else 0),
-        math.cos(tick * (0.14 if active else 0.05)) < 0,
-    )
-    _stamp(
-        cv,
-        ["".join(r) for r in char],
-        cx,
-        y_base - (1 if active and tick % 3 == 2 else 0),
-        math.sin(tick * (0.12 if active else 0.045)) > 0,
-    )
-    if active:
-        span = max(4, cx - px - 17)
-        bx = (
-            (px + 17 + int(((tick % 10) / 9.0) * span))
-            if (tick // 10) % 2 == 0
-            else (cx - 1 - int(((tick % 10) / 9.0) * span))
-        )
-        for dx in range(-2, 3):
-            if 0 <= bx + dx < w:
-                cv[y_base + 5][bx + dx] = "T" if (tick // 10) % 2 == 0 else "F"
+    p_draw = _ko_pose(p_raw) if (ko and not p_win_cur) else ["".join(r) for r in pika]
+    c_draw = _ko_pose(c_raw) if (ko and p_win_cur) else ["".join(r) for r in char]
+    _stamp(cv, p_draw, px, y_base, not ko and math.cos(tick * spd) < 0)
+    _stamp(cv, c_draw, cx, y_base, not ko and math.sin(tick * (spd * 0.92)) > 0)
+    span = max(4, cx - px - 17)
+    p_atk = (ph // 6) % 2 == 0 if not ko else p_win_cur
+    prog = 1.0 if ko else ((ph % 6) / 5.0)
+    bx = (px + 17 + int(prog * span)) if p_atk else (cx - 1 - int(prog * span))
+    rad = 4 if ko else 2
+    for dx in range(-rad, rad + 1):
+        if 0 <= bx + dx < w:
+            cv[y_base + 5][bx + dx] = "W" if (ko and dx == 0) else ("T" if p_atk else "F")
+            if ko and abs(dx) < 3 and y_base + 4 >= 0:
+                cv[y_base + 4][bx + dx] = "L" if p_atk else "G"
     out = []
     for y in range(0, h, 2):
         ln = []
         for x in range(w):
-            t = PAL.get(cv[y][x])
-            b = PAL.get(cv[y + 1][x])
+            t, b = PAL.get(cv[y][x]), PAL.get(cv[y + 1][x])
             if t and b:
-                ln.append(f"\x1b[38;2;{t[0]};{t[1]};{t[2]};48;2;{b[0]};{b[1]};{b[2]}m\u2580\x1b[0m")
+                ln.append(f"[38;2;{t[0]};{t[1]};{t[2]};48;2;{b[0]};{b[1]};{b[2]}m▀[0m")
             elif t:
-                ln.append(f"\x1b[38;2;{t[0]};{t[1]};{t[2]}m\u2580\x1b[0m")
+                ln.append(f"[38;2;{t[0]};{t[1]};{t[2]}m▀[0m")
             elif b:
-                ln.append(f"\x1b[38;2;{b[0]};{b[1]};{b[2]}m\u2584\x1b[0m")
+                ln.append(f"[38;2;{b[0]};{b[1]};{b[2]}m▄[0m")
             else:
                 ln.append(" ")
         out.append("  " + "".join(ln))
-    return out, lbl
+    return out, lbl, (p_wins, c_wins)
