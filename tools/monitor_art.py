@@ -178,11 +178,12 @@ def _stamp(cv: list[list[str]], grid: list[str], x0: int, y0: int, flip: bool) -
 
 def _ko_pose(grid: list[str]) -> list[str]:
     flat = [r.strip(".") for r in grid if r.strip(".")]
-    return ["." * 18] * (len(grid) - 3) + [
-        "..R..RRRR..R......",
-        "." + (flat[-3][:16] if len(flat) >= 3 else "K" * 16),
-        "." + (flat[-2][:16] if len(flat) >= 2 else "K" * 16),
-    ]
+    body = flat[-4:] if len(flat) >= 4 else flat
+    return (
+        ["." * 18] * max(0, len(grid) - len(body) - 1)
+        + ["..R..RRRR..R......"]
+        + [("." + r[:16]).ljust(18, ".") for r in body]
+    )
 
 
 def _round_event(rnd: int) -> tuple[str, str, list[str], bool]:
@@ -269,8 +270,8 @@ def arena_rows(
                 cv[max(0, y_base + len(pika) - 3 - gy * 2)][gx] = (
                     "T" if (stg == 2 and gy > 0) else "L"
                 )
-    _stamp(cv, p_spr, px, y_base - jump, False)
-    _stamp(cv, c_spr, cx, _ground_y(c_spr, h - 3) - c_jump, False)
+    _stamp(cv, p_spr, px, max(1, y_base - jump), False)
+    _stamp(cv, c_spr, cx, max(1, _ground_y(c_spr, h - 3) - c_jump), False)
     if ogre_win and 26 <= ph <= 42:
         for dx in range(-4, 5):
             for dy in range(-3, 4):
