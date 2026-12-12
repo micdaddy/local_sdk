@@ -43,7 +43,7 @@ STAGES = [
             "...KKK.....KKK....",
         ],
         [
-            ".....KKKKKK......",
+            ".....KKKKKK.......",
             "....KOOOOOOK......",
             "...KOOOTKOOOK.....",
             "...KOOOOOOOOOK....",
@@ -142,12 +142,7 @@ def bar_str(ratio, w=None, cols=64):
     )
 
 
-_forest_cache: dict[tuple[int, int], list[list[str]]] = {}
-
-
 def _build_forest(w: int, h: int, tick: int) -> list[list[str]]:
-    if (w, h) in _forest_cache:
-        return [row[:] for row in _forest_cache[(w, h)]]
     cv = [["." for _ in range(w)] for _ in range(h)]
     for tx in range(3, w - 2, max(10, w // 5)):
         for dy in range(4, h - 5):
@@ -165,7 +160,6 @@ def _build_forest(w: int, h: int, tick: int) -> list[list[str]]:
             ("N" if x % 4 != 0 else "B"),
             "B",
         )
-    _forest_cache[(w, h)] = cv
     return cv
 
 
@@ -174,14 +168,12 @@ def _ground_y(grid: list[str], road_y: int) -> int:
     return road_y - last
 
 
-def _stamp(
-    cv: list[list[str]], grid: list[str], x0: int, y0: int, flip: bool, prefix: str | None = None
-) -> None:
+def _stamp(cv: list[list[str]], grid: list[str], x0: int, y0: int, flip: bool) -> None:
     for r_i, row in enumerate(grid):
         src = row[::-1] if flip else row
         for c_i, ch in enumerate(src):
             if ch != "." and 0 <= y0 + r_i < len(cv) and 0 <= x0 + c_i < len(cv[0]):
-                cv[y0 + r_i][x0 + c_i] = f"{prefix}{ch}" if prefix else ch
+                cv[y0 + r_i][x0 + c_i] = ch
 
 
 def _ko_pose(grid: list[str]) -> list[str]:
@@ -207,7 +199,7 @@ def arena_rows(
 ) -> tuple[list[str], str, tuple[int, int], str | None, bool]:
     stg = max(0, min(2, evo_stage))
     lbl, p_raw, c_raw = STAGES[stg]
-    w, h = max(42, cols - 4), 16
+    w, h = max(42, cols - 4), 32
     cv = _build_forest(w, h, tick)
     rnd, ph = tick // 64, tick % 64
     max_dx = max(16, int(w * 0.48))
@@ -231,7 +223,7 @@ def arena_rows(
         for r_i, row in enumerate(duck):
             for c_i, ch in enumerate(row):
                 if ch != "." and 0 <= dy0 + r_i < max_y and 0 <= dx0 + c_i < w:
-                    cv[dy0 + r_i][dx0 + c_i] = f"N_{ch}" if ch else ch
+                    cv[dy0 + r_i][dx0 + c_i] = ch
     c_name, c_atk, c_grid, ogre_win = _round_event(rnd)
     assist_on = True
     cameo_name = "PRINCESS SHREK" if (ogre_win and ph >= 34) else c_name
@@ -289,8 +281,8 @@ def arena_rows(
                     "T" if (stg == 2 and gy > 0) else "L"
                 )
     if not (ko and not p_win_cur and ph >= 59):
-        _stamp(cv, p_spr, px, max(1, y_base - jump), False, "N_")
-    _stamp(cv, c_spr, cx, max(1, _ground_y(c_spr, h - 3) - c_jump), False, "N_")
+        _stamp(cv, p_spr, px, max(1, y_base - jump), False)
+    _stamp(cv, c_spr, cx, max(1, _ground_y(c_spr, h - 3) - c_jump), False)
     if ogre_win and 26 <= ph <= 42:
         for dx in range(-4, 5):
             for dy in range(-3, 4):
@@ -378,11 +370,11 @@ def arena_rows(
         for x in range(w):
             t, b = PAL.get(cv[y][x]), PAL.get(cv[y + 1][x])
             if t and b:
-                ln.append(f"\x1b[38;2;{t[0]};{t[1]};{t[2]};48;2;{b[0]};{b[1]};{b[2]}mâ–€\x1b[0m")
+                ln.append(f"[38;2;{t[0]};{t[1]};{t[2]};48;2;{b[0]};{b[1]};{b[2]}m▀[0m")
             elif t:
-                ln.append(f"\x1b[38;2;{t[0]};{t[1]};{t[2]}mâ–€\x1b[0m")
+                ln.append(f"[38;2;{t[0]};{t[1]};{t[2]}m▀[0m")
             elif b:
-                ln.append(f"\x1b[38;2;{b[0]};{b[1]};{b[2]}mâ–„\x1b[0m")
+                ln.append(f"[38;2;{b[0]};{b[1]};{b[2]}m▄[0m")
             else:
                 ln.append(" ")
         out.append("  " + "".join(ln))
