@@ -314,6 +314,9 @@ def build_workspace_registry(
             return mod.build_visual_critique_tool()(url=url, focus=focus, viewport=viewport)
 
         tools.append(visual_critique)
+    from local_sdk.voice import build_voice_tool
+
+    tools.append(build_voice_tool())
     if index_path is not None:
         from local_sdk.index import LocalIndex
 

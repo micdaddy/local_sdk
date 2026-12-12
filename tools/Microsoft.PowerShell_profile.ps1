@@ -109,7 +109,7 @@ function syncTools {
 function mycmds {
     Write-Host "`n--- My Commands ---" -ForegroundColor Cyan
     Write-Host "  Start-Router : Spin up the local router on port 8080" -ForegroundColor White
-    Write-Host "  aider        : Launch local aider CLI from its venv" -ForegroundColor White`n    Write-Host "  qwen         : Launch local Qwen3.5-9B coding agent in top portrait window" -ForegroundColor White`n    Write-Host "  gemma        : Launch local Gemma4 agent (or visual_critique for URLs)" -ForegroundColor White`n    Write-Host "  rta          : Run any command with live Disk/CPU/GPU FFT RTA & hourglass ETA" -ForegroundColor White
+    Write-Host "  aider        : Launch local aider CLI from its venv" -ForegroundColor White`n    Write-Host "  qwen         : Launch local Qwen3.5-9B coding agent in top portrait window" -ForegroundColor White`n    Write-Host "  gemma        : Launch local Gemma4 agent (or visual_critique for URLs)" -ForegroundColor White`n    Write-Host "  refine       : Run multi-round Qwen <-> Gemma visual UI polish loop" -ForegroundColor White`n    Write-Host "  rta          : Run any command with live Disk/CPU/GPU FFT RTA & hourglass ETA" -ForegroundColor White
     Write-Host "  sts          : Check GPU VRAM, System RAM, active processes and port 8080" -ForegroundColor White
     Write-Host "  clr          : Close portrait-top agent, orphaned engines/routers and inactive windows" -ForegroundColor White
     Write-Host "  rst          : Full reset - stop everything, unload VRAM/RAM and close extra windows" -ForegroundColor White
@@ -265,7 +265,7 @@ function syncTools {
 function mycmds {
     Write-Host "`n--- My Commands ---" -ForegroundColor Cyan
     Write-Host "  Start-Router : Spin up the local router on port 8080" -ForegroundColor White
-    Write-Host "  aider        : Launch local aider CLI from its venv" -ForegroundColor White`n    Write-Host "  qwen         : Launch local Qwen3.5-9B coding agent in top portrait window" -ForegroundColor White`n    Write-Host "  gemma        : Launch local Gemma4 agent (or visual_critique for URLs)" -ForegroundColor White`n    Write-Host "  rta          : Run any command with live Disk/CPU/GPU FFT RTA & hourglass ETA" -ForegroundColor White
+    Write-Host "  aider        : Launch local aider CLI from its venv" -ForegroundColor White`n    Write-Host "  qwen         : Launch local Qwen3.5-9B coding agent in top portrait window" -ForegroundColor White`n    Write-Host "  gemma        : Launch local Gemma4 agent (or visual_critique for URLs)" -ForegroundColor White`n    Write-Host "  refine       : Run multi-round Qwen <-> Gemma visual UI polish loop" -ForegroundColor White`n    Write-Host "  rta          : Run any command with live Disk/CPU/GPU FFT RTA & hourglass ETA" -ForegroundColor White
     Write-Host "  sts          : Check GPU VRAM, System RAM, active processes and port 8080" -ForegroundColor White
     Write-Host "  clr          : Close portrait-top agent, orphaned engines/routers and inactive windows" -ForegroundColor White
     Write-Host "  rst          : Full reset - stop everything, unload VRAM/RAM and close extra windows" -ForegroundColor White
@@ -399,6 +399,32 @@ function gemma {
     } else {
         $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; Set-Location '$workDir'; & '$pyExe' -m local_sdk agent -m gemma4 --edit `$env:GEMMA_ARG"
     }
+    Start-Process conhost.exe -ArgumentList @("powershell.exe", "-NoProfile", "-NoExit", "-Command", $cmd)
+}
+
+function refine {
+    param([Parameter(ValueFromRemainingArguments=$true)][string[]]$RefineArgs)
+    $sdkRoot = _Find-LocalSdk
+    $pyExe   = _Find-SdkPython
+    if (-not $sdkRoot) { throw 'Could not find _LOCAL_AI_SDK on any drive.' }
+    if (-not $pyExe)   { throw 'Could not find Python executable.' }
+
+    if (-not (Get-Process -Name 'AutoHotkey*' -EA 0)) {
+        $ahk = @(
+            (Join-Path ([Environment]::GetFolderPath('Startup')) 'SnapPowerShellAgentTop.ahk'),
+            (Join-Path $sdkRoot 'tools\SnapPowerShellAgentTop.ahk')
+        ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if ($ahk) { Start-Process $ahk; Start-Sleep -Milliseconds 300 }
+    }
+
+    Start-Router
+
+    $workDir = (Get-Location).Path
+    $url = if ($RefineArgs -and $RefineArgs[0] -match '^https?://') { $RefineArgs[0] } else { 'http://127.0.0.1:8090' }
+    $goal = if ($RefineArgs -and $RefineArgs[0] -match '^https?://') { ($RefineArgs | Select-Object -Skip 1) -join ' ' } else { $RefineArgs -join ' ' }
+    $env:REFINE_URL = $url
+    $env:REFINE_GOAL = $goal
+    $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; Set-Location '$workDir'; & '$pyExe' (Join-Path '$sdkRoot' 'tools\ui_refine.py') `$env:REFINE_URL `$env:REFINE_GOAL --workspace '$workDir' --rounds 2"
     Start-Process conhost.exe -ArgumentList @("powershell.exe", "-NoProfile", "-NoExit", "-Command", $cmd)
 }
 
@@ -536,7 +562,7 @@ function syncTools {
 function mycmds {
     Write-Host "`n--- My Commands ---" -ForegroundColor Cyan
     Write-Host "  Start-Router : Spin up the local router on port 8080" -ForegroundColor White
-    Write-Host "  aider        : Launch local aider CLI from its venv" -ForegroundColor White`n    Write-Host "  qwen         : Launch local Qwen3.5-9B coding agent in top portrait window" -ForegroundColor White`n    Write-Host "  gemma        : Launch local Gemma4 agent (or visual_critique for URLs)" -ForegroundColor White`n    Write-Host "  rta          : Run any command with live Disk/CPU/GPU FFT RTA & hourglass ETA" -ForegroundColor White
+    Write-Host "  aider        : Launch local aider CLI from its venv" -ForegroundColor White`n    Write-Host "  qwen         : Launch local Qwen3.5-9B coding agent in top portrait window" -ForegroundColor White`n    Write-Host "  gemma        : Launch local Gemma4 agent (or visual_critique for URLs)" -ForegroundColor White`n    Write-Host "  refine       : Run multi-round Qwen <-> Gemma visual UI polish loop" -ForegroundColor White`n    Write-Host "  rta          : Run any command with live Disk/CPU/GPU FFT RTA & hourglass ETA" -ForegroundColor White
     Write-Host "  sts          : Check GPU VRAM, System RAM, active processes and port 8080" -ForegroundColor White
     Write-Host "  clr          : Close portrait-top agent, orphaned engines/routers and inactive windows" -ForegroundColor White
     Write-Host "  rst          : Full reset - stop everything, unload VRAM/RAM and close extra windows" -ForegroundColor White

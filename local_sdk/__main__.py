@@ -183,6 +183,12 @@ def _build_parser() -> argparse.ArgumentParser:
         "--vision-model", default="Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q4_K_P"
     )
     m_ing.add_argument("--summary-model", default="Qwen4")
+    voice_p = sub.add_parser("voice", help="List voice presets or synthesize local TTS audio.")
+    voice_p.add_argument("text", nargs="*", help="Text to synthesize.")
+    voice_p.add_argument("--voice", default="pikachu", help="Preset name from voices/presets.json.")
+    voice_p.add_argument("--list", action="store_true", help="List available voice presets.")
+    voice_p.add_argument("--out", default=None, help="Output WAV file path.")
+    voice_p.add_argument("--play", action="store_true", help="Play WAV immediately on Windows.")
     return parser
 
 
@@ -482,6 +488,22 @@ def main(argv: Optional[List[str]] = None) -> int:
                 result = orch.run(goal, on_event=on_event, checkpoint_path=args.checkpoint)
             print(result.answer)
             print(result.summary())
+            return 0
+
+        if args.command == "voice":
+            from dataclasses import asdict
+
+            from local_sdk.voice import list_voices, synthesize_speech
+
+            if args.list:
+                print(json.dumps(list_voices(), indent=2))
+                return 0
+            msg = " ".join(args.text).strip()
+            if not msg:
+                print("error: text is required (or pass --list)", file=sys.stderr)
+                return 2
+            res = synthesize_speech(msg, voice=args.voice, out_path=args.out, play=args.play)
+            print(json.dumps(asdict(res), indent=2))
             return 0
 
         if args.command == "media":
