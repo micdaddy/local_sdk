@@ -414,6 +414,12 @@ def _call_sig(name: str, arguments: Dict[str, Any]) -> Tuple[str, str]:
     return (name, json.dumps(arguments, sort_keys=True, default=str))
 
 
+def _compact_history(messages: list[dict], max_chars: int = 44000) -> list[dict]:
+    while len(messages) > 4 and sum(len(str(m)) for m in messages) > max_chars:
+        del messages[2]
+    return messages
+
+
 def run_tool_loop(
     client: Client,
     prompt: str,
@@ -553,7 +559,9 @@ async def async_run_tool_loop(
     seen_sigs: Dict[Tuple[str, str], int] = {}
 
     for step in range(1, max_steps + 1):
-        response = await _maybe_await(client.chat(messages, model=model, tools=tools, **kwargs))
+        response = await _maybe_await(
+            client.chat(_compact_history(messages), model=model, tools=tools, **kwargs)
+        )
         data = _as_dict(response)
         message = (data.get("choices") or [{}])[0].get("message", {})
         result.model = data.get("model", "") or result.model
@@ -864,7 +872,7 @@ async def _async_stream_events(
 
     for step in range(1, max_steps + 1):
         response = await _maybe_await(
-            client.chat(messages, model=model, tools=tools, stream=True, **kwargs)
+            client.chat(_compact_history(messages), model=model, tools=tools, stream=True, **kwargs)
         )
         data = _as_dict(response)
         message = (data.get("choices") or [{}])[0].get("message", {})
