@@ -224,8 +224,8 @@ def arena_rows(
     pika, char = [list(r) for r in p_raw], [list(r) for r in c_raw]
     fl_r = 4 if stg == 0 else (5 if stg == 1 else 8)
     char[fl_r][16], char[fl_r][17] = [("L", "F"), ("F", "L"), ("G", "L")][tick % 3]
-    p_wins = sum(1 for r in range(rnd) if ((r * 7 + 3) % 5) in (0, 2, 4))
-    c_wins, p_win_cur = rnd - p_wins, ((rnd * 7 + 3) % 5) in (0, 2, 4)
+    p_wins = sum(1 for r in range(rnd) if (r % 2 != 0) and ((r * 7 + 3) % 5 == 0))
+    c_wins, p_win_cur = rnd - p_wins, (not assist_on) and ((rnd * 7 + 3) % 5 == 0)
     ko, beam = ph >= 54, 32 <= ph < 54
     spd = 0.26 if active else 0.18
     px = int(w * 0.04 + w * 0.26 * (0.5 + 0.5 * math.sin(tick * spd)))
@@ -278,7 +278,9 @@ def arena_rows(
             cv[by][x] = "F" if (x + tick) % 2 == 0 else "G"
             if (x + tick) % 3 == 0:
                 cv[by - 1][x] = "L"
-        for dx in range(-3, 4):
+        for dx in range(
+            -4 if (assist_on and (beam or ko)) else -3, 5 if (assist_on and (beam or ko)) else 4
+        ):
             for dy in (-2, -1, 0, 1):
                 if (
                     0 <= clash + dx < w
