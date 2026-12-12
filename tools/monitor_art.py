@@ -1,4 +1,3 @@
-
 from nes_cameos import CAMEOS, DUCK_FRAMES, NES_PAL
 
 PAL = {
