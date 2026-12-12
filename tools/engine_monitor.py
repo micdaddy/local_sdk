@@ -142,7 +142,7 @@ def main():
                     ]
                     + [f"  {x}" for x in S["logs"]]
                 )
-            sys.stdout.write("\x1b[H" + "\n".join(f"{ln}\x1b[K" for ln in (out + [""] * 21)[:21]))
+            sys.stdout.write("\x1b[H" + "\n".join(f"{ln}\x1b[K" for ln in (out + [""] * 23)[:23]))
             sys.stdout.flush()
             tick += 1
             time.sleep(0.18)
