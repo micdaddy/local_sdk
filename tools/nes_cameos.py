@@ -10,8 +10,36 @@ NES_PAL = {
     "W": (255, 255, 255),
     "K": (24, 26, 32),
     "O": (255, 112, 0),
+    "D": (168, 112, 62),
 }
 CAMEOS = [
+    (
+        "DOG",
+        "O",
+        [
+            "..HH..HH..",
+            ".HHHHHHHH.",
+            ".HHKHHKHH.",
+            ".HCCCCCCCH",
+            "..CCKCCK..",
+            "..CCCCCC..",
+            ".DDDDDDDD.",
+        ],
+    ),
+    (
+        "GOOMBA",
+        "H",
+        [
+            "...HHHH...",
+            "..HHHHHH..",
+            ".HHHHHHHH.",
+            "HHKHHHHKHH",
+            "HHHHHHHHHH",
+            "..CCCCCC..",
+            ".CCCCCCCC.",
+            ".KK....KK.",
+        ],
+    ),
     (
         "LINK",
         "T",
@@ -141,6 +169,10 @@ CAMEOS = [
             ".RR....RR.",
         ],
     ),
+]
+DUCK_FRAMES = [
+    ["..GG......", ".GGKGOO...", ".WWWW.....", "HHHHHHHH..", ".HHHHHH..."],
+    ["..GG......", ".GGKGOO...", ".WWWW.....", ".HHHHHH...", "HHHHHHHH.."],
 ]
 
 

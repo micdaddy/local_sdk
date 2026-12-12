@@ -270,6 +270,12 @@ def arena_rows(
         for dx in range(-2, 3):
             if 0 <= bx + dx < w:
                 cv[by][bx + dx] = ("W" if ph >= 16 else "T") if p_atk else "F"
+    duck = [["." if ch == "." else f"N_{ch}" for ch in r] for r in DUCK_FRAMES[(tick // 2) % 2]]
+    dx0, dy0 = int((w - 10) * ((tick % 48) / 47.0)), 1 + (tick // 4) % 2
+    for r_i, row in enumerate(duck):
+        for c_i, ch in enumerate(row):
+            if ch != "." and 0 <= dy0 + r_i < h and 0 <= dx0 + c_i < w:
+                cv[dy0 + r_i][dx0 + c_i] = ch
     cameo_name, assist_on = None, False
     if True:
         c_name, c_atk, c_grid = CAMEOS[rnd % len(CAMEOS)]
