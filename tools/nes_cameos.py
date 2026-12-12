@@ -170,6 +170,53 @@ CAMEOS = [
         ],
     ),
 ]
+DOG_FRAMES = {
+    "sniff": [
+        "..........",
+        "..HH..HH..",
+        ".HHHHHHHH.",
+        "HHKHHHHKHH",
+        "CCCCCCCCCC",
+        ".DDDDDDDD.",
+        ".DD....DD.",
+    ],
+    "alert": [
+        "....YY....",
+        "....YY....",
+        "..HH..HH..",
+        ".HHHHHHHH.",
+        ".HHKHHKHH.",
+        "..CCCCCC..",
+        ".DDDDDDDD.",
+    ],
+    "laugh1": [
+        "..HH..HH..",
+        ".HHHHHHHH.",
+        ".HHKHHKHH.",
+        "..CCRRCC..",
+        "..CC..CC..",
+        ".DDDDDDDD.",
+        ".DD....DD.",
+    ],
+    "laugh2": [
+        "..........",
+        "..HH..HH..",
+        ".HHHHHHHH.",
+        ".HHKHHKHH.",
+        "..CCRRCC..",
+        ".DDDDDDDD.",
+        "..DD..DD..",
+    ],
+    "jump": [
+        "..HH..HH..",
+        ".HHHHHHHH.",
+        ".HHKHHKHH.",
+        "..CCCCCC..",
+        ".DDDDDDDD.",
+        "DD......DD",
+        "..........",
+    ],
+}
 DUCK_FRAMES = [
     ["..GG......", ".GGKGOO...", ".WWWW.....", "HHHHHHHH..", ".HHHHHH..."],
     ["..GG......", ".GGKGOO...", ".WWWW.....", ".HHHHHH...", "HHHHHHHH.."],
