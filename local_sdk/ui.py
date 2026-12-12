@@ -817,7 +817,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
         target = Path(raw).resolve()
         tmp_root = Path(tempfile.gettempdir()).resolve()
-        if target.suffix.lower() != ".wav" or not target.is_file() or tmp_root not in target.parents:
+        if (
+            target.suffix.lower() != ".wav"
+            or not target.is_file()
+            or tmp_root not in target.parents
+        ):
             self._send_json({"error": "invalid audio path"}, status=400)
             return
         data = target.read_bytes()
