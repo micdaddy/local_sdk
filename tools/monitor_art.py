@@ -271,9 +271,9 @@ def arena_rows(
             if 0 <= bx + dx < w:
                 cv[by][bx + dx] = ("W" if ph >= 16 else "T") if p_atk else "F"
     cameo_name, assist_on = None, False
-    if rnd % 2 == 1:
-        c_name, c_atk, c_grid = CAMEOS[(rnd // 2) % len(CAMEOS)]
-        cameo_name, assist_on = c_name, (rnd % 4 == 1)
+    if True:
+        c_name, c_atk, c_grid = CAMEOS[rnd % len(CAMEOS)]
+        cameo_name, assist_on = c_name, (rnd % 2 == 0)
         prefixed = [["." if ch == "." else f"N_{ch}" for ch in r] for r in c_grid]
         cx_bg = int(w * 0.14) if assist_on else int((w - 10) * (ph / 63.0))
         cy_bg = (h - 3 - len(prefixed)) if assist_on else (h - 5 - len(prefixed))
