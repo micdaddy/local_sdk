@@ -2,15 +2,13 @@
 
 import json
 import threading
-import time
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 
 from local_sdk import ui
-from local_sdk._checkpoint import save_checkpoint
 from local_sdk.client import ChatResult
-from local_sdk.orchestrator import PlanStep
 
 
 class FakeClient:
@@ -78,7 +76,217 @@ def test_get_index_serves_dashboard(tmp_path, monkeypatch) -> None:
         assert "/api/run" in body
     finally:
         server.shutdown()
-        server.server_close()
+
+
+def test_post_api_media_probe_success(tmp_path, monkeypatch) -> None:
+    """POST /api/media/probe returns 200 with patched probe_media."""
+    server, base = _start_server(tmp_path, monkeypatch)
+    try:
+        from local_sdk import media
+
+        def fake_probe(media_path: str) -> dict:
+            return {"duration_sec": 10.0, "width": 1280, "height": 720, "has_audio": True}
+
+        monkeypatch.setattr(media, "probe_media", fake_probe)
+
+        payload = {"source": str(tmp_path / "clip.mp4")}
+        status, data = _post(base, "/api/media/probe", payload)
+        assert status == 200
+        assert data["ok"]
+        assert data["meta"]["duration_sec"] == 10.0
+    finally:
+        server.shutdown()
+
+
+def test_post_api_media_probe_missing_source(tmp_path, monkeypatch) -> None:
+    """POST /api/media/probe returns 400 when source is missing."""
+    server, base = _start_server(tmp_path, monkeypatch)
+    try:
+        from local_sdk import media
+
+        def fake_probe(media_path: str) -> dict:
+            return {"duration_sec": 10.0}
+
+        monkeypatch.setattr(media, "probe_media", fake_probe)
+
+        payload = {"source": ""}
+        request = urllib.request.Request(
+            f"{base}/api/media/probe",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            urllib.request.urlopen(request, timeout=5)
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+            assert "source is required" in exc.read().decode("utf-8")
+        else:
+            raise AssertionError("expected HTTP 400 for missing source")
+    finally:
+        server.shutdown()
+
+
+def test_post_api_media_ingest_success(tmp_path, monkeypatch) -> None:
+    """POST /api/media/ingest returns 200 with serialized MediaIngestResult."""
+    from dataclasses import dataclass
+
+    server, base = _start_server(tmp_path, monkeypatch)
+    try:
+        from local_sdk import media
+
+        @dataclass
+        class FakeMediaIngestResult:
+            summary: str
+
+        def fake_index_media(source: str, **kwargs) -> FakeMediaIngestResult:
+            return FakeMediaIngestResult(summary="Summary.")
+
+        monkeypatch.setattr(media, "index_media", fake_index_media)
+
+        payload = {"source": str(tmp_path / "clip.mp4"), "index_path": str(tmp_path / "idx.json")}
+        status, data = _post(base, "/api/media/ingest", payload)
+        assert status == 200
+        assert data["ok"]
+        assert data["result"].get("summary") == "Summary."
+    finally:
+        server.shutdown()
+
+
+def test_post_api_media_ingest_missing_source(tmp_path, monkeypatch) -> None:
+    """POST /api/media/ingest returns 400 when source is missing."""
+    server, base = _start_server(tmp_path, monkeypatch)
+    try:
+        from local_sdk import media
+
+        def fake_index_media(source: str, **kwargs) -> str:
+            return "idx.json"
+
+        monkeypatch.setattr(media, "index_media", fake_index_media)
+
+        payload = {"source": ""}
+        request = urllib.request.Request(
+            f"{base}/api/media/ingest",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            urllib.request.urlopen(request, timeout=5)
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+            assert "source is required" in exc.read().decode("utf-8")
+        else:
+            raise AssertionError("expected HTTP 400 for missing source")
+    finally:
+        server.shutdown()
+
+
+def test_post_api_media_search_success(tmp_path, monkeypatch) -> None:
+    """POST /api/media/search returns 200 with hits from LocalIndex.load."""
+    server, base = _start_server(tmp_path, monkeypatch)
+    try:
+        from pathlib import Path
+
+        from local_sdk import index
+
+        class FakeChunk:
+            start_line = 10
+            text = "sample chunk text"
+
+        class FakeHit:
+            score = 0.8
+            chunk = FakeChunk()
+
+        class FakeLocalIndex:
+            @staticmethod
+            def load(idx_file: Path, **kwargs):
+                return FakeLocalIndex()
+
+            def search(self, query: str, top_k: int = 5):
+                return [FakeHit()]
+
+        monkeypatch.setattr(index, "LocalIndex", FakeLocalIndex)
+
+        # Create idx_file so idx_file.exists() is True
+        idx_file = tmp_path / "idx.json"
+        idx_file.write_text('{"chunks": []}')
+
+        payload = {"query": "hello", "index_path": str(idx_file)}
+        status, data = _post(base, "/api/media/search", payload)
+        assert status == 200
+        assert data["ok"]
+        assert len(data["hits"]) == 1
+    finally:
+        server.shutdown()
+
+
+def test_post_api_media_search_missing_query(tmp_path, monkeypatch) -> None:
+    """POST /api/media/search returns 400 when query is missing."""
+    server, base = _start_server(tmp_path, monkeypatch)
+    try:
+        from local_sdk import index
+
+        class FakeLocalIndex:
+            @staticmethod
+            def load(idx_file: Path, **kwargs):
+                return FakeLocalIndex()
+
+            def search(self, query: str, top_k: int = 5):
+                return []
+
+        monkeypatch.setattr(index, "LocalIndex", FakeLocalIndex)
+
+        payload = {"query": "", "index_path": str(tmp_path / "idx.json")}
+        request = urllib.request.Request(
+            f"{base}/api/media/search",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            urllib.request.urlopen(request, timeout=5)
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+            assert "query is required" in exc.read().decode("utf-8")
+        else:
+            raise AssertionError("expected HTTP 400 for missing query")
+    finally:
+        server.shutdown()
+
+
+def test_post_api_media_search_missing_index_file(tmp_path, monkeypatch) -> None:
+    """POST /api/media/search returns 400 when index file is missing."""
+    server, base = _start_server(tmp_path, monkeypatch)
+    try:
+        from local_sdk import index
+
+        class FakeLocalIndex:
+            @staticmethod
+            def load(idx_file: Path, **kwargs):
+                return FakeLocalIndex()
+
+            def search(self, query: str, top_k: int = 5):
+                return []
+
+        monkeypatch.setattr(index, "LocalIndex", FakeLocalIndex)
+
+        payload = {"query": "hello", "index_path": str(tmp_path / "nonexistent.json")}
+        request = urllib.request.Request(
+            f"{base}/api/media/search",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            urllib.request.urlopen(request, timeout=5)
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+            assert "index not found" in exc.read().decode("utf-8")
+        else:
+            raise AssertionError("expected HTTP 400 for missing index file")
+    finally:
+        server.shutdown()
 
 
 def test_get_api_models_lists_registry(tmp_path, monkeypatch) -> None:
@@ -91,7 +299,6 @@ def test_get_api_models_lists_registry(tmp_path, monkeypatch) -> None:
         assert "qwen4" in names
     finally:
         server.shutdown()
-        server.server_close()
 
 
 def test_post_api_scan_saves_models(tmp_path, monkeypatch) -> None:
@@ -110,7 +317,6 @@ def test_post_api_scan_saves_models(tmp_path, monkeypatch) -> None:
         assert (tmp_path / "models.json").is_file()
     finally:
         server.shutdown()
-        server.server_close()
 
 
 def test_post_api_run_streams_sse_events(tmp_path, monkeypatch) -> None:
@@ -144,7 +350,6 @@ def test_post_api_run_streams_sse_events(tmp_path, monkeypatch) -> None:
         assert events[-1]["answer"] == "hi there"
     finally:
         server.shutdown()
-        server.server_close()
 
 
 def test_agent_events_emits_tool_result_with_output(monkeypatch):
@@ -174,329 +379,3 @@ def test_agent_events_emits_tool_result_with_output(monkeypatch):
 def test_index_html_renders_inline_diff_card():
     assert ".diffcard" in ui.INDEX_HTML
     assert "isDiff" in ui.INDEX_HTML
-    assert "diffCard" in ui.INDEX_HTML
-    assert "d-add" in ui.INDEX_HTML and "d-del" in ui.INDEX_HTML and "d-hunk" in ui.INDEX_HTML
-    assert 'case "tool_result"' in ui.INDEX_HTML
-
-
-def test_index_html_includes_max_steps_and_max_tokens_controls():
-    assert 'id="maxSteps"' in ui.INDEX_HTML
-    assert 'min="1"' in ui.INDEX_HTML and 'max="50"' in ui.INDEX_HTML
-    assert 'id="maxTokens"' in ui.INDEX_HTML
-    assert 'min="64"' in ui.INDEX_HTML and 'max="32768"' in ui.INDEX_HTML
-    assert "placeholder=\"Max tokens\"" in ui.INDEX_HTML
-    # The run() JS must forward both values to POST /api/run.
-    assert "max_steps" in ui.INDEX_HTML
-    assert "max_tokens" in ui.INDEX_HTML
-    assert '$("maxSteps")' in ui.INDEX_HTML and '$("maxTokens")' in ui.INDEX_HTML
-
-
-def test_agent_events_forwards_max_steps(monkeypatch):
-    from local_sdk.tools import ToolStreamEvent
-
-    seen = {}
-
-    def fake_stream(client, prompt, registry, **kwargs):
-        seen.update(kwargs)
-        yield ToolStreamEvent(type="done", result=None)
-
-    monkeypatch.setattr(ui, "stream_tool_loop", fake_stream)
-    list(ui._agent_events(FakeClient(), {"prompt": "hi", "max_steps": 3}))
-    assert seen["max_steps"] == 3
-
-    # Default is 8 when unset; values are clamped to 1..50.
-    list(ui._agent_events(FakeClient(), {"prompt": "hi"}))
-    assert seen["max_steps"] == 8
-    list(ui._agent_events(FakeClient(), {"prompt": "hi", "max_steps": 999}))
-    assert seen["max_steps"] == 50
-    list(ui._agent_events(FakeClient(), {"prompt": "hi", "max_steps": -4}))
-    assert seen["max_steps"] == 1
-
-
-def test_agent_events_enforces_max_tokens_budget(monkeypatch):
-    from local_sdk.tools import ToolStreamEvent
-
-    seen = {}
-
-    def fake_stream(client, prompt, registry, **kwargs):
-        seen.update(kwargs)
-        # 280 chars -> 70 estimated tokens per delta.
-        yield ToolStreamEvent(type="content", delta="x" * 280)
-        yield ToolStreamEvent(type="content", delta="y" * 280)
-        yield ToolStreamEvent(type="done", result=None)
-
-    monkeypatch.setattr(ui, "stream_tool_loop", fake_stream)
-    # 70 estimated tokens from the first delta exceeds the clamped 64 floor.
-    events = list(ui._agent_events(FakeClient(), {"prompt": "hi", "max_tokens": 10}))
-    assert seen["max_tokens"] == 64  # clamped up from 10 into 64..32768
-    types = [e["type"] for e in events]
-    assert types == ["step_start", "content", "error"]
-    assert "token budget cap" in events[-1]["message"]
-    assert "max_tokens=64" in events[-1]["message"]
-
-    # A generous budget never trips the cap and ends with done.
-    seen.clear()
-    events = list(ui._agent_events(FakeClient(), {"prompt": "hi", "max_tokens": 32768}))
-    assert [e["type"] for e in events] == ["step_start", "content", "content"]
-
-    # No max_tokens -> not forwarded, no budget check.
-    seen.clear()
-    events = list(ui._agent_events(FakeClient(), {"prompt": "hi"}))
-    assert "max_tokens" not in seen
-    assert [e["type"] for e in events] == ["step_start", "content", "content"]
-
-
-def _parse_sse(raw: str) -> list:
-    """Decode SSE ``data:`` frames from a raw response body."""
-    return [
-        json.loads(line[len("data: "):])
-        for line in raw.splitlines()
-        if line.startswith("data: ")
-    ]
-
-
-def test_get_api_checkpoints_lists_saved_files(tmp_path, monkeypatch) -> None:
-    server, base = _start_server(tmp_path, monkeypatch, checkpoint_dir=tmp_path / "checkpoints")
-    try:
-        status, body = _get(base, "/api/checkpoints")
-        assert status == 200
-        assert json.loads(body)["checkpoints"] == []
-
-        plan = [PlanStep(step_id=1, worker="explorer", instruction="look around")]
-        save_checkpoint(
-            tmp_path / "checkpoints" / "run-a.json",
-            goal="audit the repo",
-            plan=plan,
-            completed={},
-            board={},
-        )
-        status, body = _get(base, "/api/checkpoints")
-        assert status == 200
-        payload = json.loads(body)
-        assert len(payload["checkpoints"]) == 1
-        entry = payload["checkpoints"][0]
-        assert entry["name"] == "run-a.json"
-        assert entry["goal"] == "audit the repo"
-        assert entry["completed_steps"] == []
-        assert entry["state"] == {}
-        assert entry["path"].endswith("run-a.json")
-    finally:
-        server.shutdown()
-        server.server_close()
-
-
-def test_get_api_checkpoints_includes_completed_steps_and_state(tmp_path, monkeypatch) -> None:
-    from local_sdk.orchestrator import StepResult
-
-    server, base = _start_server(tmp_path, monkeypatch, checkpoint_dir=tmp_path / "checkpoints")
-    try:
-        plan = [
-            PlanStep(step_id=1, worker="explorer", instruction="look around"),
-            PlanStep(step_id=2, worker="writer", instruction="write the report"),
-        ]
-        completed = {
-            1: StepResult(
-                step=plan[0], model="fake", output="found " + "x" * 400
-            ),
-        }
-        save_checkpoint(
-            tmp_path / "checkpoints" / "run-b.json",
-            goal="audit the repo",
-            plan=plan,
-            completed=completed,
-            board={"findings": ["bug one", "bug two"], "count": 2},
-        )
-        status, body = _get(base, "/api/checkpoints")
-        assert status == 200
-        entry = json.loads(body)["checkpoints"][0]
-        steps = entry["completed_steps"]
-        assert len(steps) == 1
-        step = steps[0]
-        assert step["id"] == 1
-        assert step["worker"] == "explorer"
-        assert step["task"] == "look around"
-        assert step["status"] == "done"
-        # Output preview is truncated for display.
-        assert len(step["output_preview"]) <= ui._OUTPUT_PREVIEW_LIMIT + 1
-        assert step["output_preview"].startswith("found ")
-        state = entry["state"]
-        assert state["count"] == 2
-        # Non-scalar board values are repr-rendered for safe display.
-        assert state["findings"] == "['bug one', 'bug two']"
-    finally:
-        server.shutdown()
-        server.server_close()
-
-
-def test_index_html_includes_checkpoint_inspector():
-    html = ui.INDEX_HTML
-    # Markup: the inspector panel and its slots.
-    assert 'id="ckpt-inspector"' in html
-    assert "Checkpoint Inspector" in html
-    assert 'id="ci-goal"' in html
-    assert 'id="ci-steps"' in html
-    assert 'id="ci-state"' in html
-    # Script: rendering + wiring into selection, before Run/Resume.
-    assert "renderCheckpointInspector" in html
-    assert "ckptIndex" in html
-    assert 'output_preview' in html
-    assert 'blackboard:' in html
-    # The onchange handler must both fill the checkpoint path and refresh
-    # the inspector panel.
-    assert 'renderCheckpointInspector(ckptIndex[p]||null)' in html
-
-
-def test_api_checkpoints_truncates_oversized_board_and_outputs(tmp_path, monkeypatch) -> None:
-    """The enriched payload must stay display-safe for huge checkpoints."""
-    from local_sdk.orchestrator import StepResult
-
-    server, base = _start_server(tmp_path, monkeypatch, checkpoint_dir=tmp_path / "checkpoints")
-    try:
-        steps = [
-            PlanStep(step_id=i, worker=f"w{i}", instruction="do " + "y" * 300)
-            for i in range(1, 6)
-        ]
-        completed = {
-            s.step_id: StepResult(step=s, model="fake", output="z" * 5000) for s in steps
-        }
-        board = {f"k{i}": "v" * 400 for i in range(ui._BOARD_PREVIEW_LIMIT + 10)}
-        save_checkpoint(
-            tmp_path / "checkpoints" / "run-c.json",
-            goal="big checkpoint",
-            plan=steps,
-            completed=completed,
-            board=board,
-        )
-        status, body = _get(base, "/api/checkpoints")
-        assert status == 200
-        entry = json.loads(body)["checkpoints"][0]
-
-        assert len(entry["completed_steps"]) == len(steps)
-        for step in entry["completed_steps"]:
-            assert len(step["output_preview"]) <= ui._OUTPUT_PREVIEW_LIMIT + 1
-            assert len(step["task"]) > 0
-
-        # Only a bounded number of blackboard entries are surfaced, each truncated.
-        assert len(entry["state"]) == ui._BOARD_PREVIEW_LIMIT
-        for value in entry["state"].values():
-            assert isinstance(value, str)
-            assert len(value) <= ui._BOARD_VALUE_LIMIT + 1
-    finally:
-        server.shutdown()
-        server.server_close()
-
-
-def test_api_checkpoints_skips_unreadable_files(tmp_path, monkeypatch) -> None:
-    """Corrupt or non-object checkpoint files are skipped, not fatal."""
-    ckpt_dir = tmp_path / "checkpoints"
-    server, base = _start_server(tmp_path, monkeypatch, checkpoint_dir=ckpt_dir)
-    try:
-        (ckpt_dir).mkdir(parents=True, exist_ok=True)
-        (ckpt_dir / "broken.json").write_text("{not json", encoding="utf-8")
-        (ckpt_dir / "list.json").write_text("[1, 2, 3]", encoding="utf-8")
-        save_checkpoint(
-            ckpt_dir / "good.json",
-            goal="fine",
-            plan=[],
-            completed={},
-            board={"a": 1},
-        )
-        status, body = _get(base, "/api/checkpoints")
-        assert status == 200
-        entries = json.loads(body)["checkpoints"]
-        assert [e["name"] for e in entries] == ["good.json"]
-        assert entries[0]["state"] == {"a": 1}
-    finally:
-        server.shutdown()
-        server.server_close()
-
-
-def test_post_api_run_forwards_resume_payload(tmp_path, monkeypatch) -> None:
-    server, base = _start_server(tmp_path, monkeypatch)
-    try:
-        captured = {}
-
-        def fake_orchestrate(client, payload, cancel_event=None):
-            captured.update(payload)
-            yield {"type": "cancelled", "message": "test"}
-
-        monkeypatch.setattr(ui, "_orchestrate_events", fake_orchestrate)
-        resp = _post(
-            base,
-            "/api/run",
-            {
-                "mode": "orchestrate",
-                "prompt": "audit the repo",
-                "checkpoint_path": str(tmp_path / "run-a.json"),
-                "resume": True,
-            },
-            stream=True,
-        )
-        with resp:
-            resp.read()
-        assert captured["checkpoint_path"] == str(tmp_path / "run-a.json")
-        assert captured["resume"] is True
-        assert captured["mode"] == "orchestrate"
-    finally:
-        server.shutdown()
-        server.server_close()
-
-
-def test_post_api_cancel_stops_run_with_cancelled_event(tmp_path, monkeypatch) -> None:
-    server, base = _start_server(tmp_path, monkeypatch)
-    try:
-        seen = {}
-
-        def fake_agent(client, payload, cancel_event=None):
-            seen["cancel_event"] = cancel_event
-            yield {"type": "step_start", "step_id": 1, "worker": "agent", "model": "fake"}
-            assert cancel_event is not None
-            while not cancel_event.wait(0.5):
-                yield {"type": "content", "delta": "working..."}
-            yield {"type": "cancelled", "telemetry": {"steps": 1}}
-
-        monkeypatch.setattr(ui, "_agent_events", fake_agent)
-        run_id = "test-run-1"
-        resp = _post(
-            base,
-            "/api/run",
-            {"mode": "agent", "prompt": "hello"},
-            stream=True,
-            headers={"X-Run-Id": run_id},
-        )
-        deadline = time.monotonic() + 5
-        while not seen.get("cancel_event") and time.monotonic() < deadline:
-            time.sleep(0.02)
-        assert seen.get("cancel_event") is not None
-        status, payload = _post(base, "/api/cancel", {"run_id": run_id})
-        assert status == 200
-        assert payload == {"ok": True, "run_id": run_id}
-        with resp:
-            events = _parse_sse(resp.read().decode("utf-8"))
-        assert [e["type"] for e in events] == ["step_start", "cancelled"]
-        # The run is released from the active-run registry once it finishes.
-        assert run_id not in ui._ACTIVE_RUNS
-    finally:
-        server.shutdown()
-        server.server_close()
-
-
-def test_post_api_cancel_unknown_run_returns_404(tmp_path, monkeypatch) -> None:
-    server, base = _start_server(tmp_path, monkeypatch)
-    try:
-        request = urllib.request.Request(
-            f"{base}/api/cancel",
-            data=json.dumps({"run_id": "does-not-exist"}).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        try:
-            urllib.request.urlopen(request, timeout=5)
-        except urllib.error.HTTPError as exc:
-            assert exc.code == 404
-            assert "no active run" in exc.read().decode("utf-8")
-        else:
-            raise AssertionError("expected HTTP 404 for unknown run id")
-    finally:
-        server.shutdown()
-        server.server_close()

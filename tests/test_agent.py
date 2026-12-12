@@ -245,3 +245,63 @@ def test_edit_file_skips_lint_for_non_python(workspace, monkeypatch):
     out = reg.dispatch("edit_file", {"path": "notes.txt", "old_text": "hello", "new_text": "hi"})
     assert out.startswith("updated notes.txt")
     assert "ruff diagnostics:" not in out
+
+
+def test_search_text_skips_binary_extensions(workspace, monkeypatch):
+    """Verify search_text skips .gguf files and keeps lines <= 100 chars."""
+
+    # Create a .gguf file (binary) in the workspace
+    (workspace / "model.gguf").write_text(
+        "gguf binary model data\n" * 100,  # 100 lines
+        encoding="utf-8",
+    )
+
+    # Create a small .txt file with the query
+    (workspace / "query.txt").write_text("hello", encoding="utf-8")
+
+    # Create a large .txt file (> 2MB) with the query
+    large_content = "hello\n" * 400000  # ~2.4MB
+    (workspace / "large.txt").write_text(large_content, encoding="utf-8")
+
+    # Create a small .txt file with the query
+    (workspace / "found.txt").write_text("hello", encoding="utf-8")
+
+    reg = build_workspace_registry(workspace)
+    out = reg.dispatch("search_text", {"query": "hello", "path": "."})
+
+    # Should find the match in query.txt and found.txt
+    assert "query.txt" in out
+    assert "found.txt" in out
+
+    # Should NOT find match in .gguf file
+    assert "model.gguf" not in out
+
+    # Should NOT find match in large.txt (it's > 2MB)
+    assert "large.txt" not in out
+
+
+def test_search_text_line_length_limit(workspace, monkeypatch):
+    """Verify search_text only keeps lines <= 100 chars in hits."""
+    reg = build_workspace_registry(workspace)
+
+    # Create a file with a long line containing the query
+    long_line = "hello" + "x" * 150  # 155 chars total
+    (workspace / "longline.py").write_text(f"# comment\n{long_line}\n", encoding="utf-8")
+
+    # Create a file with a short line containing the query
+    (workspace / "shortline.py").write_text("hello\n", encoding="utf-8")
+
+    out = reg.dispatch("search_text", {"query": "hello", "path": "."})
+
+    # Should find both matches
+    assert "longline.py" in out
+    assert "shortline.py" in out
+
+    # The longline should be truncated to 100 chars
+    assert "hello" in out
+    # Check that the truncated line is <= 130 chars (includes prefix
+    # 'filename:lineno: ' and suffix '...')
+    for line in out.splitlines():
+        if "longline.py" in line:
+            assert len(line) <= 130, f"Line {line!r} is {len(line)} chars, expected <= 130"
+            break

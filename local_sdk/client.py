@@ -428,6 +428,9 @@ class _ClientBase:
             for content_delta, reasoning_delta, tool_calls in self._stream_lines(response):
                 content.append(content_delta)
                 reasoning.append(reasoning_delta)
+                from local_sdk.eq_spinner import pulse_active
+
+                pulse_active(1, "CODING" if tool_calls else "THINKING")
                 accumulator.merge(tool_calls)
             return ChatResult(
                 content="".join(content),
@@ -486,6 +489,9 @@ class _ClientBase:
                     if reasoning_delta:
                         reasoning.append(reasoning_delta)
                         yield "reasoning", reasoning_delta, None
+                    from local_sdk.eq_spinner import pulse_active
+
+                    pulse_active(1, "CODING" if tool_calls else "THINKING")
                     accumulator.merge(tool_calls)
 
             calls = accumulator.calls()

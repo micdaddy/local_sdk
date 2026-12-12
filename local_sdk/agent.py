@@ -8,9 +8,14 @@ from pathlib import Path
 from typing import List, Optional, Union
 
 from local_sdk.client import Client
+from local_sdk.eq_spinner import ThinkingEqualizer, add_session_tokens, reset_session_tokens
 from local_sdk.tools import ToolRegistry, stream_tool_loop
 
 _IGNORE_DIRS = {".git", "__pycache__", ".venv", "venv", ".pytest_cache", ".ruff_cache"}
+_BINARY_EXTS = {
+    ".gguf", ".bin", ".bundle", ".safetensors", ".onnx", ".pt", ".pth",
+    ".exe", ".dll", ".so", ".dylib", ".zip", ".tar", ".gz", ".mp4", ".wav", ".png", ".jpg"
+}
 
 
 def _compact_history(messages: List[dict], keep_last: int = 8) -> None:
@@ -115,11 +120,17 @@ def build_workspace_registry(
         for p in files:
             if any(part in _IGNORE_DIRS or part.endswith(".egg-info") for part in p.parts):
                 continue
+            if p.suffix.lower() in _BINARY_EXTS:
+                continue
+            if p.stat().st_size > 2 * 1024 * 1024:  # 2 MB
+                continue
             for idx, ln in enumerate(
                 p.read_text(encoding="utf-8", errors="replace").splitlines(), 1
             ):
                 if query in ln:
-                    hits.append(f"{p.relative_to(ws)}:{idx}: {ln.strip()}")
+                    # Truncate line to 100 chars, then strip
+                    line = (ln[:100] + "...") if len(ln) > 100 else ln
+                    hits.append(f"{p.relative_to(ws)}:{idx}: {line.strip()}")
                     if len(hits) >= 60:
                         return "\n".join(hits)
         return "\n".join(hits) or "(no matches)"
@@ -308,14 +319,29 @@ def run_workspace_agent(
         return _orig_chat(messages, **kw)
 
     client.chat = _compacting_chat  # type: ignore[method-assign]
-    for event in stream_tool_loop(
-        client, prompt, reg, model=model, max_steps=max_steps, system=sys_prompt
-    ):
-        if event.type == "tool_call":
-            fn = event.call["function"]
-            print(f"\n[{model} -> {fn['name']}({fn['arguments']})]", flush=True)
-        elif event.type == "reasoning" and show_reasoning:
-            print(event.delta, end="", flush=True)
-        elif event.type == "content":
-            print(event.delta, end="", flush=True)
-    print()
+
+    reset_session_tokens()
+    _eq_step = 1
+    eq = ThinkingEqualizer("THINKING", step=_eq_step, max_steps=max_steps).start()
+    try:
+        for event in stream_tool_loop(
+            client, prompt, reg, model=model, max_steps=max_steps, system=sys_prompt
+        ):
+            if event.type == "reasoning":
+                eq.pulse(max(1, len(event.delta) // 4), mode="THINKING")
+                if show_reasoning:
+                    eq.stop()
+                    print(event.delta, end="", flush=True)
+            elif event.type == "tool_call":
+                eq.stop()
+                fn = event.call["function"]
+                print(f"\n[{model} -> {fn['name']}({fn['arguments']})]", flush=True)
+                _eq_step = min(max_steps, _eq_step + 1)
+                eq = ThinkingEqualizer("TOOL", step=_eq_step, max_steps=max_steps).start()
+            elif event.type == "content":
+                add_session_tokens(max(1, len(event.delta) // 4))
+                eq.stop()
+                print(event.delta, end="", flush=True)
+        print()
+    finally:
+        eq.stop()

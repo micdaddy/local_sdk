@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -43,6 +44,33 @@ def _build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("health", help="Check server health and target URL.")
     sub.add_parser("models", help="List live server models and local registry entries.")
+
+    say_p = sub.add_parser("say", help="Synthesize speech from text (zero-shot voice cloning).")
+    say_p.add_argument("speaker_pos", nargs="?", default=None,
+                       help="Positional speaker name (use with --text).")
+    say_p.add_argument("text_pos", nargs="?", default=None,
+                       help="Positional text to synthesize (use with --speaker).")
+    say_p.add_argument("-m", "--speaker", default=None,
+                       help="Speaker name (use with --text).")
+    say_p.add_argument(
+        "-t",
+        "--text",
+        default=None,
+        help="Direct text to synthesize (use with --speaker).",
+    )
+    say_p.add_argument("-s", "--script", default=None,
+                       help="Path to a script file.")
+    say_p.add_argument("-o", "--out", default="tmp/dialogue.wav",
+                       help="Output WAV file path.")
+    say_p.add_argument(
+        "-e",
+        "--exaggeration",
+        type=float,
+        default=0.75,
+        help="Exaggeration factor (default 0.75).",
+    )
+    say_p.add_argument("-p", "--play", action="store_true",
+                       help="Play the result after synthesis.")
 
     chat_p = sub.add_parser("chat", help="Send a prompt and stream the response.")
     chat_p.add_argument("prompt", help="User prompt to send.")
@@ -275,6 +303,44 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
 
     try:
+        if args.command == "say":
+
+            spk = args.speaker_pos or args.speaker
+            txt = args.text_pos or args.text
+            cmd = [
+                r"E:\_ENGINES\ComfyUI\venv\Scripts\python.exe",
+                "-m",
+                "local_sdk.dialogue",
+                "--out",
+                args.out,
+                "--exaggeration",
+                str(args.exaggeration),
+            ]
+            if spk:
+                cmd.extend(["--speaker", spk])
+            if txt:
+                cmd.extend(["--text", txt])
+            if args.script:
+                cmd.extend(["--script", args.script])
+            env = dict(os.environ)
+            env["PYTHONPATH"] = "."
+            result_path = Path(args.out)
+            result_path.parent.mkdir(parents=True, exist_ok=True)
+            from local_sdk.rta_exec import run_with_rta
+
+            os.environ["PYTHONPATH"] = "."
+            rc = run_with_rta(cmd, label="VOICE")
+            if rc != 0:
+                return rc
+            if args.play:
+                try:
+                    import winsound
+
+                    winsound.PlaySound(str(result_path), winsound.SND_FILENAME)
+                except ImportError:
+                    pass
+            return 0
+
         if args.command == "health":
             ok = client.health()
             status = "ok" if ok else "unreachable"

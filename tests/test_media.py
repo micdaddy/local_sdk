@@ -13,6 +13,7 @@ from local_sdk.media import (
     format_timestamp,
     index_media,
     probe_media,
+    transcribe_audio,
 )
 
 
@@ -110,3 +111,69 @@ def test_probe_media_falls_back_to_ffmpeg_on_oserror(tmp_path: Path):
         and meta["height"] == 360
         and meta["video_codec"] == "h264"
     )
+
+
+def test_transcribe_audio_missing_whisper(tmp_path: Path) -> None:
+    vid = tmp_path / "audio.mp3"
+    vid.write_bytes(b"mp3")
+
+    def fake_run(cmd, **_kw):
+        proc = SimpleNamespace(returncode=0, stdout="", stderr="")
+        return proc
+
+    with patch("shutil.which", side_effect=lambda name: f"C:/tools/{name}.exe"), patch(
+        "subprocess.run", side_effect=fake_run
+    ):
+        result = transcribe_audio(str(vid))
+    assert result == ""
+
+
+def test_transcribe_audio_ffmpeg_failure(tmp_path: Path) -> None:
+    vid = tmp_path / "audio.mp3"
+    vid.write_bytes(b"mp3")
+
+    def fake_run(cmd, **_kw):
+        proc = SimpleNamespace(returncode=1, stdout="", stderr="")
+        return proc
+
+    with patch("shutil.which", side_effect=lambda name: f"C:/tools/{name}.exe"), patch(
+        "subprocess.run", side_effect=fake_run
+    ):
+        result = transcribe_audio(str(vid))
+    assert result == ""
+
+
+def test_transcribe_audio_success(tmp_path: Path) -> None:
+    vid = tmp_path / "audio.mp3"
+    vid.write_bytes(b"mp3")
+
+    out_dir = tmp_path / "audio"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    def fake_run(cmd, **_kw):
+        if "ffmpeg" in str(cmd[0]):
+            # ffmpeg creates wav_path as out_dir / f"{src_path.stem}.wav"
+            proc = SimpleNamespace(returncode=0, stdout="", stderr="")
+            Path(cmd[-1]).write_bytes(b"RIFF")
+        elif "whisper" in str(cmd[0]):
+            # whisper creates txt_file as out_dir / f"{wav_path.stem}.txt"
+            # Note: whisper passes --output_dir which is out_dir
+            # cmd is a list, e.g. [whisper_exe, wav_path, "--model", "...",
+            #                          "--output_dir", str(out_dir)]
+            output_dir = out_dir  # default to out_dir
+            for i, arg in enumerate(cmd):
+                if arg == "--output_dir" and i + 1 < len(cmd):
+                    output_dir = Path(cmd[i + 1])
+                    break
+            txt_file = output_dir / "audio.txt"
+            txt_file.write_text("Hello world.")
+            proc = SimpleNamespace(returncode=0, stdout="", stderr="")
+        else:
+            proc = SimpleNamespace(returncode=0, stdout="", stderr="")
+        return proc
+
+    with patch("shutil.which", side_effect=lambda name: f"C:/tools/{name}.exe"), patch(
+        "subprocess.run", side_effect=fake_run
+    ):
+        result = transcribe_audio(str(vid))
+    assert result == "Hello world."
