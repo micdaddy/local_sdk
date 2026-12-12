@@ -244,20 +244,23 @@ def arena_rows(
     if cy_bg >= ground_bg - 1:
         for sx in range(max(0, cx_bg + 1), min(w, cx_bg + len(c_draw_bg[0]) - 1)):
             cv[h - 2][sx] = "B"
-    for r_i, row in enumerate(c_draw_bg):
+    if not (assist_on and ko and not ogre_win and ph >= 59):
+        for r_i, row in enumerate(c_draw_bg):
         for c_i, ch in enumerate(row):
-            if ch != "." and 0 <= cy_bg + r_i < h and 0 <= cx_bg + c_i < w:
-                cv[cy_bg + r_i][cx_bg + c_i] = f"N_{ch}"
+                if ch != "." and 0 <= cy_bg + r_i < h and 0 <= cx_bg + c_i < w:
+                    cv[cy_bg + r_i][cx_bg + c_i] = f"N_{ch}"
     pika, char = [list(r) for r in p_raw], [list(r) for r in c_raw]
     fl_r = 4 if stg == 0 else (5 if stg == 1 else 8)
     char[fl_r][16], char[fl_r][17] = [("L", "F"), ("F", "L"), ("G", "L")][tick % 3]
     spd = 0.26 if active else 0.18
     cx = int(w * 0.66 + w * 0.16 * (0.5 + 0.5 * math.cos(tick * (spd * 0.92))))
     min_px = max(target_bg + 12, cx_bg + 11)
-    px = max(
+    px_patrol = max(
         min_px,
         min(cx - 19, int(min_px + max(2, (cx - 21 - min_px)) * (0.5 + 0.5 * math.sin(tick * spd)))),
     )
+    p_entering = (rnd > 0) and (not _round_event(rnd - 1)[3]) and (ph < 12)
+    px = int(-18 + (px_patrol + 18) * (ph / 11.0)) if p_entering else px_patrol
     jump = (
         4
         if (16 <= ph < 32 and ph % 4 in (1, 2))
@@ -277,7 +280,8 @@ def arena_rows(
                 cv[max(0, y_base + len(pika) - 3 - gy * 2)][gx] = (
                     "T" if (stg == 2 and gy > 0) else "L"
                 )
-    _stamp(cv, p_spr, px, max(1, y_base - jump), False)
+    if not (ko and not p_win_cur and ph >= 59):
+        _stamp(cv, p_spr, px, max(1, y_base - jump), False)
     _stamp(cv, c_spr, cx, max(1, _ground_y(c_spr, h - 3) - c_jump), False)
     if ogre_win and 26 <= ph <= 42:
         for dx in range(-4, 5):
