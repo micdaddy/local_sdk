@@ -1,4 +1,3 @@
-import math
 
 from nes_cameos import CAMEOS, DUCK_FRAMES, NES_PAL
 
@@ -203,9 +202,9 @@ def arena_rows(
     if True:
         c_name, c_atk, c_grid = CAMEOS[rnd % len(CAMEOS)]
         cameo_name, assist_on = c_name, (rnd % 2 == 0)
-        prefixed = [["." if ch == "." else f"N_{ch}" for ch in r] for r in c_grid]
         cx_bg = int(w * 0.14) if assist_on else int((w - 10) * (ph / 63.0))
-        cy_bg = (h - 3 - len(prefixed)) if assist_on else (h - 8 - len(prefixed))
+        cy_bg = (h - 3 - len(c_grid)) if assist_on else (h - 7 - len(c_grid))
+        prefixed = [["." if ch == "." else f"N_{ch}" for ch in r] for r in c_grid]
         for r_i, row in enumerate(prefixed):
             for c_i, ch in enumerate(row):
                 if ch != "." and 0 <= cy_bg + r_i < h and 0 <= cx_bg + c_i < w:
@@ -215,86 +214,6 @@ def arena_rows(
             for dx in range(-2, 3):
                 if 0 <= ax + dx < w:
                     cv[cy_bg + 4][ax + dx] = f"N_{c_atk}"
-    pika, char = [list(r) for r in p_raw], [list(r) for r in c_raw]
-    fl_r = 4 if stg == 0 else (5 if stg == 1 else 8)
-    char[fl_r][16], char[fl_r][17] = [("L", "F"), ("F", "L"), ("G", "L")][tick % 3]
-    p_wins = sum(1 for r in range(rnd) if (r % 2 != 0) and ((r * 7 + 3) % 5 == 0))
-    c_wins, p_win_cur = rnd - p_wins, (not assist_on) and ((rnd * 7 + 3) % 5 == 0)
-    ko, beam = ph >= 54, 32 <= ph < 54
-    spd = 0.26 if active else 0.18
-    px = int(w * 0.04 + w * 0.26 * (0.5 + 0.5 * math.sin(tick * spd)))
-    cx = int(w * 0.60 + w * 0.24 * (0.5 + 0.5 * math.cos(tick * (spd * 0.92))))
-    jump = (
-        4
-        if (16 <= ph < 32 and ph % 4 in (1, 2))
-        else (2 if (ko and p_win_cur and ph % 2 == 0) else 0)
-    )
-    c_jump = (
-        3
-        if (16 <= ph < 32 and ph % 4 in (2, 3))
-        else (2 if (ko and not p_win_cur and ph % 2 == 0) else 0)
-    )
-    y_base = h - 3 - len(pika)
-    if ph < 16 and ph % 2 == 0:
-        for gx in range(max(0, px - 5), px):
-            cv[y_base + len(pika) - 3][gx] = "L"
-    _stamp(
-        cv,
-        _ko_pose(p_raw) if (ko and not p_win_cur) else ["".join(r) for r in pika],
-        px,
-        y_base - jump,
-        False,
-    )
-    _stamp(
-        cv,
-        _ko_pose(c_raw) if (ko and p_win_cur) else ["".join(r) for r in char],
-        cx,
-        y_base - c_jump,
-        False,
-    )
-    by = y_base + len(pika) // 2
-    if beam or ko:
-        clash = int(
-            px
-            + 18
-            + (cx - px - 19)
-            * (
-                0.5
-                + 0.22 * math.sin(ph * 0.5)
-                + (0.28 if (ko and p_win_cur) else (-0.28 if ko else 0.0))
-            )
-        )
-        for x in range(px + 17, min(w, clash + 1)):
-            cv[by][x] = "T" if (x + tick) % 2 == 0 else "Y"
-            if (x + tick) % 3 == 0:
-                cv[by - 1][x] = "L"
-        for x in range(max(0, clash), min(w, cx)):
-            cv[by][x] = "F" if (x + tick) % 2 == 0 else "G"
-            if (x + tick) % 3 == 0:
-                cv[by - 1][x] = "L"
-        for dx in range(
-            -4 if (assist_on and (beam or ko)) else -3, 5 if (assist_on and (beam or ko)) else 4
-        ):
-            for dy in (-2, -1, 0, 1):
-                if (
-                    0 <= clash + dx < w
-                    and 0 <= by + dy < h
-                    and abs(dx) + abs(dy) <= (4 if ko else 3)
-                ):
-                    cv[by + dy][clash + dx] = (
-                        "W" if dx == 0 else ("L" if (dx + tick) % 2 == 0 else "F")
-                    )
-    else:
-        span = max(4, cx - px - 17)
-        p_atk = (ph // 8) % 2 == 0
-        bx = (
-            (px + 17 + int(((ph % 8) / 7.0) * span))
-            if p_atk
-            else (cx - 1 - int(((ph % 8) / 7.0) * span))
-        )
-        for dx in range(-2, 3):
-            if 0 <= bx + dx < w:
-                cv[by][bx + dx] = ("W" if ph >= 16 else "T") if p_atk else "F"
     out = []
     for y in range(0, h, 2):
         ln = []
