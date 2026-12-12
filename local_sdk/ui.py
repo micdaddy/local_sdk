@@ -56,6 +56,82 @@ _ORCHESTRATE_SYSTEM = (
 )
 
 
+def _collect_telemetry() -> Dict[str, Any]:
+    """Collect live GPU, VRAM, and system RAM telemetry using stdlib + nvidia-smi."""
+    import ctypes
+    import subprocess as _sp
+
+    gpu: Dict[str, Any] = {
+        "available": False,
+        "name": "",
+        "util_pct": 0.0,
+        "vram_used_mib": 0,
+        "vram_total_mib": 0,
+        "vram_pct": 0.0,
+        "temp_c": 0,
+        "power_w": 0.0,
+    }
+    try:
+        out = _sp.check_output(
+            [
+                "nvidia-smi",
+                "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw",
+                "--format=csv,noheader,nounits",
+            ],
+            stderr=_sp.DEVNULL,
+            text=True,
+            timeout=2,
+        )
+        rows = [r.strip() for r in out.splitlines() if r.strip()]
+        if rows:
+            parts = [p.strip() for p in rows[0].split(",")]
+            used = sum(int(float(r.split(",")[2])) for r in rows)
+            total = sum(int(float(r.split(",")[3])) for r in rows)
+            util = max(float(r.split(",")[1]) for r in rows)
+            gpu.update(
+                {
+                    "available": True,
+                    "name": parts[0],
+                    "util_pct": round(util, 1),
+                    "vram_used_mib": used,
+                    "vram_total_mib": total,
+                    "vram_pct": round((used / total * 100.0) if total else 0.0, 1),
+                    "temp_c": int(float(parts[4])) if len(parts) > 4 else 0,
+                    "power_w": round(float(parts[5]), 1) if len(parts) > 5 else 0.0,
+                }
+            )
+    except Exception:
+        pass
+
+    ram_total_gb = 0.0
+    ram_used_gb = 0.0
+    if os.name == "nt":
+
+        class _MEM(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", ctypes.c_ulong),
+                ("dwMemoryLoad", ctypes.c_ulong),
+                ("ullTotalPhys", ctypes.c_ulonglong),
+                ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong),
+                ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong),
+                ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+
+        st = _MEM()
+        st.dwLength = ctypes.sizeof(_MEM)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+            ram_total_gb = round(st.ullTotalPhys / (1024**3), 1)
+            ram_used_gb = round((st.ullTotalPhys - st.ullAvailPhys) / (1024**3), 1)
+    ram_pct = round((ram_used_gb / ram_total_gb * 100.0) if ram_total_gb else 0.0, 1)
+    return {
+        "gpu": gpu,
+        "ram": {"used_gb": ram_used_gb, "total_gb": ram_total_gb, "pct": ram_pct},
+    }
+
+
 def _spec_to_dict(spec) -> Dict[str, Any]:
     """Serialize a :class:`~local_sdk.models.ModelSpec` for JSON transport."""
     data = asdict(spec)
@@ -509,6 +585,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     "live_error": live_err,
                 }
             )
+        elif path == "/api/telemetry":
+            self._send_json(_collect_telemetry())
         elif path == "/api/checkpoints":
             self._send_json(
                 {

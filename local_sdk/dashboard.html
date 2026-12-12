@@ -95,6 +95,11 @@ textarea{width:100%;background:#0d1117;color:var(--text);border:1px solid var(--
 #catalog td:last-child{width:15%}
 #catalog td:nth-child(2){width:25%}
 #catalog td:nth-child(3){width:20%}
+.hw-gauges{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+.gauge{background:#0d1117;border:1px solid var(--border);border-radius:6px;padding:8px 10px}
+.gauge .g-top{display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px}
+.gauge .g-bar{height:7px;background:#21262d;border-radius:4px;overflow:hidden}
+.gauge .g-fill{height:100%;background:var(--accent);transition:width .35s ease}
 </style>
 </head>
 <body>
@@ -165,6 +170,12 @@ textarea{width:100%;background:#0d1117;color:var(--text);border:1px solid var(--
   </section>
   <section class="wide">
     <h2>Live Telemetry &amp; Event Stream</h2>
+    <div class="hw-gauges" id="hw-gauges">
+      <div class="gauge"><div class="g-top"><span>GPU Core</span><strong id="g-gpu-v">0%</strong></div><div class="g-bar"><div class="g-fill" id="g-gpu-b" style="width:0%"></div></div></div>
+      <div class="gauge"><div class="g-top"><span>VRAM</span><strong id="g-vram-v">0 / 0 MiB</strong></div><div class="g-bar"><div class="g-fill" id="g-vram-b" style="width:0%;background:var(--green)"></div></div></div>
+      <div class="gauge"><div class="g-top"><span>System RAM</span><strong id="g-ram-v">0 / 0 GB</strong></div><div class="g-bar"><div class="g-fill" id="g-ram-b" style="width:0%;background:var(--amber)"></div></div></div>
+      <div class="gauge"><div class="g-top"><span>Thermal / Power</span><strong id="g-pwr-v">-- C / -- W</strong></div><div class="g-bar"><div class="g-fill" id="g-pwr-b" style="width:0%;background:#a371f7"></div></div></div>
+    </div>
     <div class="stats">
       <div class="stat"><div class="v" id="s-tps">0</div><div class="k">tokens/sec</div></div>
       <div class="stat"><div class="v" id="s-prompt">0</div><div class="k">prompt tokens</div></div>
@@ -457,6 +468,25 @@ $("btn-media-search").onclick = async () => {
     else for (const h of r.hits) log("done", "[" + h.score + "] " + h.text.slice(0, 260));
   } catch (e) { log("error", String(e)); }
 };
+async function pollTelemetry(){
+  try{
+    const t=await (await fetch("/api/telemetry")).json();
+    if(t.gpu&&t.gpu.available){
+      document.getElementById("g-gpu-v").textContent=t.gpu.util_pct+"%";
+      document.getElementById("g-gpu-b").style.width=Math.min(100,t.gpu.util_pct)+"%";
+      document.getElementById("g-vram-v").textContent=t.gpu.vram_used_mib+" / "+t.gpu.vram_total_mib+" MiB";
+      document.getElementById("g-vram-b").style.width=Math.min(100,t.gpu.vram_pct)+"%";
+      document.getElementById("g-pwr-v").textContent=t.gpu.temp_c+" C / "+t.gpu.power_w+" W";
+      document.getElementById("g-pwr-b").style.width=Math.min(100,t.gpu.temp_c)+"%";
+    }
+    if(t.ram){
+      document.getElementById("g-ram-v").textContent=t.ram.used_gb+" / "+t.ram.total_gb+" GB";
+      document.getElementById("g-ram-b").style.width=Math.min(100,t.ram.pct)+"%";
+    }
+  }catch(_e){}
+}
+pollTelemetry();
+setInterval(pollTelemetry,1500);
 </script>
 </body>
 </html>

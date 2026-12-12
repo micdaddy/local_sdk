@@ -38,7 +38,7 @@ def _start_server(tmp_path, monkeypatch, checkpoint_dir=None) -> tuple:
             client=FakeClient(),
             models_dir=tmp_path / "models.json",
             checkpoint_dir=checkpoint_dir,
-            **kwargs
+            **kwargs,
         ),
     )
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -344,7 +344,7 @@ def test_post_api_run_streams_sse_events(tmp_path, monkeypatch) -> None:
             assert resp.headers["Content-Type"] == "text/event-stream"
             raw = resp.read().decode("utf-8")
         events = [
-            json.loads(line[len("data: "):])
+            json.loads(line[len("data: ") :])
             for line in raw.splitlines()
             if line.startswith("data: ")
         ]
@@ -383,3 +383,11 @@ def test_agent_events_emits_tool_result_with_output(monkeypatch):
 def test_index_html_renders_inline_diff_card():
     assert ".diffcard" in ui.INDEX_HTML
     assert "isDiff" in ui.INDEX_HTML
+
+
+def test_get_api_telemetry() -> None:
+    from local_sdk.ui import _collect_telemetry
+
+    data = _collect_telemetry()
+    assert "gpu" in data and "ram" in data
+    assert "util_pct" in data["gpu"] and "pct" in data["ram"]
