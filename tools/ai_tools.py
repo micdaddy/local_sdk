@@ -1,4 +1,4 @@
-﻿import os, sys, platform, subprocess, socket, string, shutil
+import os, sys, platform, subprocess, socket, string, shutil
 
 IS_WIN = platform.system() == "Windows"
 IS_MAC = platform.system() == "Darwin"
@@ -63,14 +63,14 @@ def list_ai_procs():
             if len(parts) < 4: continue
             pid, name, ram, cl = parts
             nl, cll = name.lower(), cl.lower()
-            if nl in ("llama-server.exe", "llama-cli.exe", "ollama.exe", "aider.exe", "autohotkey64.exe") or (nl == "python.exe" and any(k in cll for k in ("router.py", "llama", "server", "8080", "aider", "local_sdk", "orchestra", "agent"))):
+            if nl in ("llama-swap.exe", "llama-server.exe", "llama-cli.exe", "ollama.exe", "aider.exe", "autohotkey64.exe") or (nl == "python.exe" and any(k in cll for k in ("mix_router.py", "router.py", "llama", "server", "8080", "aider", "local_sdk", "orchestra", "agent"))):
                 results.append((pid, name, ram, cl[:75]))
     else:
         for line in run_cmd(["ps", "-eo", "pid,rss,comm,args"]).splitlines()[1:]:
             parts = line.strip().split(None, 3)
             if len(parts) < 4 or int(parts[0]) == os.getpid(): continue
             pid, rss_kb, comm, args = parts
-            if any(k in args.lower() for k in ("llama-server", "llama-cli", "ollama", "aider", "router.py", "local_sdk", "orchestra")):
+            if any(k in args.lower() for k in ("llama-server", "llama-cli", "ollama", "aider", "mix_router.py", "router.py", "local_sdk", "orchestra")):
                 results.append((pid, os.path.basename(comm), f"{round(float(rss_kb)/1024, 1)}", args[:75]))
     return results
 
@@ -100,7 +100,7 @@ def cmd_rst():
     for pid, name, _, cl in list_ai_procs():
         nl, cll = name.lower(), cl.lower()
         if "autohotkey" in nl: continue
-        if any(k in nl or k in cll for k in ("llama", "ollama", "router.py", "server", "8080", "local_sdk")):
+        if any(k in nl or k in cll for k in ("llama", "ollama", "mix_router.py", "router.py", "server", "8080", "local_sdk")):
             try:
                 if IS_WIN: subprocess.run(["taskkill", "/F", "/PID", str(pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 else: os.kill(int(pid), 9)
@@ -129,8 +129,90 @@ def cmd_find_sdk():
             print(c); return
     print(home)
 
+import re as _re
+if os.name == "nt": os.system("")
+
+def _bat(pct, w=24):
+    stops = [(0,(0,229,255)),(.35,(124,77,255)),(.65,(255,224,0)),(.85,(255,109,0)),(1,(255,23,68))]
+    def c(t):
+        t = max(0.0, min(1.0, t))
+        for i in range(len(stops)-1):
+            t0,c0 = stops[i]; t1,c1 = stops[i+1]
+            if t0 <= t <= t1:
+                f = (t-t0)/max(1e-6,t1-t0)
+                return tuple(int(c0[k]+(c1[k]-c0[k])*f) for k in range(3))
+        return stops[-1][1]
+    n = int(round(max(0,min(100,pct))/100*w))
+    bar = "".join(f"\x1b[38;2;{r};{g};{b}mâ–ˆ\x1b[0m" if i<n else "\x1b[38;2;55;60;72mâ–‘\x1b[0m" for i,(r,g,b) in enumerate(c(i/max(1,w-1)) for i in range(w)))
+    er,eg,eb = c(pct/100)
+    return f"  [{bar}]\x1b[38;2;{er};{eg};{eb}mâ–âš¡ {pct:5.1f}%\x1b[0m"
+
+def _poke():
+    pal = {"Y":(255,224,0),"K":(24,24,30),"W":(255,255,255),"R":(255,59,48),"O":(255,115,0),"C":(255,218,160),"B":(56,182,255)}
+    def half(rows):
+        out = []
+        for y in range(0, len(rows), 2):
+            r1, r2, line = rows[y], rows[y+1], []
+            for a, b in zip(r1, r2):
+                if a == " " and b == " ": line.append(" ")
+                elif a == b: r,g,bl = pal[a]; line.append(f"\x1b[38;2;{r};{g};{bl}m█\x1b[0m")
+                elif a == " ": r,g,bl = pal[b]; line.append(f"\x1b[38;2;{r};{g};{bl}m▄\x1b[0m")
+                elif b == " ": r,g,bl = pal[a]; line.append(f"\x1b[38;2;{r};{g};{bl}m▀\x1b[0m")
+                else:
+                    r,g,bl = pal[a]; fr,fg,fb = pal[b]
+                    line.append(f"\x1b[38;2;{r};{g};{bl};48;2;{fr};{fg};{fb}m▀\x1b[0m")
+            out.append("".join(line))
+        return out
+    p = half([
+        "KK          KK",
+        "YYY        YYY",
+        " YYY      YYY ",
+        "  YYYYYYYYYY  ",
+        " YYYYYYYYYYYY ",
+        " YKWYYYYYYWKY ",
+        " YKKYYYYYYKKY ",
+        " RRRYYYYYYRRR ",
+        " RRRYYKKYYRRR ",
+        "  YYYYYYYYYY  ",
+        "   YYYYYYYY   ",
+        "   YY    YY   ",
+    ])
+    m = half([
+        "    OOOO      ",
+        "   OOOOOO     ",
+        "  OOOBOOOO    ",
+        "  OOOBOOOO  R ",
+        "  OOOOOOOO RY ",
+        "   OOOOOO ORY ",
+        "  OOCCCCOO OY ",
+        "  OOCCCCOO OO ",
+        "   OCCCCOOOO  ",
+        "    OOOOOO    ",
+        "   OO    OO   ",
+        "   WW    WW   ",
+    ])
+    return "\n" + "\n".join(f"   {a}      {b}" for a,b in zip(p,m))
+
+_orig_sts = cmd_sts
+def cmd_sts():
+    print(_poke())
+    gpu = get_gpu_info()
+    m1 = _re.search(r"(\d+)\s*MB\s*/\s*(\d+)\s*MB", gpu)
+    ram = get_ram_info()
+    m2 = _re.search(r"Used:\s*([\d.]+)\s*GB\s*/\s*([\d.]+)\s*GB", ram)
+    print("\n--- GPU VRAM ---")
+    print(gpu + ("\n" + _bat(float(m1.group(1))/float(m1.group(2))*100) if m1 else ""))
+    print("\n--- System RAM ---")
+    print(ram + ("\n" + _bat(float(m2.group(1))/float(m2.group(2))*100) if m2 else ""))
+    print("\n--- Active AI Processes ---")
+    procs = list_ai_procs()
+    print(f"  {'PID':<8} {'Name':<20} {'RAM_MB':<10} Command\n" + "\n".join(f"  {p:<8} {n:<20} {r:<10} {c}" for p,n,r,c in procs) if procs else "  None running.")
+    print("\n--- Port 8080 Status ---")
+    print("  âš¡ Router LISTENING on port 8080\n" if check_port(8080) else "  Port 8080 is closed.\n")
 if __name__ == "__main__":
     action = sys.argv[1] if len(sys.argv) > 1 else "sts"
     if action == "sts": cmd_sts()
     elif action == "rst": cmd_rst()
     elif action == "sdk": cmd_find_sdk()
+
+

@@ -55,3 +55,8 @@ library. Adding a runtime dependency needs a written justification in the PR.
 1. Add a `ModelSpec` to `_REGISTRY` with its aliases and defaults.
 2. Add a routing assertion in `tests/test_models.py`.
 3. Nothing else changes. `Client.chat(model=...)` picks it up automatically.
+
+## Shell & Portrait Agent Conventions
+- Always resolve _LOCAL_AI_SDK and _ENGINES\ComfyUI\venv\Scripts\python.exe dynamically across mounted drives rather than hardcoding drive letters.
+- Always launch Qwen coding tasks via the PowerShell profile `qwen` function (`WindowTitle='Aider-Agent'`) with `SnapPowerShellAgentTop.ahk` active so it snaps to the portrait monitor.
+- Always ensure `Start-Router` is called so both the port 8080 router and the lower-portrait `Engine-Monitor` window run alongside the upper-portrait `Aider-Agent` window.
