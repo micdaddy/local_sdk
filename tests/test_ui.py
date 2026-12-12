@@ -90,8 +90,9 @@ def test_post_api_media_probe_success(tmp_path, monkeypatch) -> None:
         monkeypatch.setattr(media, "probe_media", fake_probe)
 
         payload = {"source": str(tmp_path / "clip.mp4")}
-        status, data = _post(base, "/api/media/probe", payload)
+        status, resp = _post(base, "/api/media/probe", payload)
         assert status == 200
+        data = resp
         assert data["ok"]
         assert data["meta"]["duration_sec"] == 10.0
     finally:
@@ -145,8 +146,9 @@ def test_post_api_media_ingest_success(tmp_path, monkeypatch) -> None:
         monkeypatch.setattr(media, "index_media", fake_index_media)
 
         payload = {"source": str(tmp_path / "clip.mp4"), "index_path": str(tmp_path / "idx.json")}
-        status, data = _post(base, "/api/media/ingest", payload)
+        status, resp = _post(base, "/api/media/ingest", payload)
         assert status == 200
+        data = resp
         assert data["ok"]
         assert data["result"].get("summary") == "Summary."
     finally:
@@ -213,8 +215,9 @@ def test_post_api_media_search_success(tmp_path, monkeypatch) -> None:
         idx_file.write_text('{"chunks": []}')
 
         payload = {"query": "hello", "index_path": str(idx_file)}
-        status, data = _post(base, "/api/media/search", payload)
+        status, resp = _post(base, "/api/media/search", payload)
         assert status == 200
+        data = resp
         assert data["ok"]
         assert len(data["hits"]) == 1
     finally:
@@ -309,8 +312,9 @@ def test_post_api_scan_saves_models(tmp_path, monkeypatch) -> None:
         (model_dir / "test-model-00001-of-00002.gguf").write_bytes(b"x")
         (model_dir / "test-model-00002-of-00002.gguf").write_bytes(b"x")
         monkeypatch.setattr(ui, "auto_model_roots", lambda: [model_dir])
-        status, payload = _post(base, "/api/scan", {})
+        status, resp = _post(base, "/api/scan", {})
         assert status == 200
+        payload = resp
         assert [s["name"] for s in payload["scanned"]] == ["test-model"]
         assert payload["saved"]
         assert any(m["name"] == "test-model" for m in payload["models"])

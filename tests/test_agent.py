@@ -303,5 +303,6 @@ def test_search_text_line_length_limit(workspace, monkeypatch):
     # 'filename:lineno: ' and suffix '...')
     for line in out.splitlines():
         if "longline.py" in line:
+            assert len(line) <= 130 and line.endswith("...")
             assert len(line) <= 130, f"Line {line!r} is {len(line)} chars, expected <= 130"
             break
