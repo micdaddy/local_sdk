@@ -488,6 +488,8 @@ def run_tool_loop(
                 if cnt > 1:
                     raise ToolError(_DUP_CALL_MSG)
                 value = registry.dispatch(name, arguments)
+            except ToolLimitExceeded:
+                raise
             except ToolError as exc:
                 result.calls.append(ToolCall(name=name, arguments={}, error=str(exc)))
                 messages.append(
