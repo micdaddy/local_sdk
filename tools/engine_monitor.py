@@ -5,60 +5,136 @@ import json
 import os
 import pathlib
 import random
+import re
 import shutil
 import subprocess
 import sys
 import threading
 import time
 import urllib.request
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from monitor_art import PAL, STAGES  # noqa: E402
+from nes_cameos import CAMEOS, DUCK_FRAMES, PRINCESS_SHREK  # noqa: E402
+
 HTML_PATH = ROOT / "tools" / "monitor_32.html"
 BG_DIR = ROOT / "assets" / "backgrounds"
 BRAVE_CANDIDATES = [
     r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
     r"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe",
 ]
+RE_PROG = re.compile(r"progress\s*=\s*([01](?:\.\d+)?)")
+RE_TPS = re.compile(r"([\d.]+)\s*tokens per second")
+RE_MOD = re.compile(r"<([^>]+)>")
+STATE = {
+    "gpu_util": 0,
+    "vram_pct": 0,
+    "vram_gb": "0.0/8GB",
+    "temp": 0,
+    "power": 0.0,
+    "tok_s": 0.0,
+    "peak": 60.0,
+    "prog": 0.0,
+    "xp": 0,
+    "flow": "IDLE :8080",
+    "model": "none",
+    "logs": [],
+}
+LOGS = deque(maxlen=4)
+LOCK = threading.Lock()
 
 
-def get_state() -> dict:
-    state = {
-        "gpu_util": 0,
-        "vram_pct": 0,
-        "vram_gb": "0/0GB",
-        "tok_s": 0.0,
-        "prog": 0.5,
-        "flow": "IDLE :8080",
-        "model": "none",
+def _hex_pal() -> dict[str, str]:
+    out = {}
+    for k, v in PAL.items():
+        if v:
+            hc = f"#{v[0]:02x}{v[1]:02x}{v[2]:02x}"
+            out[k] = hc
+            if k.startswith("N_"):
+                out[k[2:]] = hc
+    return out
+
+
+SPRITES_JSON = json.dumps(
+    {
+        "pal": _hex_pal(),
+        "stages": [{"title": s[0], "left": s[1], "right": s[2]} for s in STAGES],
+        "cameos": [{"name": c[0], "f1": c[1], "f2": c[2]} for c in CAMEOS],
+        "ducks": DUCK_FRAMES,
+        "shrek": PRINCESS_SHREK,
     }
-    try:
-        cmd = [
-            "nvidia-smi",
-            "--query-gpu=utilization.gpu,memory.used,memory.total",
-            "--format=csv,noheader,nounits",
-        ]
-        out = subprocess.check_output(cmd, timeout=2, text=True).strip().splitlines()[0]
-        u, used, tot = [float(x.strip()) for x in out.split(",")]
-        state.update(
-            {
-                "gpu_util": int(u),
-                "vram_pct": int(used * 100 / max(tot, 1)),
-                "vram_gb": f"{used / 1024:.1f}/{tot / 1024:.0f}GB",
-            }
-        )
-    except Exception:
-        pass
-    try:
-        url_m = ":".join(["http://127.0.0.1", "8080/v1/models"])
-        with urllib.request.urlopen(url_m, timeout=1.5) as r:
-            models = json.loads(r.read().decode()).get("data", [])
-            if models:
-                mid = models[0].get("id", "loaded")
-                state.update({"model": mid, "flow": f"8080 -> {mid}", "tok_s": 36.5, "prog": 0.85})
-    except Exception:
-        pass
-    return state
+).encode("utf-8")
+
+
+def _gpu_worker() -> None:
+    cmd = [
+        "nvidia-smi",
+        "--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw",
+        "--format=csv,noheader,nounits",
+    ]
+    url_m = ":".join(["http://127.0.0.1", "8080/v1/models"])
+    while True:
+        try:
+            raw = subprocess.check_output(cmd, timeout=2, stderr=subprocess.DEVNULL, text=True)
+            p = [x.strip() for x in raw.strip().splitlines()[0].split(",")]
+            u, used, tot = int(float(p[0])), int(float(p[1])), max(1, int(float(p[2])))
+            with LOCK:
+                STATE.update(
+                    {
+                        "gpu_util": u,
+                        "vram_pct": int(used * 100 / tot),
+                        "vram_gb": f"{used / 1024:.1f}/{tot / 1024:.1f}GB",
+                        "temp": int(float(p[3])),
+                        "power": float(p[4]),
+                    }
+                )
+        except Exception:
+            pass
+        try:
+            with urllib.request.urlopen(url_m, timeout=1.5) as r:
+                models = json.loads(r.read().decode()).get("data", [])
+                if models:
+                    mid = str(models[0].get("id", "loaded"))
+                    with LOCK:
+                        STATE.update({"model": mid, "flow": f"8080 -> {mid}"})
+        except Exception:
+            pass
+        time.sleep(1.0)
+
+
+def _sse_worker() -> None:
+    url_s = ":".join(["http://127.0.0.1", "8080/logs/stream"])
+    while True:
+        try:
+            req = urllib.request.Request(url_s, headers={"Accept": "text/event-stream"})
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                for raw in resp:
+                    ln = raw.decode("utf-8", errors="replace").strip().removeprefix("data:").strip()
+                    if not ln or "periodic check" in ln or "running monitors" in ln:
+                        continue
+                    with LOCK:
+                        if m := RE_PROG.search(ln):
+                            v = float(m.group(1))
+                            STATE["prog"] = v
+                            if v >= 0.999:
+                                STATE["xp"] += 1
+                                LOGS.append("[DONE] Prompt 1.00")
+                        elif m := RE_TPS.search(ln):
+                            t = float(m.group(1))
+                            STATE["tok_s"], STATE["xp"], STATE["peak"] = (
+                                t,
+                                STATE["xp"] + 1,
+                                max(STATE["peak"], t),
+                            )
+                            LOGS.append(f"[SPEED] {t:5.1f} tok/s")
+                        elif m := RE_MOD.search(ln):
+                            STATE["model"] = m.group(1)
+                        STATE["logs"] = list(LOGS)
+        except Exception:
+            time.sleep(1.0)
 
 
 def _send(h: BaseHTTPRequestHandler, code: int, ctype: str, body: bytes) -> None:
@@ -77,7 +153,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             _send(self, 200, "text/html; charset=utf-8", HTML_PATH.read_bytes())
         elif path == "/api/state":
-            _send(self, 200, "application/json", json.dumps(get_state()).encode())
+            with LOCK:
+                body = json.dumps(STATE).encode("utf-8")
+            _send(self, 200, "application/json", body)
+        elif path == "/api/sprites":
+            _send(self, 200, "application/json", SPRITES_JSON)
         elif path == "/bg":
             exts = {".png", ".jpg", ".jpeg", ".webp"}
             imgs = (
@@ -96,16 +176,11 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8091)
     ap.add_argument("--no-browser", action="store_true")
-    ap.add_argument("--terminal", action="store_true")
     args = ap.parse_args()
     if sys.platform == "win32":
         ctypes.windll.kernel32.SetConsoleTitleW("Engine-Monitor")
-    if args.terminal:
-        while True:
-            st = get_state()
-            msg = f"\r[Engine] GPU:{st['gpu_util']}% VRAM:{st['vram_gb']} {st['flow']}  "
-            print(msg, end="", flush=True)
-            time.sleep(1.5)
+    threading.Thread(target=_gpu_worker, daemon=True).start()
+    threading.Thread(target=_sse_worker, daemon=True).start()
     srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{args.port}"
