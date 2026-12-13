@@ -45,7 +45,7 @@ function drawBar(x,y,w,h,pct,c1,c2,lbl,val){
 function drawAnimSpr(name,fallback,cx,cy,gY,sz,flipX,vy,hit,spin,now,pose={}){
   const meta=MANI[name],stIm=meta?STRIPS.get(name):null;
   const air=Math.max(0,gY-cy),ph=pose.phase||0,vx=pose.vx||0,atk=pose.atk||0,dance=pose.dance||0;
-  const t=now*0.012+ph,stride=air<4?Math.sin(t):Math.sin(t*0.5)*0.4;
+  const t=now*0.012+ph,stride=eat?0:(air<4?Math.sin(t):Math.sin(t*0.5)*0.4);
   const sx=vy<-50?0.86:(air<2&&Math.abs(vy)>15?1.15:1+Math.sin(now*0.008+ph)*0.03),sy=2-sx;
   const hr=Math.max(0.32,1-air/230);
   ctx.save();ctx.fillStyle="rgba(0,0,0,0.45)";ctx.beginPath();ctx.ellipse(cx,gY+sz*0.42,sz*0.33*hr*sx,5.5*hr,0,0,Math.PI*2);ctx.fill();ctx.restore();
@@ -71,12 +71,12 @@ function drawAnimSpr(name,fallback,cx,cy,gY,sz,flipX,vy,hit,spin,now,pose={}){
         ctx.restore();
       });
       // 2. Articulated Torso (middle 36% with rhythmic bounce & lean)
-      const bodyLean=stride*0.06+Math.max(-0.22,Math.min(0.22,vx*0.0007))+(atk*(flipX?0.2:-0.2));
+      const bodyLean=eat?(0.14+Math.sin(now*0.004+ph)*0.04):(stride*0.06+Math.max(-0.22,Math.min(0.22,vx*0.0007))+(atk*(flipX?0.2:-0.2)));
       ctx.save();ctx.translate(0,-dh*0.28);ctx.rotate(bodyLean);
       ctx.drawImage(im,iw*0.2,ih*0.36,iw*0.6,ih*0.36,-dw*0.3,-dh*0.36,dw*0.6,dh*0.36);
       // 3. Articulated Left & Right Arms (outer 25% wings swinging opposite legs or raising in party cheer!)
       [-1,1].forEach(side=>{
-        const armSwing=(side<0?-stride:stride)*(0.55+dance*0.45)-(dance>0?0.65:0)-(atk*(side>0?0.95:0.2));
+        const eatCycle=0.5+0.5*Math.sin(now*0.0045+ph);const armSwing=eat?(side>0?(-0.35-eatCycle*0.95):0.15):((side<0?-stride:stride)*(0.55+dance*0.45)-(dance>0?0.65:0)-(atk*(side>0?0.95:0.2)));
         ctx.save();ctx.translate(side*dw*0.24,-dh*0.28);ctx.rotate(armSwing);
         ctx.drawImage(im,side<0?0:iw*0.72,ih*0.34,iw*0.28,ih*0.42,side<0?-dw*0.26:-dw*0.02,-dh*0.04,dw*0.28,dh*0.42);
         ctx.restore();
@@ -158,7 +158,14 @@ function loop(now){
       const tP=now*0.0055+i*1.15;
       let px=z.x+Math.sin(tP*0.5+i)*18,py=groundY,spin=0,dance=0.6,atk=0;
       if(z.role==="spaghetti"){
-        px=z.x;py=groundY+6;spin=0;dance=0.05;atk=0.25+Math.sin(now*0.006+i)*0.25;
+        px=z.x;py=groundY+10;spin=0;dance=0;atk=0;
+        const dir=z.sp==="mario"?1:-1,bite=0.5+0.5*Math.sin(now*0.0045+i*2.1);
+        const fx=px+dir*(22-bite*10),fy=(groundY+sz*0.30)-bite*(sz*0.44);
+        ctx.save();ctx.strokeStyle="#cbd5e1";ctx.lineWidth=2.5;
+        ctx.beginPath();ctx.moveTo(px+dir*10,fy+6);ctx.lineTo(fx,fy);ctx.stroke();
+        ctx.strokeStyle="#facc15";ctx.lineWidth=2.2;
+        ctx.beginPath();ctx.arc(fx,fy,3.5,0,Math.PI*2);ctx.moveTo(fx,fy+3);ctx.lineTo(fx+Math.sin(now*0.01)*2,fy+12);ctx.stroke();
+        ctx.restore();
       }else if(z.role==="spin"){
         px=z.x+Math.sin(now*0.003)*48;const sWave=Math.sin(now*0.004);
         py=groundY-Math.abs(Math.sin(tP*1.4))*36;if(sWave>0.55)spin=now*0.026;dance=1.1;
@@ -173,7 +180,7 @@ function loop(now){
       }else{
         py=groundY-Math.abs(Math.sin(tP*1.2))*20;dance=0.9;
       }
-      drawAnimSpr(z.sp,"pikachu",px,py,groundY,sz*0.84,z.sp==="luigi"?false:(z.sp==="mario"?true:px<W*0.52),(py-groundY)*3,0,spin,now+i*170,{phase:i*1.3,vx:Math.cos(tP*0.5)*60,atk,dance});
+      drawAnimSpr(z.sp,"pikachu",px,py,groundY,sz*0.84,z.sp==="luigi"?false:(z.sp==="mario"?true:px<W*0.52),(py-groundY)*3,0,spin,now+i*170,{phase:i*1.3,vx:z.role==='spaghetti'?0:Math.cos(tP*0.5)*60,atk,dance,eat:z.role==='spaghetti'?1:0});
       if(i%3===0){ctx.fillStyle=i%2?"#fde047":"#38bdf8";ctx.font="900 14px Segoe UI,sans-serif";ctx.fillText(i%2?"?":"?",px+Math.sin(tP)*10,py-sz*0.58);}
     });
     sparks.forEach(s=>{
