@@ -109,7 +109,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             tps = tok / dt
             print("prompt progress = 1.00", file=sys.stderr, flush=True)
             print(
-                f"eval time = {dt * 1000:.2f} ms / {max(1, tok)} runs ({tps:.2f} tokens per second)"  # noqa: E501,
+                f"eval time = {dt * 1000:.2f} ms / {max(1, tok)} runs ({tps:.2f} tokens per second)",  # noqa: E501
                 file=sys.stderr,
                 flush=True,
             )
