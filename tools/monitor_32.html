@@ -43,33 +43,49 @@ function drawBar(x,y,w,h,pct,c1,c2,lbl,val){
   ctx.fillStyle=g;ctx.fillRect(bx,by,Math.round(bw*cl),bh);
 }
 function drawAnimSpr(name,fallback,cx,cy,gY,sz,flipX,vy,hit,spin,now,pose={}){
-  const meta=MANI[name];
-  const stIm=meta?STRIPS.get(name):null;
-  const air=Math.max(0,gY-cy);
-  const ph=pose.phase||0,vx=pose.vx||0,atk=pose.atk||0;
-  // Dynamic squash-and-stretch + rhythmic stride bob
-  const stride=air<3?Math.sin(now*0.013+ph):0;
-  const breath=1+Math.sin(now*0.008+ph)*0.035;
-  let sx=vy<-50?0.85:(air<2&&Math.abs(vy)>15?1.16:breath);
-  let sy=2-sx;
-  if(atk>0){sx+=0.12*atk;sy-=0.08*atk;}
-  const lean=spin?spin:(stride*0.09+Math.max(-0.28,Math.min(0.28,vx*0.00085))+(atk*(flipX?0.24:-0.24)));
+  const meta=MANI[name],stIm=meta?STRIPS.get(name):null;
+  const air=Math.max(0,gY-cy),ph=pose.phase||0,vx=pose.vx||0,atk=pose.atk||0,dance=pose.dance||0;
+  const t=now*0.012+ph,stride=air<4?Math.sin(t):Math.sin(t*0.5)*0.4;
+  const sx=vy<-50?0.86:(air<2&&Math.abs(vy)>15?1.15:1+Math.sin(now*0.008+ph)*0.03),sy=2-sx;
   const hr=Math.max(0.32,1-air/230);
-  // Grounded contact shadow
-  ctx.save();ctx.fillStyle="rgba(0,0,0,0.46)";ctx.beginPath();ctx.ellipse(cx,gY+sz*0.42,sz*0.33*hr*sx,5.5*hr,0,0,Math.PI*2);ctx.fill();ctx.restore();
-  ctx.save();
-  ctx.translate(cx,cy+sz*0.42-Math.abs(stride)*4);
+  ctx.save();ctx.fillStyle="rgba(0,0,0,0.45)";ctx.beginPath();ctx.ellipse(cx,gY+sz*0.42,sz*0.33*hr*sx,5.5*hr,0,0,Math.PI*2);ctx.fill();ctx.restore();
+  ctx.save();ctx.translate(cx,cy+sz*0.42);
   if(spin){ctx.translate(0,-sz*0.46);ctx.rotate(spin);ctx.translate(0,sz*0.46);}
-  else{ctx.rotate(lean);}
   ctx.scale((flipX?-1:1)*sx,sy);
   if(stIm&&stIm.complete&&stIm.naturalWidth&&meta){
     ctx.imageSmoothingEnabled=true;
-    const fi=Math.floor(now/110)%meta.frames;
-    const asp=meta.fw/Math.max(1,meta.fh),dw=sz*asp*1.12,dh=sz*1.12;
+    const fi=Math.floor(now/105)%meta.frames,asp=meta.fw/Math.max(1,meta.fh),dw=sz*asp*1.12,dh=sz*1.12;
+    ctx.rotate(stride*0.07+Math.max(-0.24,Math.min(0.24,vx*0.0008)));
     ctx.drawImage(stIm,fi*meta.fw,0,meta.fw,meta.fh,-dw/2,-dh,dw,dh);
   }else{
     let im=spr(name);if(!im.complete||!im.naturalWidth)im=spr(fallback);
-    if(im.complete&&im.naturalWidth){const asp=im.naturalWidth/Math.max(1,im.naturalHeight),dw=sz*asp*1.08,dh=sz*1.08;ctx.drawImage(im,-dw/2,-dh,dw,dh);}
+    if(im.complete&&im.naturalWidth){
+      const iw=im.naturalWidth,ih=im.naturalHeight,asp=iw/Math.max(1,ih),dw=sz*asp*1.08,dh=sz*1.08;
+      // 1. Articulated Left & Right Legs (bottom 28% split left/right with independent knee/stride swing)
+      const legY=ih*0.72,legH=ih*0.28,dLegY=-dh*0.28,dLegH=dh*0.28;
+      [-1,1].forEach(side=>{
+        const swing=(side<0?stride:-stride)*(0.42+dance*0.25)+(atk*(side>0?-0.55:0.2));
+        const lift=Math.max(0,(side<0?-stride:stride))*dh*0.08;
+        ctx.save();ctx.translate(side*dw*0.12,dLegY-lift);ctx.rotate(swing);
+        ctx.drawImage(im,side<0?0:iw*0.5,legY,iw*0.5,legH,side<0?-dw*0.38:-dw*0.12,0,dw*0.5,dLegH);
+        ctx.restore();
+      });
+      // 2. Articulated Torso (middle 36% with rhythmic bounce & lean)
+      const bodyLean=stride*0.06+Math.max(-0.22,Math.min(0.22,vx*0.0007))+(atk*(flipX?0.2:-0.2));
+      ctx.save();ctx.translate(0,-dh*0.28);ctx.rotate(bodyLean);
+      ctx.drawImage(im,iw*0.2,ih*0.36,iw*0.6,ih*0.36,-dw*0.3,-dh*0.36,dw*0.6,dh*0.36);
+      // 3. Articulated Left & Right Arms (outer 25% wings swinging opposite legs or raising in party cheer!)
+      [-1,1].forEach(side=>{
+        const armSwing=(side<0?-stride:stride)*(0.55+dance*0.45)-(dance>0?0.65:0)-(atk*(side>0?0.95:0.2));
+        ctx.save();ctx.translate(side*dw*0.24,-dh*0.28);ctx.rotate(armSwing);
+        ctx.drawImage(im,side<0?0:iw*0.72,ih*0.34,iw*0.28,ih*0.42,side<0?-dw*0.26:-dw*0.02,-dh*0.04,dw*0.28,dh*0.42);
+        ctx.restore();
+      });
+      // 4. Articulated Head (top 38% with independent head-bob & nod)
+      ctx.save();ctx.translate(0,-dh*0.35);ctx.rotate(Math.sin(t*1.2)*0.12+dance*0.08);
+      ctx.drawImage(im,0,0,iw,ih*0.38,-dw*0.5,-dh*0.38,dw,dh*0.38);
+      ctx.restore();ctx.restore();
+    }
   }
   if(hit>0){ctx.globalCompositeOperation="lighter";ctx.fillStyle="rgba(255,245,190,"+Math.min(0.68,hit)+")";ctx.beginPath();ctx.arc(0,-sz*0.45,sz*0.44,0,Math.PI*2);ctx.fill();}
   ctx.restore();
@@ -120,20 +136,42 @@ function loop(now){
 
   const sz=Math.max(92,Math.min(140,Math.floor(W/7.2))),groundY=H*0.84;
   if(!isBattle){
-    projs=[];paradeX=(paradeX+dt*86)%(W+PARADE_CAST.length*102);
-    PARADE_CAST.forEach((sp,idx)=>{
-      const px=((paradeX-idx*102+W+130)%(W+200))-100;
-      const tPhase=now*0.0065+idx*0.85;
-      let hop=Math.abs(Math.sin(tPhase))*30,spin=0,atk=0;
-      if(sp==="sonic"&&Math.sin(tPhase*0.5)>0.65){spin=now*0.024;hop+=18;}
-      else if((sp==="mario"||sp==="luigi")&&Math.sin(tPhase*0.5)>0.72){hop+=28;atk=0.5;}
-      else if(sp==="kirby"||sp==="yoshi"){hop=14+Math.sin(tPhase*1.3)*18;}
-      else if((sp==="link"||sp==="cloud"||sp==="samus")&&Math.sin(tPhase*0.5)>0.75){spin=(Math.sin(tPhase*0.5)-0.75)*24;hop+=22;}
-      if(hop>26&&Math.random()<dt*4)sparks.push({x:px,y:groundY+sz*0.3,vx:(Math.random()-0.5)*70,vy:-40-Math.random()*50,r:3,a:0.9,col:idx%2?"#fde047":"#38bdf8",ring:0});
-      drawAnimSpr(sp,"pikachu",px,groundY-hop,groundY,sz*0.88,true,-hop*4.5,0,spin,now+idx*140,{phase:idx*1.1,vx:86,atk});
-      if(idx%2===0){ctx.fillStyle=idx%4===0?"#fde047":"#38bdf8";ctx.font="900 15px Segoe UI,sans-serif";ctx.fillText(idx%4===0?"?":"?",px+Math.sin(tPhase)*8,groundY-sz*0.62-hop);}
+    projs=[];
+    const zones=[
+      {sp:"mario",x:W*0.14,role:"bounce"},{sp:"luigi",x:W*0.22,role:"bounce"},{sp:"yoshi",x:W*0.30,role:"cheer"},
+      {sp:"pikachu",x:W*0.42,role:"dance"},{sp:"sonic",x:W*0.50,role:"spin"},{sp:"kirby",x:W*0.58,role:"dance"},
+      {sp:"charmander",x:W*0.66,role:"dance"},{sp:"peach",x:W*0.74,role:"cheer"},{sp:"dk",x:W*0.81,role:"cheer"},
+      {sp:"link",x:W*0.88,role:"firework"},{sp:"cloud",x:W*0.94,role:"firework"},{sp:"samus",x:W*0.07,role:"firework"}
+    ];
+    const bx=W*0.18,by=groundY+sz*0.38;
+    ctx.fillStyle="#334155";ctx.fillRect(bx-36,by,72,8);ctx.fillStyle="#ef4444";ctx.beginPath();ctx.ellipse(bx,by,34,6,0,0,Math.PI*2);ctx.fill();
+    zones.forEach((z,i)=>{
+      const tP=now*0.0055+i*1.15;
+      let px=z.x+Math.sin(tP*0.5+i)*18,py=groundY,spin=0,dance=0.6,atk=0;
+      if(z.role==="bounce"){
+        const bCycle=Math.abs(Math.sin(now*0.0042+(i%2)*1.57));
+        py=groundY-bCycle*115;if(bCycle>0.65)spin=(bCycle-0.65)*18;dance=1.0;
+      }else if(z.role==="spin"){
+        px=z.x+Math.sin(now*0.003)*48;const sWave=Math.sin(now*0.004);
+        py=groundY-Math.abs(Math.sin(tP*1.4))*36;if(sWave>0.55)spin=now*0.026;dance=1.1;
+      }else if(z.role==="dance"){
+        px=z.x+Math.sin(tP*0.7)*24;py=groundY-Math.abs(Math.sin(tP*1.5))*32;dance=1.2;
+      }else if(z.role==="firework"){
+        py=groundY-Math.abs(Math.sin(tP))*16;atk=Math.max(0,Math.sin(tP*0.6));
+        if(Math.random()<dt*0.85){
+          const fx=W*(0.2+Math.random()*0.6),fy=H*(0.24+Math.random()*0.18),col=["#fde047","#38bdf8","#f472b6","#4ade80"][i%4];
+          for(let k=0;k<18;k++){const a=(k/18)*Math.PI*2,spd=70+Math.random()*130;sparks.push({x:fx,y:fy,vx:Math.cos(a)*spd,vy:Math.sin(a)*spd,r:3.5,a:1,col,ring:k===0?6:0});}
+        }
+      }else{
+        py=groundY-Math.abs(Math.sin(tP*1.2))*20;dance=0.9;
+      }
+      drawAnimSpr(z.sp,"pikachu",px,py,groundY,sz*0.84,px<W*0.52,(py-groundY)*3,0,spin,now+i*170,{phase:i*1.3,vx:Math.cos(tP*0.5)*60,atk,dance});
+      if(i%3===0){ctx.fillStyle=i%2?"#fde047":"#38bdf8";ctx.font="900 14px Segoe UI,sans-serif";ctx.fillText(i%2?"?":"?",px+Math.sin(tP)*10,py-sz*0.58);}
     });
-    sparks.forEach(s=>{s.x+=s.vx*dt;s.y+=s.vy*dt;s.a-=dt*1.8;ctx.globalAlpha=Math.max(0,s.a);ctx.fillStyle=s.col;ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;});
+    sparks.forEach(s=>{
+      if(s.ring>0){s.ring+=dt*140;s.a-=dt*1.9;ctx.strokeStyle="rgba(253,224,71,"+Math.max(0,s.a)+")";ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(s.x,s.y,s.ring,0,Math.PI*2);ctx.stroke();}
+      else{s.x+=s.vx*dt;s.y+=s.vy*dt+25*dt;s.a-=dt*1.4;ctx.globalAlpha=Math.max(0,s.a);ctx.fillStyle=s.col;ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;}
+    });
     sparks=sparks.filter(s=>s.a>0);
     requestAnimationFrame(loop);return;
   }
