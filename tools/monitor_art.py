@@ -414,9 +414,7 @@ def arena_rows(
     ko, beam = ph >= 54, 32 <= ph < 54
     target_bg = max(1, int(w * 0.04))
     active_grid = PRINCESS_SHREK if (ogre_win and ph >= 34) else c_grid
-    c_draw_bg = _outline_sprite(
-        _ko_pose(active_grid) if (assist_on and ko and not ogre_win) else active_grid, "K"
-    )
+    c_draw_bg = _outline_sprite(active_grid, "K")
     ground_bg = _ground_y(c_draw_bg, h - 3)
     if c_name == "PEACH":
         float_t = min(1.0, ph / 16.0)
@@ -428,7 +426,7 @@ def arena_rows(
     if cy_bg >= ground_bg - 1:
         for sx in range(max(0, cx_bg + 1), min(w, cx_bg + len(c_draw_bg[0]) - 1)):
             cv[h - 2][sx] = "B"
-    if not (assist_on and ko and not ogre_win and ph >= 59):
+    if not (active and assist_on and ko and not ogre_win):
         for r_i, row in enumerate(c_draw_bg):
             for c_i, ch in enumerate(row):
                 if ch != "." and 0 <= cy_bg + r_i < h and 0 <= cx_bg + c_i < w:
@@ -437,30 +435,41 @@ def arena_rows(
     fl_r = 6 if stg in (0, 1) else 9
     char[fl_r][21], char[fl_r][22] = [("L", "F"), ("F", "L"), ("G", "L")][tick % 3]
     spd = 0.26 if active else 0.18
-    cx = min(w - 25, int(w * 0.62 + w * 0.12 * (0.5 + 0.5 * math.cos(tick * (spd * 0.92)))))
+    cx_patrol = min(w - 25, int(w * 0.62 + w * 0.12 * (0.5 + 0.5 * math.cos(tick * (spd * 0.92)))))
+    c_entering = active and (rnd > 0) and _round_event(rnd - 1)[3] and (ph < 14)
+    c_ko_gone = active and ko and p_win_cur
+    cx = int((w + 2) - ((w + 2) - cx_patrol) * (ph / 13.0)) if c_entering else cx_patrol
     min_px = max(target_bg + 18, cx_bg + 17)
     px_patrol = max(
         min_px,
-        min(cx - 26, int(min_px + max(2, (cx - 28 - min_px)) * (0.5 + 0.5 * math.sin(tick * spd)))),
+        min(
+            cx_patrol - 26,
+            int(min_px + max(2, (cx_patrol - 28 - min_px)) * (0.5 + 0.5 * math.sin(tick * spd))),
+        ),
     )
-    p_entering = (rnd > 0) and (not _round_event(rnd - 1)[3]) and (ph < 12)
-    px = int(-18 + (px_patrol + 18) * (ph / 11.0)) if p_entering else px_patrol
+    p_entering = active and (rnd > 0) and (not _round_event(rnd - 1)[3]) and (ph < 14)
+    p_ko_gone = active and ko and (not p_win_cur)
+    px = int(-24 + (min_px + 24) * (ph / 13.0)) if p_entering else px_patrol
     jump = (
-        4
-        if (16 <= ph < 32 and ph % 4 in (1, 2))
-        else (2 if (ko and p_win_cur and ph % 2 == 0) else 0)
+        0
+        if (p_entering or p_ko_gone)
+        else (
+            4
+            if (16 <= ph < 32 and ph % 4 in (1, 2))
+            else (2 if (ko and p_win_cur and ph % 2 == 0) else 0)
+        )
     )
     c_jump = (
-        3
-        if (16 <= ph < 32 and ph % 4 in (2, 3))
-        else (2 if (ko and not p_win_cur and ph % 2 == 0) else 0)
+        0
+        if (c_entering or c_ko_gone)
+        else (
+            3
+            if (16 <= ph < 32 and ph % 4 in (2, 3))
+            else (2 if (ko and not p_win_cur and ph % 2 == 0) else 0)
+        )
     )
-    p_spr = _outline_sprite(
-        _ko_pose(p_raw) if (ko and not p_win_cur) else ["".join(r) for r in pika], "K"
-    )
-    c_spr = _outline_sprite(
-        _ko_pose(c_raw) if (ko and p_win_cur) else ["".join(r) for r in char], "K"
-    )
+    p_spr = _outline_sprite(["".join(r) for r in pika], "K")
+    c_spr = _outline_sprite(["".join(r) for r in char], "K")
     y_base = _ground_y(p_spr, h - 3)
     if ph < 16 and ph % 2 == 0:
         for gx in range(max(0, px - (4 + stg * 3)), px):
@@ -489,9 +498,30 @@ def arena_rows(
             if 0 <= sx_off < w and 0 <= sy_pos < h:
                 cv[sy_pos][sx_off] = scol if (tick + idx_s) % 2 == 0 else "Y"
     else:
-        if not (ko and not p_win_cur and ph >= 59):
-            _stamp(cv, p_spr, px, max(2, (y_base - jump) & ~1), False)
-        _stamp(cv, c_spr, cx, max(2, (_ground_y(c_spr, h - 3) - c_jump) & ~1), False)
+        if not p_ko_gone:
+            walk_bob = 1 if (p_entering and ph % 4 in (1, 2)) else 0
+            _stamp(cv, p_spr, px, max(2, (y_base - jump - walk_bob) & ~1), False)
+        elif ph in (54, 55):
+            for dx_k in range(-3, 4):
+                for dy_k in range(-2, 3):
+                    if (
+                        0 <= px + 10 + dx_k < w
+                        and 0 <= y_base + 6 + dy_k < h
+                        and abs(dx_k) + abs(dy_k) <= 3
+                    ):
+                        cv[y_base + 6 + dy_k][px + 10 + dx_k] = "W" if (dx_k + ph) % 2 == 0 else "L"
+        if not c_ko_gone:
+            c_bob = 1 if (c_entering and ph % 4 in (1, 2)) else 0
+            _stamp(cv, c_spr, cx, max(2, (_ground_y(c_spr, h - 3) - c_jump - c_bob) & ~1), False)
+        elif ph in (54, 55):
+            for dx_k in range(-3, 4):
+                for dy_k in range(-2, 3):
+                    if (
+                        0 <= cx + 10 + dx_k < w
+                        and 0 <= y_base + 6 + dy_k < h
+                        and abs(dx_k) + abs(dy_k) <= 3
+                    ):
+                        cv[y_base + 6 + dy_k][cx + 10 + dx_k] = "W" if (dx_k + ph) % 2 == 0 else "F"
     if active and ogre_win and 26 <= ph <= 42:
         for dx in range(-4, 5):
             for dy in range(-3, 4):
