@@ -171,15 +171,6 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(raw)
         elif path == "/api/sprites":
             _send(self, 200, "application/json", SPRITES_JSON)
-        elif path.startswith("/sprite/"):
-            fn = pathlib.Path(path.removeprefix("/sprite/")).name
-            sp_file = ROOT / "assets" / "sprites" / fn
-            if sp_file.is_file():
-                ext = sp_file.suffix.lstrip(".").lower()
-                ctype = "application/json" if ext == "json" else f"image/{ext}"
-                _send(self, 200, ctype, sp_file.read_bytes())
-            else:
-                _send(self, 404, "text/plain", b"not found")
         elif path == "/bg":
             exts = {".png", ".jpg", ".jpeg", ".webp"}
             imgs = (
