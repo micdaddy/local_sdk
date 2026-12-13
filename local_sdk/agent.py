@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import List, Optional, Union
 
 from local_sdk.client import Client
-from local_sdk.eq_spinner import ThinkingEqualizer, add_session_tokens, reset_session_tokens
+from local_sdk.eq_spinner import ThinkingEqualizer, reset_session_tokens
 from local_sdk.tools import ToolRegistry, stream_tool_loop
 
 _IGNORE_DIRS = {".git", "__pycache__", ".venv", "venv", ".pytest_cache", ".ruff_cache"}
@@ -427,7 +427,8 @@ def run_workspace_agent(
         eq.stop()
         ans = "".join(final_chunks).strip()
         if ans:
-            import shutil, textwrap
+            import shutil
+            import textwrap
 
             sz = shutil.get_terminal_size((80, 24))
             box_w = min(max(44, sz.columns - 8), 88)
