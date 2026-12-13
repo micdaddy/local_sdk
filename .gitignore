@@ -15,3 +15,8 @@ mix_router.py
 tmp/
 
 tmp_fb_vid/
+pokemarket.html
+pika_sir_bg.png
+data/
+
+.local_sdk_sessions.json
