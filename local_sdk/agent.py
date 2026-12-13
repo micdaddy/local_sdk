@@ -581,6 +581,12 @@ def run_agent_gui(
                 _send(self, 200, "text/html; charset=utf-8", html_path.read_bytes())
             elif p == "/api/status":
                 _send(self, 200, "application/json", json.dumps(state).encode())
+            elif p == "/bg":
+                bg = Path(__file__).resolve().parent.parent / "assets" / "aider_agent_bg.png"
+                if bg.is_file():
+                    _send(self, 200, "image/png", bg.read_bytes())
+                else:
+                    _send(self, 204, "text/plain", b"")
             else:
                 _send(self, 404, "text/plain", b"not found")
 
