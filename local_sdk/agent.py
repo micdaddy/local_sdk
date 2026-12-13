@@ -464,6 +464,9 @@ def run_workspace_agent(
                 f"{pad}\x1b[38;2;56;218;255;48;2;14;22;36m{bot_bar}\x1b[0m",
             ]
             start_r = max(1, sz.lines - len(rows_out) - 1)
+            sys.stdout.write(
+                "".join(f"\x1b[{r};1H\x1b[2K" for r in range(max(1, start_r - 8), sz.lines + 1))
+            )
             for idx_r, r_str in enumerate(rows_out):
                 sys.stdout.write(f"\x1b[{start_r + idx_r};1H\x1b[2K{r_str}\n")
             sys.stdout.flush()
