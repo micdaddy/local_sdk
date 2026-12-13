@@ -405,6 +405,7 @@ def run_workspace_agent(
     reset_session_tokens()
     _eq_step = 1
     eq = ThinkingEqualizer("THINKING", step=_eq_step, max_steps=max_steps).start()
+    final_chunks: list[str] = []
     try:
         for event in stream_tool_loop(
             client, prompt, reg, model=model, max_steps=max_steps, system=sys_prompt
@@ -421,9 +422,23 @@ def run_workspace_agent(
                 _eq_step = min(max_steps, _eq_step + 1)
                 eq = ThinkingEqualizer("TOOL", step=_eq_step, max_steps=max_steps).start()
             elif event.type == "content":
-                add_session_tokens(max(1, len(event.delta) // 4))
-                eq.stop()
-                print(event.delta, end="", flush=True)
-        print()
+                eq.pulse(max(1, len(event.delta) // 4), mode="REPLY")
+                final_chunks.append(event.delta)
+        eq.stop()
+        ans = "".join(final_chunks).strip()
+        if ans:
+            import shutil, textwrap
+
+            sz = shutil.get_terminal_size((80, 24))
+            box_w = min(max(44, sz.columns - 8), 88)
+            pad = " " * max(0, (sz.columns - box_w) // 2)
+            wrapped: list[str] = []
+            for raw_ln in ans.splitlines():
+                wrapped.extend(textwrap.wrap(raw_ln, width=box_w - 4) or [""])
+            start_r = max(1, sz.lines - len(wrapped) - 2)
+            sys.stdout.write(f"\x1b[{start_r};1H")
+            for ln in wrapped:
+                sys.stdout.write(f"{pad}\x1b[1;38;2;235;248;255m  {ln.ljust(box_w - 4)}  \x1b[0m\n")
+            sys.stdout.flush()
     finally:
         eq.stop()

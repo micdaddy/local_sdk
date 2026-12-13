@@ -267,7 +267,7 @@ class ThinkingEqualizer:
         return cols, dock_top
 
     def _dock_top(self) -> int:
-        return max(5, max(12, shutil.get_terminal_size((80, 24)).lines) - 7)
+        return max(5, max(12, shutil.get_terminal_size((80, 24)).lines) - 6)
 
     def start(self) -> ThinkingEqualizer:
         global _ACTIVE
@@ -286,7 +286,7 @@ class ThinkingEqualizer:
     def _clear(self) -> None:
         if sys.stdout.isatty() and self._drawn > 0:
             dt = self._dock_top()
-            clr = "".join(f"\x1b[{dt + k};1H\x1b[2K" for k in range(8))
+            clr = "".join(f"\x1b[{dt + k};1H\x1b[2K" for k in range(7))
             sys.stdout.write(f"\x1b[s{clr}\x1b[u\x1b[r\x1b[?25h")
         else:
             sys.stdout.write("\x1b[?25h")
@@ -308,7 +308,7 @@ class ThinkingEqualizer:
             if sys.stdout.isatty():
                 with self._lock:
                     dt = self._dock_top()
-                    clr = "".join(f"\x1b[{dt + k};1H\x1b[2K" for k in range(8))
+                    clr = "".join(f"\x1b[{dt + k};1H\x1b[2K" for k in range(7))
                     tps = min(999.9, self._tokens / el)
                     st = (
                         f"S{self._cur_step}/{self._max_steps}"
@@ -398,7 +398,7 @@ class ThinkingEqualizer:
                 elif lo < spk <= lo + 2:
                     rows[r_idx].append(f"\x1b[38;2;255;250;205m{CAP}\x1b[0m")
                 else:
-                    rows[r_idx].append(f"\x1b[38;2;40;55;75m{DOT}\x1b[0m")
+                    rows[r_idx].append(" ")
         hdr = (
             f"  \x1b[1;38;2;0;229;255m{self.label:<8}\x1b[0m "
             f"\x1b[38;2;255;213;79m{pct:2d}%\x1b[0m "
@@ -419,12 +419,10 @@ class ThinkingEqualizer:
             with self._lock:
                 if self._stop.is_set() or not self._running:
                     break
-                cols = max(40, shutil.get_terminal_size((80, 24)).columns)
                 dt = self._dock_top()
-                rule = f"\x1b[38;2;55;75;105m  {'?' * max(20, cols - 4)}\x1b[0m"
-                lines = [rule] + fr.split("\n")
-                dock = "".join(f"\x1b[{dt + k};1H\x1b[2K{ln}" for k, ln in enumerate(lines[:8]))
+                lines = fr.split("\n")
+                dock = "".join(f"\x1b[{dt + k};1H\x1b[2K{ln}" for k, ln in enumerate(lines[:7]))
                 sys.stdout.write(f"\x1b[?25l\x1b[s{dock}\x1b[u")
-                self._drawn = 8
+                self._drawn = 7
                 sys.stdout.flush()
             self._stop.wait(self.interval)
