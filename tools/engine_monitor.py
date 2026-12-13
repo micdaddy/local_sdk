@@ -172,6 +172,63 @@ class Handler(BaseHTTPRequestHandler):
             _send(self, 404, "text/plain", b"not found")
 
 
+def _snap_brave_portrait(title_sub: str, bottom: bool = False) -> None:
+    if sys.platform != "win32":
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    u32 = ctypes.windll.user32
+    try:
+        u32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    except Exception:
+        pass
+    rect = wintypes.RECT()
+    u32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0)
+    # Find portrait monitor via EnumDisplayMonitors
+    mons: list[tuple[int, int, int, int]] = []
+    cb_t = ctypes.WINFUNCTYPE(
+        wintypes.BOOL,
+        wintypes.HMONITOR,
+        wintypes.HDC,
+        ctypes.POINTER(wintypes.RECT),
+        wintypes.LPARAM,
+    )
+
+    def _cb(hm, hdc, lprect, lp):
+        r = lprect.contents
+        if (r.bottom - r.top) > (r.right - r.left):
+            mons.append((r.left, r.top, r.right - r.left, r.bottom - r.top))
+        return True
+
+    u32.EnumDisplayMonitors(0, 0, cb_t(_cb), 0)
+    if not mons:
+        return
+    mx, my, mw, mh = mons[0]
+    ty = my + (mh // 2 if bottom else 0)
+    th = mh - (mh // 2) if bottom else (mh // 2)
+    w_cb_t = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    for _ in range(30):
+        found = []
+
+        def _wcb(hwnd, lp):
+            if u32.IsWindowVisible(hwnd):
+                buf = ctypes.create_unicode_buffer(256)
+                u32.GetWindowTextW(hwnd, buf, 256)
+                if title_sub.lower() in buf.value.lower():
+                    found.append(hwnd)
+            return True
+
+        u32.EnumWindows(w_cb_t(_wcb), 0)
+        if found:
+            for h in found:
+                u32.ShowWindow(h, 9)
+                u32.SetWindowPos(h, 0, mx, ty, mw, th, 0x0044)
+            return
+        time.sleep(0.15)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8091)
@@ -191,6 +248,9 @@ def main() -> None:
             subprocess.Popen(
                 [brave, f"--user-data-dir={ud}", "--new-window", "--no-first-run", f"--app={url}"]
             )
+    threading.Thread(
+        target=_snap_brave_portrait, args=("Engine-Monitor", True), daemon=True
+    ).start()
     try:
         while True:
             time.sleep(1)
