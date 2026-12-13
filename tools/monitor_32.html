@@ -29,8 +29,8 @@ MANI={
 Object.keys(MANI).forEach(k=>{const im=new Image();im.src="/sprite/"+MANI[k].file;STRIPS.set(k,im);});
 ["pichu","pikachu","raichu","charmander","charmeleon","charizard","mario","luigi","link","samus","kirby","dk","sonic","megaman","cloud","peach","fox","yoshi","lucario","greninja","mewtwo","blastoise","venusaur","gengar","snorlax","jigglypuff"].forEach(spr);
 function drawScenery(now,isBattle){
-  ctx.fillStyle="#000000";ctx.fillRect(0,0,W,H);
-  if(bgImg.complete&&bgImg.naturalWidth){ctx.drawImage(bgImg,0,0,W,H);}
+  ctx.fillStyle="#0f172a";ctx.fillRect(0,0,W,H);
+  if(bgImg.complete&&bgImg.naturalWidth>0){ctx.drawImage(bgImg,0,0,W,H);}
 }
 function drawBar(x,y,w,h,pct,c1,c2,lbl,val){
   ctx.fillStyle="rgba(15,23,42,0.72)";ctx.strokeStyle="rgba(226,232,240,0.32)";ctx.lineWidth=1;
@@ -42,11 +42,14 @@ function drawBar(x,y,w,h,pct,c1,c2,lbl,val){
   const g=ctx.createLinearGradient(bx,by,bx+bw,by);g.addColorStop(0,c1);g.addColorStop(1,c2);
   ctx.fillStyle=g;ctx.fillRect(bx,by,Math.round(bw*cl),bh);
 }
-function drawAnimSpr(name,fallback,cx,cy,gY,sz,flipX,vy,hit,spin,now,pose={}){
+function drawAnimSpr(name,fallback,cx,cy,gY,sz,flipX,vy,hit,spin,now,pose){
+  pose=pose||{};
   const meta=MANI[name],stIm=meta?STRIPS.get(name):null;
-  const air=Math.max(0,gY-cy),ph=pose.phase||0,vx=pose.vx||0,atk=pose.atk||0,dance=pose.dance||0;
-  const t=now*0.012+ph,stride=eat?0:(air<4?Math.sin(t):Math.sin(t*0.5)*0.4);
-  const sx=vy<-50?0.86:(air<2&&Math.abs(vy)>15?1.15:1+Math.sin(now*0.008+ph)*0.03),sy=2-sx;
+  const air=Math.max(0,gY-cy),ph=pose.phase||0,vx=pose.vx||0,atk=pose.atk||0,dance=pose.dance||0,eat=pose.eat||0;
+  const t=now*0.012+ph;
+  const stride=eat?0:(air<4?Math.sin(t):Math.sin(t*0.5)*0.4);
+  const sx=eat?1:(vy<-50?0.86:(air<2&&Math.abs(vy)>15?1.15:1+Math.sin(now*0.008+ph)*0.03));
+  const sy=2-sx;
   const hr=Math.max(0.32,1-air/230);
   ctx.save();ctx.fillStyle="rgba(0,0,0,0.45)";ctx.beginPath();ctx.ellipse(cx,gY+sz*0.42,sz*0.33*hr*sx,5.5*hr,0,0,Math.PI*2);ctx.fill();ctx.restore();
   ctx.save();ctx.translate(cx,cy+sz*0.42);
@@ -61,30 +64,36 @@ function drawAnimSpr(name,fallback,cx,cy,gY,sz,flipX,vy,hit,spin,now,pose={}){
     let im=spr(name);if(!im.complete||!im.naturalWidth)im=spr(fallback);
     if(im.complete&&im.naturalWidth){
       const iw=im.naturalWidth,ih=im.naturalHeight,asp=iw/Math.max(1,ih),dw=sz*asp*1.08,dh=sz*1.08;
-      // 1. Articulated Left & Right Legs (bottom 28% split left/right with independent knee/stride swing)
-      const legY=ih*0.72,legH=ih*0.28,dLegY=-dh*0.28,dLegH=dh*0.28;
-      [-1,1].forEach(side=>{
-        const swing=(side<0?stride:-stride)*(0.42+dance*0.25)+(atk*(side>0?-0.55:0.2));
-        const lift=Math.max(0,(side<0?-stride:stride))*dh*0.08;
-        ctx.save();ctx.translate(side*dw*0.12,dLegY-lift);ctx.rotate(swing);
-        ctx.drawImage(im,side<0?0:iw*0.5,legY,iw*0.5,legH,side<0?-dw*0.38:-dw*0.12,0,dw*0.5,dLegH);
+      if(eat){
+        // Completely still & relaxed body/legs/head ? only the fork arm lifts gently to mouth!
+        ctx.drawImage(im,0,ih*0.36,iw*0.74,ih*0.64,-dw*0.5,-dh*0.64,dw*0.74,dh*0.64);
+        ctx.drawImage(im,0,0,iw,ih*0.38,-dw*0.5,-dh,dw,dh*0.38);
+        const bite=0.5+0.5*Math.sin(now*0.004+ph);
+        ctx.save();ctx.translate(dw*0.22,-dh*0.56);ctx.rotate(-0.25-bite*0.95);
+        ctx.drawImage(im,iw*0.72,ih*0.34,iw*0.28,ih*0.42,-dw*0.04,-dh*0.04,dw*0.28,dh*0.42);
         ctx.restore();
-      });
-      // 2. Articulated Torso (middle 36% with rhythmic bounce & lean)
-      const bodyLean=eat?(0.14+Math.sin(now*0.004+ph)*0.04):(stride*0.06+Math.max(-0.22,Math.min(0.22,vx*0.0007))+(atk*(flipX?0.2:-0.2)));
-      ctx.save();ctx.translate(0,-dh*0.28);ctx.rotate(bodyLean);
-      ctx.drawImage(im,iw*0.2,ih*0.36,iw*0.6,ih*0.36,-dw*0.3,-dh*0.36,dw*0.6,dh*0.36);
-      // 3. Articulated Left & Right Arms (outer 25% wings swinging opposite legs or raising in party cheer!)
-      [-1,1].forEach(side=>{
-        const eatCycle=0.5+0.5*Math.sin(now*0.0045+ph);const armSwing=eat?(side>0?(-0.35-eatCycle*0.95):0.15):((side<0?-stride:stride)*(0.55+dance*0.45)-(dance>0?0.65:0)-(atk*(side>0?0.95:0.2)));
-        ctx.save();ctx.translate(side*dw*0.24,-dh*0.28);ctx.rotate(armSwing);
-        ctx.drawImage(im,side<0?0:iw*0.72,ih*0.34,iw*0.28,ih*0.42,side<0?-dw*0.26:-dw*0.02,-dh*0.04,dw*0.28,dh*0.42);
-        ctx.restore();
-      });
-      // 4. Articulated Head (top 38% with independent head-bob & nod)
-      ctx.save();ctx.translate(0,-dh*0.35);ctx.rotate(Math.sin(t*1.2)*0.12+dance*0.08);
-      ctx.drawImage(im,0,0,iw,ih*0.38,-dw*0.5,-dh*0.38,dw,dh*0.38);
-      ctx.restore();ctx.restore();
+      }else{
+        const legY=ih*0.72,legH=ih*0.28,dLegY=-dh*0.28,dLegH=dh*0.28;
+        [-1,1].forEach(side=>{
+          const swing=(side<0?stride:-stride)*(0.42+dance*0.25)+(atk*(side>0?-0.55:0.2));
+          const lift=Math.max(0,(side<0?-stride:stride))*dh*0.08;
+          ctx.save();ctx.translate(side*dw*0.12,dLegY-lift);ctx.rotate(swing);
+          ctx.drawImage(im,side<0?0:iw*0.5,legY,iw*0.5,legH,side<0?-dw*0.38:-dw*0.12,0,dw*0.5,dLegH);
+          ctx.restore();
+        });
+        const bodyLean=stride*0.06+Math.max(-0.22,Math.min(0.22,vx*0.0007))+(atk*(flipX?0.2:-0.2));
+        ctx.save();ctx.translate(0,-dh*0.28);ctx.rotate(bodyLean);
+        ctx.drawImage(im,iw*0.2,ih*0.36,iw*0.6,ih*0.36,-dw*0.3,-dh*0.36,dw*0.6,dh*0.36);
+        [-1,1].forEach(side=>{
+          const armSwing=(side<0?-stride:stride)*(0.55+dance*0.45)-(dance>0?0.65:0)-(atk*(side>0?0.95:0.2));
+          ctx.save();ctx.translate(side*dw*0.24,-dh*0.28);ctx.rotate(armSwing);
+          ctx.drawImage(im,side<0?0:iw*0.72,ih*0.34,iw*0.28,ih*0.42,side<0?-dw*0.26:-dw*0.02,-dh*0.04,dw*0.28,dh*0.42);
+          ctx.restore();
+        });
+        ctx.save();ctx.translate(0,-dh*0.35);ctx.rotate(Math.sin(t*1.2)*0.12+dance*0.08);
+        ctx.drawImage(im,0,0,iw,ih*0.38,-dw*0.5,-dh*0.38,dw,dh*0.38);
+        ctx.restore();ctx.restore();
+      }
     }
   }
   if(hit>0){ctx.globalCompositeOperation="lighter";ctx.fillStyle="rgba(255,245,190,"+Math.min(0.68,hit)+")";ctx.beginPath();ctx.arc(0,-sz*0.45,sz*0.44,0,Math.PI*2);ctx.fill();}
