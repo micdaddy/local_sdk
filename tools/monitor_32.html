@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><title>Engine-Monitor</title>
-<style>html,body{margin:0;padding:0;overflow:hidden;background:#080d1a;}canvas{position:fixed;inset:0;display:block;image-rendering:pixelated;}</style>
+<style>html,body{margin:0;padding:0;overflow:hidden;background:#000000;}canvas{position:fixed;inset:0;display:block;image-rendering:pixelated;}</style>
 </head><body><canvas id="hud"></canvas><script>
 const hudC=document.getElementById("hud"),ctx=hudC.getContext("2d",{alpha:false});
 const offC=document.createElement("canvas"),offCtx=offC.getContext("2d");
@@ -22,17 +22,17 @@ async function pollFrame(){
 }
 setInterval(pollFrame,70);pollFrame();
 function drawBar(x,y,w,h,pct,c1,c2,lbl,val){
-  ctx.fillStyle="rgba(10,16,30,0.82)";ctx.strokeStyle="rgba(148,163,184,0.38)";ctx.lineWidth=1;
+  ctx.fillStyle="rgba(0,0,0,0.85)";ctx.strokeStyle="rgba(148,163,184,0.38)";ctx.lineWidth=1;
   ctx.beginPath();ctx.roundRect(x,y,w,h,8);ctx.fill();ctx.stroke();
   ctx.fillStyle="#94a3b8";ctx.font="700 10px Segoe UI,sans-serif";ctx.textAlign="left";ctx.fillText(lbl,x+10,y+15);
   ctx.fillStyle="#f8fafc";ctx.textAlign="right";ctx.fillText(val,x+w-10,y+15);
   const bx=x+10,by=y+22,bw=w-20,bh=10,cl=Math.max(0,Math.min(1,pct));
-  ctx.fillStyle="rgba(30,41,59,0.92)";ctx.fillRect(bx,by,bw,bh);
+  ctx.fillStyle="rgba(16,16,18,0.92)";ctx.fillRect(bx,by,bw,bh);
   const g=ctx.createLinearGradient(bx,by,bx+bw,by);g.addColorStop(0,c1);g.addColorStop(1,c2);
   ctx.fillStyle=g;ctx.fillRect(bx,by,Math.round(bw*cl),bh);
 }
 function loop(){
-  ctx.fillStyle="#080d1a";ctx.fillRect(0,0,W,H);
+  ctx.fillStyle="#000000";ctx.fillRect(0,0,W,H);
   const pad=10,cols=W<760?2:3,cw=(W-pad*(cols+1))/cols,ch=38;
   const bars=[
     ["GPU CORE",st.gpu_util/100,"#38bdf8","#6366f1",st.gpu_util+"% | "+st.temp+"C | "+st.power.toFixed(0)+"W"],
