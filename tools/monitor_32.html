@@ -146,40 +146,19 @@ function loop(now){
   const sz=Math.max(92,Math.min(140,Math.floor(W/7.2))),groundY=H*0.84;
   if(!isBattle){
     projs=[];sparks=[];
-    // Calm, mellow screensaver: Mario & Luigi quietly eating spaghetti on the left,
-    // Pikachu & Charmander hanging out in the center, and friends relaxing on the right.
-    const px0=W*0.16,py0=groundY+sz*0.39;
-    ctx.save();
-    ctx.fillStyle="#ffffff";ctx.beginPath();ctx.ellipse(px0,py0,52,9,0,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle="#ef4444";for(let cx=-38;cx<=30;cx+=16)ctx.fillRect(px0+cx,py0-4.5,8,9);
-    ctx.fillStyle="#f8fafc";ctx.beginPath();ctx.ellipse(px0,py0-5.5,19,5.5,0,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle="#facc15";ctx.beginPath();ctx.ellipse(px0,py0-8.5,14,4.5,0,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle="#dc2626";ctx.beginPath();ctx.arc(px0-4,py0-9.5,2.8,0,Math.PI*2);ctx.arc(px0+4,py0-9.5,2.8,0,Math.PI*2);ctx.arc(px0,py0-11,2.8,0,Math.PI*2);ctx.fill();
-    const st=Math.sin(now*0.0025)*2.5;ctx.strokeStyle="rgba(255,255,255,0.65)";ctx.lineWidth=1.6;
-    ctx.beginPath();ctx.moveTo(px0-4,py0-14);ctx.quadraticCurveTo(px0-7+st,py0-22,px0-3,py0-29);ctx.moveTo(px0+4,py0-14);ctx.quadraticCurveTo(px0+7-st,py0-22,px0+3,py0-29);ctx.stroke();
-    ctx.restore();
-
     const hangout=[
-      {sp:"mario",x:W*0.115,y:groundY+10,flip:true,eat:1},
-      {sp:"luigi",x:W*0.205,y:groundY+10,flip:false,eat:1},
-      {sp:"pikachu",x:W*0.43+Math.sin(now*0.0007)*14,y:groundY,flip:true,eat:0},
-      {sp:"charmander",x:W*0.54-Math.sin(now*0.0007)*14,y:groundY,flip:false,eat:0},
-      {sp:"kirby",x:W*0.66,y:groundY+4,flip:false,eat:0},
-      {sp:"sonic",x:W*0.75,y:groundY,flip:false,eat:0},
-      {sp:"link",x:W*0.84,y:groundY,flip:false,eat:0},
-      {sp:"samus",x:W*0.92,y:groundY,flip:false,eat:0}
+      {sp:"mario",x:W*0.12,y:groundY,flip:true},
+      {sp:"luigi",x:W*0.21,y:groundY,flip:false},
+      {sp:"peach",x:W*0.30,y:groundY,flip:true},
+      {sp:"pikachu",x:W*0.43+Math.sin(now*0.0007)*12,y:groundY,flip:true},
+      {sp:"charmander",x:W*0.54-Math.sin(now*0.0007)*12,y:groundY,flip:false},
+      {sp:"yoshi",x:W*0.65,y:groundY,flip:false},
+      {sp:"kirby",x:W*0.74,y:groundY,flip:false},
+      {sp:"sonic",x:W*0.82,y:groundY,flip:false},
+      {sp:"link",x:W*0.90,y:groundY,flip:false}
     ];
     hangout.forEach((h,i)=>{
-      if(h.eat){
-        const dir=h.sp==="mario"?1:-1,bite=0.5+0.5*Math.sin(now*0.0028+i*2.1);
-        const fx=h.x+dir*(20-bite*9),fy=(groundY+sz*0.30)-bite*(sz*0.42);
-        ctx.save();ctx.strokeStyle="#cbd5e1";ctx.lineWidth=2.2;
-        ctx.beginPath();ctx.moveTo(h.x+dir*9,fy+5);ctx.lineTo(fx,fy);ctx.stroke();
-        ctx.strokeStyle="#facc15";ctx.lineWidth=2;
-        ctx.beginPath();ctx.arc(fx,fy,3,0,Math.PI*2);ctx.moveTo(fx,fy+2.5);ctx.lineTo(fx+Math.sin(now*0.004)*1.5,fy+10);ctx.stroke();
-        ctx.restore();
-      }
-      drawAnimSpr(h.sp,"pikachu",h.x,h.y,groundY,sz*0.84,h.flip,0,0,0,now+i*400,{phase:i*1.7,vx:0,atk:0,dance:0,eat:h.eat});
+      drawAnimSpr(h.sp,"pikachu",h.x,h.y,groundY,sz*0.86,h.flip,0,0,0,now+i*400,{phase:i*1.7,vx:0,atk:0,dance:0,eat:0});
     });
     requestAnimationFrame(loop);return;
   }
