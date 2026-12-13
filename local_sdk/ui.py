@@ -291,7 +291,7 @@ def _coerce_max_steps(payload: Dict[str, Any], default: int = 8) -> int:
 
 
 def _coerce_max_tokens(payload: Dict[str, Any]) -> Optional[int]:
-    """Clamp ``payload["max_tokens"]`` into ``64..32768`` (``None`` when unset)."""
+    """Clamp ``payload["max_tokens"]`` into ``64..65536`` (``None`` when unset)."""
     raw = payload.get("max_tokens")
     if raw in (None, "", 0):
         return None
@@ -299,7 +299,7 @@ def _coerce_max_tokens(payload: Dict[str, Any]) -> Optional[int]:
         tokens = int(raw)
     except (TypeError, ValueError):
         return None
-    return max(64, min(32768, tokens))
+    return max(64, min(65536, tokens))
 
 
 def _agent_events(

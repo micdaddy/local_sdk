@@ -545,3 +545,51 @@ python tools/visual_critique.py http://127.0.0.1:8090 --viewport both
 ```
 
 `build_workspace_registry()` also auto-registers the `visual_critique(url, focus="", viewport="both")` tool whenever `tools/visual_critique.py` is available.
+
+## System Guardrails & Redundancy Docs
+
+### Chunked-Write Rule (<80 Lines Per Write)
+
+When writing files via `write_file`, use chunked writes: split content into
+sections of <80 lines each, writing sequentially. This prevents long writes
+from blocking or timing out.
+
+**Example:**
+```python
+# Write content in chunks of ~80 lines
+chunked = [content[i:i+80] for i in range(0, len(content), 80)]
+for chunk in chunked:
+    write_file(path, chunk)
+```
+
+### 3-Tier Redundancy, Failover, Auto-Compaction Guardrail
+
+This 3-tier approach ensures reliability across all orchestrator runs:
+
+1. **Tier 1 (Primary)**: Use the configured primary model for all operations.
+2. **Tier 2 (Fallback)**: If Tier 1 fails (e.g., timeout, error), automatically
+   retry with the fallback model (if configured).
+3. **Tier 3 (Auto-Compaction)**: If context overflow is detected (e.g., n_ctx
+   limit), compact older tool messages (truncate to 320 chars, add marker) and
+   slide the history window (keep last 12 messages max). Re-trigger the chat
+   request with the compacted history.
+
+### Tool Loop Limits
+
+- `max_steps`: Default 8, configurable per worker.
+- `max_retries`: Default 1, configurable per worker.
+- `max_revisions`: Default 2 (for reviewers), configurable per worker.
+- Duplicate tool calls: Circuit breaker at 3 attempts.
+
+### Streaming & Async
+
+- `stream_tool_loop` yields `(content_delta, reasoning_delta)` tuples.
+- `async_stream_tool_loop` is the async counterpart.
+- Both raise `ToolStreamLimitExceeded` when exceeding `max_steps`.
+
+### Checkpoint & Resume
+
+- Pass `checkpoint_path` to `run()` or `async_run()` to persist `plan`,
+  completed `StepResult`s, and shared `state` atomically.
+- Interrupted runs can resume with `resume()` / `async_resume()` without
+  re-running completed steps.

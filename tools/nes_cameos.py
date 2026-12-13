@@ -11,6 +11,15 @@ NES_PAL = {
     "K": (16, 18, 24),
     "O": (255, 112, 0),
     "D": (168, 112, 62),
+    # 4-step hue-shifted 16-bit RGB ramps (shadow, mid, base, highlight)
+    "_SHADOW": (0, 0, 0),
+    "_MID": (128, 128, 128),
+    "_BASE": (255, 255, 255),
+    "_HIGHLIGHT": (255, 255, 255),
+    # Colored selective outlines (sel-out)
+    "_SEL_OUT_RED": (255, 0, 0),
+    "_SEL_OUT_BLUE": (0, 0, 255),
+    "_SEL_OUT_GREEN": (0, 255, 0),
 }
 CAMEOS = [
     (
@@ -175,6 +184,22 @@ DUCK_FRAMES = [
     ["..GG......", ".GGKGOO...", ".WWWW.....", "HHHHHHHH..", ".HHHHHH..."],
     ["..GG......", ".GGKGOO...", ".WWWW.....", ".HHHHHH...", "HHHHHHHH.."],
 ]
+
+
+def _multi_tone_shading(c, base_color, step):
+    """Multi-tone 16-bit shading for fighters."""
+    if not c:
+        return c
+    c = list(c)
+    # 4-step hue-shifted shading based on position/animation
+    shifts = [(-45, -0.12), (-22.5, -0.06), (0, 0), (22.5, 0.06)]
+    if step < len(shifts):
+        angle, scale = shifts[step]
+        for i in range(3):
+            if c[i] > 0:
+                c[i] = int(c[i] * (1 + scale))
+                c[i] = max(0, min(255, c[i]))
+    return tuple(c)
 
 
 def scoreboard_line(lbl: str, pw: int, cw: int, cameo: str | None, assist: bool, tag: str) -> str:

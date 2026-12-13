@@ -371,3 +371,188 @@ def index_media(
         transcript=transcript,
         index_path=saved_index,
     )
+
+
+def _base64_frames(frames: Sequence[FrameCaption]) -> List[str]:
+    """Convert frames to base64 strings for vision model input."""
+    return [base64.b64encode(Path(f.image_path).read_bytes()).decode("ascii") for f in frames]
+
+
+def _build_visual_breakdown(
+    frames: Sequence[FrameCaption], client: Client, vision_model: str
+) -> str:
+    """Send frames to Gemma for visual breakdown and return a structured description."""
+    b64_frames = _base64_frames(frames)
+    # Build a structured description of all frames
+    frame_descriptions = []
+    for idx, (f, b64) in enumerate(zip(frames, b64_frames), 1):
+        msg: List[Dict[str, Any]] = [
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": (
+                            f"[{f.timestamp_str}] Describe this frame's UI/UX, layout, "
+                            "typography, and any notable visual elements concisely."
+                        ),
+                    },
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:image/jpeg;base64,{b64}"},
+                    },
+                ],
+            }
+        ]
+        resp = client.chat(msg, model=vision_model, max_tokens=512, temperature=0.2)
+        desc = (resp.content or resp.reasoning or "").strip()
+        frame_descriptions.append(f"## Frame {idx}: [{f.timestamp_str}]\n\n{desc}")
+    return "\n\n".join(frame_descriptions)
+
+
+def _build_architectural_blueprint(
+    frames: Sequence[FrameCaption],
+    breakdown: str,
+    client: Client,
+    summary_model: str,
+    max_tokens: int = 4096,
+) -> str:
+    """Send breakdown to Qwen for architectural blueprint and return Markdown."""
+    msgs = [
+        {
+            "role": "system",
+            "content": (
+                "You are an expert software architect analyzing a video's UI/UX flow. "
+                "Based on the visual breakdown below, synthesize a complete, modular Python "
+                "architectural blueprint that would implement a prototype operating system with "
+                "these 7 chronological frames. Use a State-Driven UI Pattern and Component-Based "
+                "Rendering System. Separate Data Layer, Logic Layer, and View Layer. Output as a "
+                "clean Markdown file with code blocks, type hints, and docstrings. Max tokens: "
+                "4096."
+            ),
+        },
+        {
+            "role": "user",
+            "content": (
+                f"Visual Breakdown:\n{breakdown}\n\nSynthesize a complete, modular "
+                "Python architectural blueprint (max 4096 tokens)."
+            ),
+        },
+    ]
+    resp = client.chat(msgs, model=summary_model, max_tokens=max_tokens, temperature=0.1)
+    return (resp.content or resp.reasoning or "").strip()
+
+
+def _save_blueprint_blueprint_to_file(blueprint_md: str, output_path: Path) -> None:
+    """Write the blueprint Markdown to the output file."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(blueprint_md, encoding="utf-8")
+
+
+def blueprint_to_file(
+    source: str,
+    output_path: Optional[Path] = None,
+    *,
+    work_dir: str | Path = ".local_sdk_media",
+    client: Optional[Client] = None,
+    vision_model: str = DEFAULT_VISION_MODEL,
+    summary_model: str = DEFAULT_SUMMARY_MODEL,
+    interval_sec: float = 10.0,
+    max_frames: int = 24,
+    on_progress: Optional[Callable[[str], None]] = None,
+) -> Path:
+    """
+    Zero-dependency video_to_blueprint helper.
+
+    Runs yt-dlp (no browser cookies if source is a URL), extracts keyframes
+    via ffmpeg, sends frames to Gemma for visual breakdown, and synthesizes
+    sends frames to Gemma for visual breakdown, sends breakdown to Qwen for architectural blueprint
+    with max_tokens=4096, and saves Markdown.
+
+    Args:
+        source: Local media file path or video URL.
+        output_path: Output Markdown file path. Defaults to ``tmp_fb_vid/blueprint.md``.
+        work_dir: Staging directory for media.
+        client: Optional Client instance.
+        vision_model: Vision model for frame description (Gemma).
+        summary_model: Summary model for architectural blueprint (Qwen).
+        interval_sec: Frame sample interval in seconds.
+        max_frames: Max frames to extract.
+        on_progress: Optional callback for progress updates.
+
+    Returns:
+        Path to the saved Markdown blueprint file.
+    """
+    cli = client or Client()
+    base = Path(work_dir).expanduser().resolve()
+    local_path = fetch_media(source, out_dir=base / "downloads")
+    if on_progress:
+        on_progress(f"[1/4] Probing {local_path.name}...")
+    probe_media(local_path)
+    frames = extract_frames(
+        local_path, out_dir=base / "frames", interval_sec=interval_sec, max_frames=max_frames
+    )
+    if on_progress:
+        on_progress(f"[2/4] Describing {len(frames)} frames via {vision_model}...")
+    describe_frames(frames, client=cli, vision_model=vision_model, on_progress=on_progress)
+    if on_progress:
+        on_progress("[3/4] Building visual breakdown...")
+    breakdown = _build_visual_breakdown(frames, client=cli, vision_model=vision_model)
+    if on_progress:
+        on_progress(f"[4/4] Building Qwen architectural blueprint via {summary_model}...")
+    blueprint_md = _build_architectural_blueprint(
+        frames, breakdown, client=cli, summary_model=summary_model, max_tokens=4096
+    )
+    if output_path is None:
+        output_path = base / "tmp_fb_vid" / "blueprint.md"
+    else:
+        output_path = Path(output_path).expanduser().resolve()
+    _save_blueprint_blueprint_to_file(blueprint_md, output_path)
+    return output_path
+
+
+def video_to_blueprint(
+    source: str,
+    output_path: Optional[Path] = None,
+    *,
+    work_dir: str | Path = ".local_sdk_media",
+    client: Optional[Client] = None,
+    vision_model: str = DEFAULT_VISION_MODEL,
+    summary_model: str = DEFAULT_SUMMARY_MODEL,
+    interval_sec: float = 10.0,
+    max_frames: int = 24,
+    on_progress: Optional[Callable[[str], None]] = None,
+) -> Path:
+    """
+    Zero-dependency video_to_blueprint helper.
+
+    Runs yt-dlp (no browser cookies if source is a URL), extracts keyframes
+    via ffmpeg, sends frames to Gemma for visual breakdown, and synthesizes
+    sends frames to Gemma for visual breakdown, sends breakdown to Qwen for architectural blueprint
+    with max_tokens=4096, and saves Markdown.
+
+    Args:
+        source: Local media file path or video URL.
+        output_path: Output Markdown file path. Defaults to ``tmp_fb_vid/blueprint.md``.
+        work_dir: Staging directory for media.
+        client: Optional Client instance.
+        vision_model: Vision model for frame description (Gemma).
+        summary_model: Summary model for architectural blueprint (Qwen).
+        interval_sec: Frame sample interval in seconds.
+        max_frames: Max frames to extract.
+        on_progress: Optional callback for progress updates.
+
+    Returns:
+        Path to the saved Markdown blueprint file.
+    """
+    return blueprint_to_file(
+        source,
+        output_path,
+        work_dir=work_dir,
+        client=client,
+        vision_model=vision_model,
+        summary_model=summary_model,
+        interval_sec=interval_sec,
+        max_frames=max_frames,
+        on_progress=on_progress,
+    )

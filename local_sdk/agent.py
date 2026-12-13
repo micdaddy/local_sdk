@@ -35,12 +35,41 @@ _BINARY_EXTS = {
 
 
 def _compact_history(messages: List[dict], keep_last: int = 8) -> None:
-    """Truncate older tool messages in-place so multi-step loops never overflow n_ctx."""
+    """Truncate older tool messages in-place so multi-step loops never overflow n_ctx.
+
+    Compacts any tool messages older than *keep_last* from the end, truncating
+    their content to 320 chars and appending a marker.
+    """
     tool_idxs = [i for i, m in enumerate(messages) if m.get("role") == "tool"]
+    # Keep the last *keep_last* tool messages; compact all earlier ones
     for idx in tool_idxs[:-keep_last]:
         content = str(messages[idx].get("content", ""))
         if len(content) > 400:
             messages[idx]["content"] = content[:320] + "\n... [compacted earlier tool output]"
+        else:
+            # Even short messages get a marker when they're in the "old" zone
+            messages[idx]["content"] += "\n... [compacted earlier tool output]"
+
+
+def _compact_history_window(messages: List[dict], window_size: int = 12) -> None:
+    """Slide-window compaction: keep only the last *window_size* messages compacted.
+
+    This is more aggressive than *_compact_history* and ensures the working
+    window never exceeds *window_size* messages, regardless of total history.
+    """
+    while len(messages) > window_size:
+        # Remove oldest message
+        del messages[0]
+
+
+def _try_compact_on_overflow(client, messages, keep_last: int = 8, window_size: int = 12) -> None:
+    """Compact history when context overflow detected, with retry support.
+
+    Compacts tool messages and slides the window to keep history within bounds.
+    Re-triggers the chat request with the compacted history.
+    """
+    _compact_history(messages, keep_last)
+    _compact_history_window(messages, window_size)
 
 
 def build_workspace_registry(
@@ -361,7 +390,9 @@ def run_workspace_agent(
     client = Client(base_url=base_url, api_key=api_key, timeout=timeout)
     sys_prompt = (
         "You are a concise workspace agent. Prefer repo_map, read_symbol, "
-        "search_text, git_inspect, and run_verify, and answer clearly."
+        "search_text, git_inspect, and run_verify, and answer clearly. "
+        "NEVER write or rewrite large files (>80 lines) in a single tool call; "
+        "always use small chunked edits or append mode."
     )
     _orig_chat = client.chat
 

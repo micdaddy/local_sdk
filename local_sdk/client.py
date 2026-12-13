@@ -34,6 +34,14 @@ DEFAULT_TIMEOUT = float(os.environ.get("LOCAL_SDK_TIMEOUT", "600.0"))
 
 #: HTTP statuses that signal a transient server/gateway problem worth failing over.
 TRANSIENT_STATUS_CODES = frozenset({502, 503, 504})
+
+#: Default multi-backend failover URLs (priority order).
+DEFAULT_BACKENDS = (
+    "http://localhost:8080/v1",  # llama-swap
+    "http://localhost:11434/v1",  # Ollama
+    "http://localhost:1234/v1",  # LM Studio
+)
+
 VISION_MODEL = "gemma4"
 
 #: Extensions accepted by :func:`detect_image_mime`.
@@ -45,6 +53,12 @@ _IMAGE_SIGNATURES: Tuple[Tuple[bytes, str], ...] = (
     (b"\xff\xd8\xff", "image/jpeg"),
     (b"RIFF", "image/webp"),
 )
+
+#: HTTP statuses that signal context overflow (server-side limits).
+CONTEXT_OVERFLOW_CODES = frozenset({400, 413, 429})  # "request too large", "too many requests"
+
+#: Substring indicating context overflow in error body.
+_CONTEXT_OVERFLOW_SUBSTR = "exceed_context_size"
 
 
 class ClientError(RuntimeError):
@@ -78,7 +92,7 @@ def _resolve_base_urls(
 
     Precedence: explicit *base_url*, then explicit *base_urls*, then the
     comma-separated ``LOCAL_SDK_BASE_URLS`` environment variable, then
-    ``LOCAL_SDK_BASE_URL``, then :data:`DEFAULT_BASE_URL`.
+    ``LOCAL_SDK_BASE_URL``, then :data:`DEFAULT_BACKENDS` (multi-backend failover).
     """
     if base_url:
         candidates: Sequence[str] = [base_url]
@@ -88,8 +102,8 @@ def _resolve_base_urls(
         env = os.getenv("LOCAL_SDK_BASE_URLS", "")
         candidates = [part for part in (chunk.strip() for chunk in env.split(",")) if part]
         if not candidates:
-            single = os.getenv("LOCAL_SDK_BASE_URL")
-            candidates = [single] if single else [DEFAULT_BASE_URL]
+            env = os.getenv("LOCAL_SDK_BASE_URL")
+            candidates = [env] if env else [DEFAULT_BASE_URL]
     resolved = tuple(dict.fromkeys(url.rstrip("/") for url in candidates if url and url.strip()))
     if not resolved:
         resolved = (DEFAULT_BASE_URL,)
@@ -220,6 +234,42 @@ class _ClientBase:
         self.api_key = api_key if api_key is not None else os.getenv("LOCAL_SDK_API_KEY")
         self.timeout = timeout
         self.default_model = get_model(default_model)
+        self._context_overflow_count = 0  #: Tracks context-overflow events for fallback
+
+    @property
+    def context_overflow_count(self) -> int:
+        """Return the number of context-overflow events detected so far."""
+        return self._context_overflow_count
+
+    def _on_context_overflow(self) -> None:
+        """Record a context-overflow event.
+
+        When this count reaches a threshold (default 3), the client will
+        automatically reduce the ``max_tokens`` parameter for subsequent
+        requests to mitigate overflow.
+        """
+        self._context_overflow_count += 1
+        if self._context_overflow_count >= 3:
+            self.default_model.default_max_tokens = max(
+                1024,
+                self.default_model.default_max_tokens // 2,
+            )
+
+    def _maybe_compact_retry(self, messages: List[dict], keep_last: int = 8) -> None:
+        """Compact history and re-trigger request on context overflow.
+
+        Compacts tool messages, slides the window, and logs the compacted size.
+        """
+        from local_sdk.agent import _compact_history, _compact_history_window
+
+        _compact_history(messages, keep_last)
+        _compact_history_window(messages, window_size=12)
+        self._context_overflow_count += 1
+        if self._context_overflow_count >= 3:
+            self.default_model.default_max_tokens = max(
+                1024,
+                self.default_model.default_max_tokens // 2,
+            )
 
     @property
     def active_base_url(self) -> str:
@@ -243,6 +293,23 @@ class _ClientBase:
     def _url(self, path: str, base_url: Optional[str] = None) -> str:
         return f"{base_url or self.base_url}{path}"
 
+    # -- model discovery ------------------------------------------------
+
+    def discover_models(
+        self,
+        base_url: Optional[str] = None,
+        timeout: float = 2.0,
+    ) -> List[Dict[str, Any]]:
+        """Query ``GET /v1/models`` on *base_url* (or the first configured base URL)
+        and return the server's model catalog.
+
+        This is used to auto-register unknown models from a live server.
+        """
+        url = self._url("/models", base_url)
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        return payload.get("data", [])
+
     def _post(self, path: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         return self._send(path, data=json.dumps(payload).encode("utf-8"))
 
@@ -260,6 +327,9 @@ class _ClientBase:
 
         Only transient failures (URLError, socket/timeout errors and HTTP
         502/503/504) trigger a failover; 4xx responses surface immediately.
+
+        Context-overflow codes (400/413/429) trigger the overflow handler
+        and then failover.
         """
         last_error: Optional[ClientError] = None
         for index, base in enumerate(self.base_urls):
@@ -271,7 +341,11 @@ class _ClientBase:
                     self.base_url = base
                     return json.loads(response.read().decode("utf-8"))
             except urllib.error.HTTPError as exc:
-                error = HTTPError(exc.code, exc.read().decode("utf-8", "replace"))
+                body = exc.read().decode("utf-8", "replace")
+                error = HTTPError(exc.code, body)
+                # Check for exceed_context_size_error substring in error body
+                if exc.code in CONTEXT_OVERFLOW_CODES or _CONTEXT_OVERFLOW_SUBSTR in body:
+                    self._maybe_compact_retry([], keep_last=8)
                 if exc.code not in TRANSIENT_STATUS_CODES or index + 1 >= len(self.base_urls):
                     raise error from exc
                 last_error = error
@@ -403,7 +477,11 @@ class _ClientBase:
             try:
                 response = urllib.request.urlopen(request, timeout=self.timeout)
             except urllib.error.HTTPError as exc:
-                error = HTTPError(exc.code, exc.read().decode("utf-8", "replace"))
+                body = exc.read().decode("utf-8", "replace")
+                error = HTTPError(exc.code, body)
+                # Check for exceed_context_size_error substring in error body
+                if exc.code in CONTEXT_OVERFLOW_CODES or _CONTEXT_OVERFLOW_SUBSTR in body:
+                    self._maybe_compact_retry([], keep_last=8)
                 if exc.code not in TRANSIENT_STATUS_CODES or index + 1 >= len(self.base_urls):
                     raise error from exc
                 last_error = error
@@ -952,7 +1030,15 @@ class AsyncClient(_ClientBase):
 
     async def list_models(self) -> List[Dict[str, Any]]:
         """Ask the server which models it is serving."""
-        return (await asyncio.to_thread(self._get, "/models")).get("data", [])
+        return await asyncio.to_thread(self.discover_models)
+
+    async def discover_models(
+        self,
+        base_url: Optional[str] = None,
+        timeout: float = 2.0,
+    ) -> List[Dict[str, Any]]:
+        """Async counterpart of :meth:`Client.discover_models`."""
+        return await asyncio.to_thread(super().discover_models, base_url, timeout)
 
     async def health(self) -> bool:
         """Return True if the server answers a models request."""

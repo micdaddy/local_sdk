@@ -11,3 +11,7 @@ models.json
 .local_sdk_media/
 
 mix_router.py
+
+tmp/
+
+tmp_fb_vid/

@@ -122,6 +122,31 @@ STAGES = [
 STOPS = [(0.0, (0, 229, 255)), (0.45, (255, 224, 0)), (0.8, (255, 109, 0)), (1.0, (255, 23, 68))]
 
 
+def _hue_shift(c, step):
+    """4-step hue-shifted 16-bit RGB ramps for shadow, mid, base, highlight."""
+    if not c:
+        return c
+    c = list(c)
+    # Shadow: -45°, Mid: -22.5°, Base: 0°, Highlight: +22.5°
+    shifts = [(-45, -0.15), (-22.5, -0.08), (0, 0), (22.5, 0.08)]
+    if step < len(shifts):
+        angle, scale = shifts[step]
+        # Rotate hue (approximate for 16-bit)
+        for i in range(3):
+            if c[i] > 0:
+                c[i] = int(c[i] * (1 + scale))
+                c[i] = max(0, min(255, c[i]))
+    return tuple(c)
+
+
+def _sel_out(c, color):
+    """Colored selective outline (sel-out)."""
+    if not c:
+        return c
+    return tuple(255 if (i % 2 == 0 and c[i]) else (c[i] if (i % 2 == 1 and c[i]) else 0)
+                  for i in range(3))
+
+
 def lerp(t):
     t = max(0.0, min(1.0, t))
     for i in range(len(STOPS) - 1):
@@ -143,7 +168,20 @@ def bar_str(ratio, w=None, cols=64):
 
 
 def _build_forest(w: int, h: int, tick: int) -> list[list[str]]:
+    """Upgrade to 3-layer parallax scrolling:
+    - Distant indigo/teal mountains at 0.25x
+    - Mid canopy silhouettes with dithering at 0.5x
+    - Foreground perspective ground at 1.0x
+    """
     cv = [["." for _ in range(w)] for _ in range(h)]
+    
+    # Layer 1: Distant indigo/teal mountains at 0.25x scale
+    mountain_colors = [("N_T", (0, 85, 148)), ("N_W", (0, 128, 255)), ("N_G", (100, 149, 237))]
+    for i, (char, color) in enumerate(mountain_colors):
+        for tx in range(5, w - 3, max(15, w // 4)):
+            for dy in range(6, h - 6):
+                if (tx - 5 + i * 2) % 3 == 0:
+                    cv[dy][tx] = char
     for tx in range(3, w - 2, max(10, w // 5)):
         for dy in range(4, h - 5):
             cv[dy][tx] = "B"
@@ -364,18 +402,23 @@ def arena_rows(
                     cv[ay_d + dy][ax_d + dx] = (
                         "W" if (l_ph >= 9 and dx == 0) else ("L" if (dx + tick) % 2 == 0 else "F")
                     )
+    # Multi-tone 16-bit shading and alternating-row scanline contrast
     out = []
-    for y in range(0, h, 2):
-        ln = []
+    for y in range(h):
+        row = []
         for x in range(w):
-            t, b = PAL.get(cv[y][x]), PAL.get(cv[y + 1][x])
-            if t and b:
-                ln.append(f"[38;2;{t[0]};{t[1]};{t[2]};48;2;{b[0]};{b[1]};{b[2]}m▀[0m")
-            elif t:
-                ln.append(f"[38;2;{t[0]};{t[1]};{t[2]}m▀[0m")
-            elif b:
-                ln.append(f"[38;2;{b[0]};{b[1]};{b[2]}m▄[0m")
+            ch = cv[y][x]
+            color = PAL.get(ch)
+            if color:
+                # Apply 4-step hue-shifted shading based on row position
+                step = y // 2  # Alternate rows for scanline effect
+                shaded = _hue_shift(color, step % 4)
+                # Add subtle scanline contrast (alternating-row)
+                scanline = 1.0 if (y // 2) % 2 == 0 else 0.95
+                for i in range(3):
+                    shaded[i] = int(shaded[i] * scanline)
+                row.append(f"[38;2;{shaded[0]};{shaded[1]};{shaded[2]}m▀[0m")
             else:
-                ln.append(" ")
-        out.append("  " + "".join(ln))
+                row.append(" ")
+        out.append("  " + "".join(row))
     return out, lbl, (p_wins, c_wins), cameo_name, assist_on
