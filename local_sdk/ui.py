@@ -28,7 +28,7 @@ from local_sdk.models import (
 from local_sdk.orchestrator import OrchestrationEvent
 from local_sdk.tools import stream_tool_loop
 
-__all__ = ["DashboardHandler", "serve"]
+__all__ = ["DashboardHandler", "serve", "_open_preferred_browser"]
 
 #: Environment variable overriding the saved-checkpoint directory scanned by
 #: ``GET /api/checkpoints`` (defaults to ``.checkpoints`` under the cwd).
@@ -1149,6 +1149,117 @@ def _sse_frame(event: Dict[str, Any]) -> str:
     return f"data: {json.dumps(event, default=str)}\n\n"
 
 
+def _open_preferred_browser(url: str) -> None:
+    """Open the given URL in the preferred browser.
+
+    Prefers Brave, Chrome, or Firefox (never Edge) across Windows, macOS, and Linux.
+    Falls back to webbrowser.open() if no preferred browser is found or in headless mode.
+
+    Priority order (platform-specific):
+    - Windows: Brave > Chrome > Firefox > Edge (never first)
+    - macOS: Brave > Chrome > Firefox
+    - Linux: Brave > Chrome > Firefox
+
+    Args:
+        url: The URL to open in the browser.
+
+    Returns:
+        None
+    """
+    import os
+    import shutil
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    if not url:
+        return
+
+    # Define browser paths by platform
+    def get_windows_paths():
+        """Windows paths to check in ProgramFiles, ProgramFiles(x86), LOCALAPPDATA."""
+        pf = Path(os.environ.get("ProgramFiles", "C:\\Program Files"))
+        pf_x86 = Path(os.environ.get("ProgramFiles(x86)", "C:\\Program Files (x86)"))
+        la = Path(os.environ.get("LOCALAPPDATA", Path(sys.prefix)))
+        # Brave paths
+        brave_paths = [
+            pf / "BraveSoftware" / "Brave-Browser" / "brave.exe",
+            pf_x86 / "BraveSoftware" / "Brave-Browser" / "brave.exe",
+            la / "BraveSoftware" / "Brave-Browser" / "brave.exe",
+        ]
+        # Chrome paths
+        chrome_paths = [
+            pf / "Google" / "Chrome" / "Application" / "chrome.exe",
+            pf_x86 / "Google" / "Chrome" / "Application" / "chrome.exe",
+        ]
+        # Firefox paths
+        firefox_paths = [
+            pf / "Mozilla" / "Firefox" / "firefox.exe",
+            pf_x86 / "Mozilla" / "Firefox" / "firefox.exe",
+        ]
+        return brave_paths, chrome_paths, firefox_paths
+
+    def get_macos_paths():
+        """macOS paths in /Applications."""
+        app_path = Path("/Applications")
+        return [
+            app_path / "Brave Browser.app",
+            app_path / "Google Chrome.app",
+            app_path / "Firefox.app",
+        ]
+
+    def get_linux_paths():
+        """Linux paths via shutil.which."""
+        return [
+            "brave-browser",
+            "brave",
+            "google-chrome",
+            "chromium",
+            "firefox",
+        ]
+
+    def check_windows_paths(brave_paths, chrome_paths, firefox_paths):
+        """Check Windows paths in priority order, launch browser and return True/False."""
+        all_paths = [*brave_paths, *chrome_paths, *firefox_paths]
+        for path in all_paths:
+            if path.exists():
+                subprocess.Popen([str(path), url])
+                return True
+        return False
+
+    def check_macos_paths(paths):
+        """Check macOS paths in priority order, launch browser and return True/False."""
+        for path in paths:
+            if path.exists():
+                subprocess.Popen(["open", "-a", str(path), url])
+                return True
+        return False
+
+    def check_linux_paths(paths):
+        """Check Linux paths in priority order, launch browser and return True/False."""
+        for exe in paths:
+            exe_path = shutil.which(exe)
+            if exe_path:
+                subprocess.Popen([exe_path, url])
+                return True
+        return False
+
+    try:
+        if sys.platform.startswith("win"):
+            if not check_windows_paths(*get_windows_paths()):
+                webbrowser.open(url)
+        elif sys.platform == "darwin":
+            if not check_macos_paths(get_macos_paths()):
+                webbrowser.open(url)
+        elif sys.platform.startswith("linux"):
+            if not check_linux_paths(get_linux_paths()):
+                webbrowser.open(url)
+
+    except Exception:  # noqa: BLE001 - headless environments
+        # Fall back to webbrowser if all checks fail
+        webbrowser.open(url)
+
+
 def serve(
     host: str = "127.0.0.1",
     port: int = 8090,
@@ -1167,7 +1278,7 @@ def serve(
     thread.start()
     if open_browser:
         try:
-            webbrowser.open(f"http://{host}:{port}/")
+            _open_preferred_browser(f"http://{host}:{port}/")
         except Exception:  # noqa: BLE001 - headless environments
             pass
     return server

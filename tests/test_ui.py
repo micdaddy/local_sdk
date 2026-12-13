@@ -749,3 +749,181 @@ def test_api_voices_and_tts_endpoints(tmp_path, monkeypatch) -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+class TestOpenPreferredBrowser:
+    """Unit tests for _open_preferred_browser()."""
+
+    def test_open_preferred_browser_exists(self) -> None:
+        """_open_preferred_browser is exported from ui module."""
+        assert hasattr(ui, "_open_preferred_browser")
+        assert callable(ui._open_preferred_browser)
+
+    def test_open_preferred_browser_with_none_url(self, monkeypatch) -> None:
+        """_open_preferred_browser handles None URL gracefully."""
+        monkeypatch.setenv("DISPLAY", ":0")  # Mock Linux display
+        ui._open_preferred_browser(None)  # Should not raise
+
+    def test_open_preferred_browser_with_empty_string(self) -> None:
+        """_open_preferred_browser handles empty string URL gracefully."""
+        ui._open_preferred_browser("")  # Should not raise
+
+    def test_open_preferred_browser_falls_back_to_webbrowser(self, monkeypatch) -> None:
+        """_open_preferred_browser falls back to webbrowser.open() if no preferred browser found."""
+        from unittest.mock import patch
+
+        # Mock all platform checks to fail, forcing fallback to webbrowser
+        # Note: pathlib.Path.exists returns False, so no subprocess.Popen is called
+        # The function falls through to webbrowser.open()
+        with patch("shutil.which", return_value=None):
+            with patch("pathlib.Path.exists", return_value=False):
+                with patch("local_sdk.ui.webbrowser.open") as mock_webbrowser:
+                    ui._open_preferred_browser("http://test:8090/")
+                    assert mock_webbrowser.call_count == 1  # noqa: E501
+
+    def test_open_preferred_browser_windows_finds_chrome(self, monkeypatch) -> None:
+        """On Windows, _open_preferred_browser finds Chrome if available."""
+        from pathlib import Path
+        from unittest.mock import patch
+
+        # Mock Windows paths to exist
+        mock_chrome_path = Path("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe")
+        mock_pf = Path("C:\\Program Files")
+
+        with patch("sys.platform", "win32"):
+            with patch("shutil.which", return_value=None):  # Windows doesn't use shutil.which
+                with patch("pathlib.Path.exists"):
+                    # First 3 calls check Brave paths (pf, pf_x86, la), then Chrome paths
+                    call_count = 0
+
+                    def mock_path_exists_side(self):
+                        nonlocal call_count
+                        call_count += 1
+                        # Calls 1-3 check Brave paths
+                        if call_count <= 3:
+                            # Check Brave paths - assume they don't exist
+                            return False
+                        # Calls 4-5 check Chrome paths
+                        chrome_pf_path = mock_pf / "Google" / "Chrome" / "Application" / "chrome.exe"  # noqa: E501
+                        chrome_pf_path_str = str(chrome_pf_path)
+                        if call_count == 4 and str(self) == chrome_pf_path_str:
+                            return True
+                        if call_count == 5:  # pf_x86 Chrome path
+                            return False
+                        return False
+
+                    with patch("pathlib.Path.exists", mock_path_exists_side):
+                        with patch("subprocess.Popen") as mock_popen:
+                            ui._open_preferred_browser("http://test:8090/")
+                            # Should have called Popen with the Chrome path
+                            assert mock_popen.called
+                            first_call = mock_popen.call_args_list[0]
+                            # Verify it was called with Chrome path
+                            assert first_call[0][0][0] == str(mock_chrome_path)
+                            assert first_call[0][0][1] == "http://test:8090/"
+
+    def test_open_preferred_browser_macos_finds_brave(self, monkeypatch) -> None:
+        """On macOS, _open_preferred_browser finds Brave if available."""
+        from pathlib import Path
+        from unittest.mock import patch
+
+        mock_brave_path = Path("/Applications/Brave Browser.app")
+
+        with patch("sys.platform", "darwin"):
+            with patch("pathlib.Path.exists"):
+                # First call checks Brave, should exist
+                call_count = 0
+
+                def mock_path_exists_side(self):
+                    nonlocal call_count
+                    call_count += 1
+                    # First call is Brave
+                    if call_count == 1:
+                        return str(self) == str(mock_brave_path)
+                    return False
+
+                with patch("pathlib.Path.exists", mock_path_exists_side):
+                    with patch("subprocess.Popen") as mock_popen:
+                        ui._open_preferred_browser("http://test:8090/")
+                        # Should have called Popen with ["open", "-a", brave_path, url]
+                        assert mock_popen.called
+                        first_call = mock_popen.call_args_list[0]
+                        # Verify args: ["open", "-a", brave_path, url]
+                        assert first_call[0][0][0] == "open"
+                        assert first_call[0][0][1] == "-a"
+                        assert first_call[0][0][2] == str(mock_brave_path)
+                        assert first_call[0][0][3] == "http://test:8090/"
+
+    def test_open_preferred_browser_linux_finds_brave(self, monkeypatch) -> None:
+        """On Linux, _open_preferred_browser finds brave-browser if available."""
+        from unittest.mock import patch
+
+        with patch("sys.platform", "linux"):
+            with patch("shutil.which"):
+                # First call returns brave-browser, subsequent calls return None
+                call_count = 0
+
+                def mock_which_side(exe):
+                    nonlocal call_count
+                    call_count += 1
+                    # First call is brave-browser
+                    if call_count == 1 and exe == "brave-browser":
+                        return "/usr/bin/brave-browser"
+                    return None
+
+                with patch("shutil.which", mock_which_side):
+                    with patch("subprocess.Popen") as mock_popen:
+                        ui._open_preferred_browser("http://test:8090/")
+                        # Should have called Popen with [brave_browser_path, url]
+                        assert mock_popen.called
+                        first_call = mock_popen.call_args_list[0]
+                        # Verify it was called with brave-browser path
+                        assert first_call[0][0][0] == "/usr/bin/brave-browser"
+                        assert first_call[0][0][1] == "http://test:8090/"
+
+    def test_open_preferred_browser_windows_prefers_brave_over_chrome(self, monkeypatch) -> None:
+        """On Windows, Brave is tried before Chrome."""
+        from pathlib import Path
+        from unittest.mock import patch
+
+        mock_brave_path = Path("C:\\Program Files\\BraveSoftware\\Brave-Browser\\brave.exe")
+        mock_chrome_path = Path("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe")
+
+        with patch("sys.platform", "win32"):
+            with patch("shutil.which", return_value=None):
+                with patch("pathlib.Path.exists"):
+                    # First few calls check Brave paths (3), then Chrome paths (2)
+                    call_count = 0
+
+                    def mock_path_exists_side(self):
+                        nonlocal call_count
+                        call_count += 1
+                        # First 3 calls check Brave paths
+                        if call_count <= 3:
+                            return str(self) == str(mock_brave_path)
+                        # Next 2 calls check Chrome paths
+                        if call_count == 4 and str(self) == str(mock_chrome_path):
+                            return True
+                        return False
+
+                    with patch("pathlib.Path.exists", mock_path_exists_side):
+                        with patch("subprocess.Popen") as mock_popen:
+                            ui._open_preferred_browser("http://test:8090/")
+                            # Should have called Popen with Brave path first
+                            assert mock_popen.called
+                            first_call = mock_popen.call_args_list[0]
+                            # Verify it was called with Brave path
+                            assert first_call[0][0][0] == str(mock_brave_path)
+                            assert first_call[0][0][1] == "http://test:8090/"
+
+    def test_open_preferred_browser_linux_falls_back_to_webbrowser(self, monkeypatch) -> None:
+        """On Linux, _open_preferred_browser falls back to webbrowser.open() if no browser found."""
+        from unittest.mock import patch
+
+        with patch("sys.platform", "linux"):
+            with patch("shutil.which", return_value=None):
+                # All paths return None from shutil.which, so no subprocess.Popen is called
+                # The function falls through to webbrowser.open()
+                with patch("local_sdk.ui.webbrowser.open") as mock_webbrowser:
+                    ui._open_preferred_browser("http://test:8090/")
+                    mock_webbrowser.assert_called_once()
