@@ -78,11 +78,11 @@ def _save_est(label: str, elapsed: float) -> None:
 
 def _grad2d(x_norm: float, y_norm: float) -> str:
     stops = [
-        (0.0, (0, 180, 255)),
-        (0.28, (0, 245, 212)),
-        (0.55, (255, 224, 0)),
-        (0.78, (255, 107, 0)),
-        (1.0, (255, 23, 95)),
+        (0.0, (24, 118, 255)),
+        (0.24, (0, 232, 224)),
+        (0.50, (88, 255, 148)),
+        (0.76, (255, 214, 36)),
+        (1.0, (255, 42, 118)),
     ]
     t = max(0.0, min(1.0, 0.58 * y_norm + 0.42 * x_norm))
     for i in range(len(stops) - 1):
@@ -90,89 +90,103 @@ def _grad2d(x_norm: float, y_norm: float) -> str:
         t1, c1 = stops[i + 1]
         if t0 <= t <= t1:
             f = (t - t0) / max(1e-6, t1 - t0)
-            return f"\x1b[38;2;{int(c0[0] + (c1[0] - c0[0]) * f)};{int(c0[1] + (c1[1] - c0[1]) * f)};{int(c0[2] + (c1[2] - c0[2]) * f)}m"  # noqa: E501
-    return "\x1b[38;2;255;23;95m"
+            r, g, b = (int(c0[k] + (c1[k] - c0[k]) * f) for k in range(3))
+            return f"\x1b[38;2;{r};{g};{b}m"
+    return "\x1b[38;2;255;42;118m"
 
 
 def _evo_sprites(pct: int, tick: int) -> tuple[list[str], list[str], str]:
     pal = {
-        "Y": (255, 224, 0),
-        "K": (32, 34, 42),
-        "R": (255, 55, 48),
-        "O": (255, 115, 0),
-        "D": (220, 45, 35),
-        "C": (255, 218, 155),
-        "W": (255, 250, 210),
-        "T": (60, 195, 255),
+        "H": (255, 252, 150),
+        "Y": (255, 218, 24),
+        "M": (224, 152, 14),
+        "S": (156, 82, 22),
+        "E": (92, 54, 18),
+        "K": (26, 28, 38),
+        "R": (255, 58, 62),
+        "W": (255, 252, 228),
+        "P": (255, 178, 86),
+        "O": (246, 112, 22),
+        "B": (196, 64, 24),
+        "V": (132, 32, 38),
+        "U": (84, 24, 28),
+        "D": (218, 46, 38),
+        "C": (255, 226, 168),
+        "A": (214, 168, 108),
+        "T": (72, 212, 255),
+        "L": (188, 246, 255),
+        "G": (56, 188, 108),
+        "N": (34, 124, 78),
     }
-    fl, sp = ("W" if (tick % 8) < 4 else "R"), ("T" if (tick % 6) < 3 else " ")
+    fl = "L" if (tick % 6) < 2 else ("W" if (tick % 6) < 4 else "O")
+    sp = "L" if (tick % 6) < 2 else ("T" if (tick % 6) < 4 else " ")
     sets = [
         (
-            "PIKACHU / CHARMANDER",
+            "PICHU / CHARMANDER",
             [
-                " K    K ",
+                " E    E ",
                 " KK  KK ",
-                f"{sp}YYYYYY{sp}",
-                " YKYYKY ",
+                f"{sp}HYYYYM{sp}",
+                " YKYYKM ",
                 " RYYYYR ",
-                "  YYYY  ",
-                "  Y  Y  ",
+                "  YMMY  ",
+                "  S  S  ",
                 "        ",
             ],
             [
-                "  OOOO  ",
-                " OOOOOO ",
-                " OOTOO  ",
-                " OOOOOO ",
-                f" OCCCO{fl}",
-                f" OCCCO{fl}",
-                "  O  O  ",
+                "  UPPU  ",
+                " UPOOOU ",
+                " POOTOO ",
+                " OOOOOB ",
+                f" OCCAO{fl}",
+                f" OAAAO{fl}",
+                "  B  B  ",
                 "        ",
             ],
         ),
         (
             "PIKACHU / CHARMELEON",
             [
-                "K      K",
+                "E      E",
                 "KY    YK",
-                " KYYYYK ",
-                f"{sp}YKYYKY{sp}",
+                " EHYYME ",
+                f"{sp}YKYYKM{sp}",
                 " RYYYYR ",
-                " YYYYYY ",
-                " YYYYYY ",
-                " YY  YY ",
+                " HYYYYM ",
+                " YMMMYS ",
+                " SS  SS ",
             ],
             [
-                "   DD   ",
-                "  DDDD  ",
+                "   UD   ",
+                "  UPPD  ",
                 " DOODOO ",
-                " DDDDDD ",
-                f" OCCCO{fl}",
-                f" DDDDD{fl}",
-                " DD  DD ",
+                " DDDDDB ",
+                f" OCCAO{fl}",
+                f" DDBBD{fl}",
+                " VV  VV ",
                 "        ",
             ],
         ),
         (
             "RAICHU / CHARIZARD",
             [
-                "KO    OK",
-                " YYYYYY ",
-                " YKYYKY ",
-                " RCCCCR ",
-                " OOOOOO ",
-                " OCCCCO ",
-                " OO  OO ",
-                "     YY ",
+                "KE    EK",
+                " HYYYYM ",
+                " YKYYKM ",
+                " RCCCAR ",
+                " POOOOB ",
+                " OCCCAB ",
+                " BB  BB ",
+                "     HY ",
             ],
             [
-                "T  OO  T",
-                "TOODDOOT",
+                "L  PO  L",
+                "TPOODDOT",
                 "TDOODOOT",
-                "TDDDDDDT",
-                f" OCCCO{fl}",
-                f" DDDDD{fl}",
-                " DD  DD ",
+                "TDDDDDBT",
+                f" OCCAO{fl}",
+                f" DDBBD{fl}",
+                " VV  VV ",
                 "        ",
             ],
         ),
@@ -185,21 +199,27 @@ def _evo_sprites(pct: int, tick: int) -> tuple[list[str], list[str], str]:
         for y in range(0, 8, 2):
             r1 = (" " * off) + (g[y][::-1] if flp else g[y]) + (" " * (3 - off))
             r2 = (" " * off) + (g[y + 1][::-1] if flp else g[y + 1]) + (" " * (3 - off))
-            out.append(
-                "".join(
-                    f"[38;2;{pal[a][0]};{pal[a][1]};{pal[a][2]};48;2;{pal[b][0]};{pal[b][1]};{pal[b][2]}m▀[0m"
-                    if (a != " " and b != " ")
-                    else (
-                        f"[38;2;{pal[a][0]};{pal[a][1]};{pal[a][2]}m▀[0m"
-                        if a != " "
-                        else (
-                            f"[38;2;{pal[b][0]};{pal[b][1]};{pal[b][2]}m▄[0m" if b != " " else " "
-                        )
+            row = []
+            for a, b in zip(r1, r2):
+                if a != " " and b != " ":
+                    ca, cb = pal[a], pal[b]
+                    row.append(
+                        f"\x1b[38;2;{ca[0]};{ca[1]};{ca[2]};48;2;{cb[0]};{cb[1]};{cb[2]}m\u2580"
                     )
-                    for a, b in zip(r1, r2)
-                )
-            )
-        out.append("".join("[38;2;56;152;68;48;2;132;88;52m▀[0m" for _ in range(11)))
+                elif a != " ":
+                    ca = pal[a]
+                    row.append(f"\x1b[38;2;{ca[0]};{ca[1]};{ca[2]}m\u2580")
+                elif b != " ":
+                    cb = pal[b]
+                    row.append(f"\x1b[38;2;{cb[0]};{cb[1]};{cb[2]}m\u2584")
+                else:
+                    row.append(" ")
+            out.append("".join(row) + "\x1b[0m")
+        turf = "".join(
+            f"\x1b[38;2;{pal[c][0]};{pal[c][1]};{pal[c][2]}m\u2580"
+            for c in ("G" if (k + off) % 2 == 0 else "N" for k in range(11))
+        )
+        out.append(turf + "\x1b[0m")
         return out
 
     return walk(lg, tick * 0.22), walk(rg, tick * 0.19 + 1.2), lbl
