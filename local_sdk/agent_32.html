@@ -21,7 +21,7 @@ button{background:linear-gradient(135deg,#38bdf8,#6366f1);color:#000000;font-wei
 const c=document.getElementById("gl"),gl=c.getContext("webgl2",{alpha:true,antialias:true});
 function rs(){const d=Math.min(devicePixelRatio||1,3);c.width=innerWidth*d;c.height=innerHeight*d;if(gl)gl.viewport(0,0,c.width,c.height);}
 addEventListener("resize",rs);rs();
-const bg=new Image();bg.src="/bg?t=1";setInterval(()=>{bg.src="/bg?t="+Date.now();},25000);
+let bg=new Image();function pollBg(){const nxt=new Image();nxt.onload=()=>{bg=nxt;};nxt.src="/bg?t="+Date.now();}pollBg();setInterval(pollBg,25000);
 const ctx2=document.createElement("canvas");ctx2.style.cssText="position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none";document.body.insertBefore(ctx2,c.nextSibling);const x2=ctx2.getContext("2d");
 function rs2(){const d=Math.min(devicePixelRatio||1,3);ctx2.width=innerWidth*d;ctx2.height=innerHeight*d;x2.setTransform(d,0,0,d,0,0);}addEventListener("resize",rs2);rs2();
 (function loop(t){if(gl){gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);}x2.clearRect(0,0,innerWidth,innerHeight);if(bg.complete&&bg.naturalWidth){x2.save();x2.globalAlpha=0.26+0.04*Math.sin(t*0.001);x2.drawImage(bg,0,0,innerWidth,innerHeight);x2.restore();}x2.strokeStyle="rgba(56,189,248,0.06)";x2.lineWidth=1;const step=36,off=(t*0.015)%step;for(let y=off;y<innerHeight;y+=step){x2.beginPath();x2.moveTo(0,y);x2.lineTo(innerWidth,y);x2.stroke();}requestAnimationFrame(loop);})(0);

@@ -192,13 +192,11 @@ def _snap_brave_portrait(title_sub: str, bottom: bool = False) -> None:
     from ctypes import wintypes
 
     u32 = ctypes.windll.user32
+    dwm = ctypes.windll.dwmapi
     try:
         u32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
     except Exception:
         pass
-    rect = wintypes.RECT()
-    u32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0)
-    # Find portrait monitor via EnumDisplayMonitors
     mons: list[tuple[int, int, int, int]] = []
     cb_t = ctypes.WINFUNCTYPE(
         wintypes.BOOL,
@@ -219,10 +217,10 @@ def _snap_brave_portrait(title_sub: str, bottom: bool = False) -> None:
         return
     mx, my, mw, mh = mons[0]
     ty = my + (mh // 2 if bottom else 0)
-    th = mh - (mh // 2) if bottom else (mh // 2)
+    th = (mh - (mh // 2)) if bottom else (mh // 2)
     w_cb_t = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
-    for _ in range(30):
+    for _ in range(40):
         found = []
 
         def _wcb(hwnd, lp):
@@ -235,9 +233,22 @@ def _snap_brave_portrait(title_sub: str, bottom: bool = False) -> None:
 
         u32.EnumWindows(w_cb_t(_wcb), 0)
         if found:
-            for h in found:
-                u32.ShowWindow(h, 9)
-                u32.SetWindowPos(h, 0, mx, ty, mw, th, 0x0044)
+            for delay in (0.05, 0.45, 1.1):
+                time.sleep(delay)
+                for h in found:
+                    u32.ShowWindow(h, 9)
+                    u32.SetWindowPos(h, 0, mx, ty, mw, th, 0x0044)
+                    wr, fr = wintypes.RECT(), wintypes.RECT()
+                    if (
+                        u32.GetWindowRect(h, ctypes.byref(wr))
+                        and dwm.DwmGetWindowAttribute(h, 9, ctypes.byref(fr), ctypes.sizeof(fr))
+                        == 0
+                    ):
+                        ax = mx - (fr.left - wr.left)
+                        ay = ty - (fr.top - wr.top)
+                        aw = mw + (fr.left - wr.left) + (wr.right - fr.right)
+                        ah = th + (fr.top - wr.top) + (wr.bottom - fr.bottom)
+                        u32.SetWindowPos(h, 0, ax, ay, aw, ah, 0x0044)
             return
         time.sleep(0.15)
 
