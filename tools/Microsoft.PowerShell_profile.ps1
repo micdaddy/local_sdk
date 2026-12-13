@@ -498,3 +498,21 @@ function Add-MonitorBg {
     Copy-Item $item.FullName -Destination (Join-Path $destDir $item.Name) -Force
     Next-MonitorBg -Name $item.Name
 }
+
+function vcheck {
+    $r = (Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Root -match '^[A-Z]:\\$' }).Root |
+        ForEach-Object { Join-Path $_ '_LOCAL_AI_SDK' } | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $r) { throw "_LOCAL_AI_SDK not found." }
+    New-Item -ItemType Directory -Force -Path "$r\tmp" | Out-Null
+    $env:PYTHONPATH = $r
+    $py = _Find-SdkPython
+    Start-Router
+    $p = Start-Process -FilePath $py -ArgumentList @('-m', 'local_sdk', 'ui', '--host', '127.0.0.1', '--port', '8090', '--no-browser') -PassThru -WindowStyle Hidden
+    Start-Sleep -Seconds 2
+    try {
+        & $py "$r\tools\visual_critique.py" 'http://127.0.0.1:8090' --viewport both 2>&1 |
+            Tee-Object -FilePath "$r\tmp\visual_inspection_report.md"
+    } finally {
+        if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force -EA 0 }
+    }
+}
