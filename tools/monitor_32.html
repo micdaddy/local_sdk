@@ -10,10 +10,23 @@ function pollBg(){const n=new Image();n.onload=()=>{bgImg=n;};n.src="/bg?t="+(++
 async function pollState(){try{const r=await fetch("/api/state");if(r.ok)st=Object.assign(st,await r.json());}catch(e){}}
 pollState();setInterval(pollState,600);
 function spr(name){if(IMGS.has(name))return IMGS.get(name);const im=new Image();im.src="/sprite/"+name+".png";IMGS.set(name,im);return im;}
-fetch("/sprite/manifest.json").then(r=>r.ok?r.json():{}).then(m=>{
-  MANI=m||{};
-  Object.keys(MANI).forEach(k=>{const im=new Image();im.src="/sprite/"+MANI[k].file;STRIPS.set(k,im);});
-}).catch(()=>{});
+MANI={
+  pichu:{file:"pichu_strip.png",frames:59,fw:44,fh:49},
+  pikachu:{file:"pikachu_strip.png",frames:58,fw:50,fh:46},
+  raichu:{file:"raichu_strip.png",frames:85,fw:74,fh:73},
+  charmander:{file:"charmander_strip.png",frames:55,fw:41,fh:42},
+  charmeleon:{file:"charmeleon_strip.png",frames:45,fw:69,fh:56},
+  charizard:{file:"charizard_strip.png",frames:72,fw:87,fh:89},
+  lucario:{file:"lucario_strip.png",frames:108,fw:47,fh:63},
+  greninja:{file:"greninja_strip.png",frames:12,fw:91,fh:72},
+  mewtwo:{file:"mewtwo_strip.png",frames:69,fw:90,fh:69},
+  blastoise:{file:"blastoise_strip.png",frames:124,fw:70,fh:66},
+  venusaur:{file:"venusaur_strip.png",frames:100,fw:86,fh:71},
+  gengar:{file:"gengar_strip.png",frames:42,fw:74,fh:63},
+  snorlax:{file:"snorlax_strip.png",frames:90,fw:74,fh:75},
+  jigglypuff:{file:"jigglypuff_strip.png",frames:61,fw:47,fh:46}
+};
+Object.keys(MANI).forEach(k=>{const im=new Image();im.src="/sprite/"+MANI[k].file;STRIPS.set(k,im);});
 ["pichu","pikachu","raichu","charmander","charmeleon","charizard","lucario","greninja","mewtwo","gengar","snorlax","jigglypuff","blastoise","venusaur"].forEach(spr);
 function drawScenery(now,isBattle){
   ctx.fillStyle="#000000";ctx.fillRect(0,0,W,H);
@@ -38,7 +51,7 @@ function drawAnimSpr(name,fallback,cx,cy,gY,sz,flipX,vy,hit,spin,now){
   ctx.save();ctx.fillStyle="rgba(0,0,0,0.45)";ctx.beginPath();ctx.ellipse(cx,gY+sz*0.42,sz*0.32*hr*sx,5.5*hr,0,0,Math.PI*2);ctx.fill();ctx.restore();
   ctx.save();ctx.translate(cx,cy+sz*0.42);if(spin){ctx.translate(0,-sz*0.45);ctx.rotate(spin);ctx.translate(0,sz*0.45);}ctx.scale((flipX?-1:1)*sx,sy);
   if(stIm&&stIm.complete&&stIm.naturalWidth&&meta){
-    ctx.imageSmoothingEnabled=false;
+    ctx.imageSmoothingEnabled=true;
     const fi=Math.floor(now/140)%meta.frames;
     const asp=meta.fw/Math.max(1,meta.fh),dw=sz*asp*1.12,dh=sz*1.12;
     ctx.drawImage(stIm,fi*meta.fw,0,meta.fw,meta.fh,-dw/2,-dh,dw,dh);
@@ -50,8 +63,8 @@ function drawAnimSpr(name,fallback,cx,cy,gY,sz,flipX,vy,hit,spin,now){
   ctx.restore();
 }
 
-const PARADE_CAST=["pikachu","mario","sonic","link","kirby","megaman","cloud","crash","spyro","kratos","samus","tails","knuckles","shadow","dk","luigi","astro","peach","toad","goomba","charmander","charizard","raichu"];
-const ALLY_POOL=[["MARIO","mario"],["SONIC","sonic"],["LINK","link"],["SAMUS","samus"],["KIRBY","kirby"],["DK","dk"],["TAILS","tails"],["KNUCKLES","knuckles"],["SHADOW","shadow"],["MEGAMAN","megaman"],["CRASH","crash"],["SPYRO","spyro"],["CLOUD","cloud"],["KRATOS","kratos"],["ASTRO","astro"],["LUIGI","luigi"],["PEACH","peach"],["SHREK","shrek"]];
+const PARADE_CAST=["pichu","pikachu","raichu","charmander","charmeleon","charizard","lucario","greninja","mewtwo","blastoise","venusaur","gengar","snorlax","jigglypuff"];
+const ALLY_POOL=[["LUCARIO","lucario"],["GRENINJA","greninja"],["MEWTWO","mewtwo"],["BLASTOISE","blastoise"],["VENUSAUR","venusaur"],["GENGAR","gengar"],["SNORLAX","snorlax"],["JIGGLYPUFF","jigglypuff"]];
 let projs=[],sparks=[],allies=[],koBanners=[],t0=performance.now(),nextBeat=0,beat=0,nextAlly=0,allyCursor=0,koCount=0,paradeX=0;
 let F={L:{x:0,y:0,vx:0,vy:0,hit:0,hp:100,ko:0},R:{x:0,y:0,vx:0,vy:0,hit:0,hp:100,ko:0}};
 function bolt(x1,y1,x2,y2,col){ctx.save();ctx.strokeStyle=col;ctx.shadowColor=col;ctx.shadowBlur=12;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x1,y1);for(let i=1;i<7;i++){const f=i/7;ctx.lineTo(x1+(x2-x1)*f+(Math.random()-0.5)*16,y1+(y2-y1)*f+(Math.random()-0.5)*16);}ctx.lineTo(x2,y2);ctx.stroke();ctx.restore();}
