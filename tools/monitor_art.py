@@ -412,7 +412,7 @@ def arena_rows(
             if color:
                 # Apply 4-step hue-shifted shading based on row position
                 step = y // 2  # Alternate rows for scanline effect
-                shaded = _hue_shift(color, step % 4)
+                shaded = list(_hue_shift(color, step % 4))
                 # Add subtle scanline contrast (alternating-row)
                 scanline = 1.0 if (y // 2) % 2 == 0 else 0.95
                 for i in range(3):

@@ -1,4 +1,4 @@
-﻿Add-Type @"
+Add-Type @"
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -136,7 +136,7 @@ function aider {
         $extra += "--yes-always"
     }
 
-    $workDir = (Get-Location).Path
+    $workDir = $sdkRoot
     $allArgs = $extra + $args
     $escapedArgs = ($allArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ", "
     $scriptBlock = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > $null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; & '$venvPy' -m aider @($escapedArgs)"
@@ -292,7 +292,7 @@ function aider {
         $extra += "--yes-always"
     }
 
-    $workDir = (Get-Location).Path
+    $workDir = $sdkRoot
     $allArgs = $extra + $args
     $escapedArgs = ($allArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ", "
     $scriptBlock = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > $null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; & '$venvPy' -m aider @($escapedArgs)"
@@ -337,7 +337,7 @@ function Start-Router {
         Write-Host "Router (llama-swap) already listening on port 8080." -ForegroundColor Cyan
     }
 
-    if (-not (Get-Process "powershell","conhost" -EA 0 | Where-Object { $_.MainWindowTitle -match "Engine-Monitor" })) {
+    if (-not (Get-CimInstance Win32_Process -EA 0 | Where-Object { $_.CommandLine -match "engine_monitor\.py" })) {
         $pyExe  = _Find-SdkPython
         $sdkDir = _Find-LocalSdk
         $monPy  = Join-Path $sdkDir 'tools\engine_monitor.py'
@@ -346,9 +346,7 @@ function Start-Router {
             $ahk = Join-Path ([Environment]::GetFolderPath('Startup')) 'SnapPowerShellAgentTop.ahk'
             if (Test-Path $ahk) { Start-Process $ahk; Start-Sleep -Milliseconds 300 }
         }
-        $pyExe = (Get-Command python -EA 0).Source; if (-not $pyExe) { $pyExe = _Find-SdkPython }
-        $monCmd = "`$Host.UI.RawUI.WindowTitle='Engine-Monitor'; chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; & '$pyExe' '$monPy'"
-        Start-Process conhost.exe -ArgumentList @('powershell.exe', '-NoProfile', '-NoExit', '-Command', $monCmd)
+                Start-Process conhost.exe -WorkingDirectory $sdkDir -ArgumentList @('powershell.exe', '-NoProfile', '-NoExit', '-Command', $monCmd)
     }
 }
 
@@ -369,7 +367,7 @@ function qwen {
 
     Start-Router
 
-    $workDir = (Get-Location).Path
+    $workDir = $sdkRoot
     $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($PromptArgs -join ' ')))
     $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; `$msg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$b64')); & '$pyExe' -m local_sdk agent -m qwen3.5-9b --edit `$msg"
     Start-Process conhost.exe -ArgumentList @("powershell.exe", "-NoProfile", "-NoExit", "-Command", $cmd)
@@ -392,7 +390,7 @@ function gemma {
 
     Start-Router
 
-    $workDir = (Get-Location).Path
+    $workDir = $sdkRoot
     $env:GEMMA_ARG = ($PromptArgs -join ' ')
     if ($env:GEMMA_ARG -match '^https?://') {
         $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; Set-Location '$workDir'; & '$pyExe' (Join-Path '$sdkRoot' 'tools\visual_critique.py') `$env:GEMMA_ARG --viewport both"
@@ -419,7 +417,7 @@ function refine {
 
     Start-Router
 
-    $workDir = (Get-Location).Path
+    $workDir = $sdkRoot
     $url = if ($RefineArgs -and $RefineArgs[0] -match '^https?://') { $RefineArgs[0] } else { 'http://127.0.0.1:8090' }
     $goal = if ($RefineArgs -and $RefineArgs[0] -match '^https?://') { ($RefineArgs | Select-Object -Skip 1) -join ' ' } else { $RefineArgs -join ' ' }
     $env:REFINE_URL = $url
@@ -589,7 +587,7 @@ function aider {
         $extra += "--yes-always"
     }
 
-    $workDir = (Get-Location).Path
+    $workDir = $sdkRoot
     $allArgs = $extra + $args
     $escapedArgs = ($allArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ", "
     $scriptBlock = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > $null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; & '$venvPy' -m aider @($escapedArgs)"
@@ -634,7 +632,7 @@ function Start-Router {
         Write-Host "Router (llama-swap) already listening on port 8080." -ForegroundColor Cyan
     }
 
-    if (-not (Get-Process "powershell","conhost" -EA 0 | Where-Object { $_.MainWindowTitle -match "Engine-Monitor" })) {
+    if (-not (Get-CimInstance Win32_Process -EA 0 | Where-Object { $_.CommandLine -match "engine_monitor\.py" })) {
         $pyExe  = _Find-SdkPython
         $sdkDir = _Find-LocalSdk
         $monPy  = Join-Path $sdkDir 'tools\engine_monitor.py'
@@ -643,9 +641,7 @@ function Start-Router {
             $ahk = Join-Path ([Environment]::GetFolderPath('Startup')) 'SnapPowerShellAgentTop.ahk'
             if (Test-Path $ahk) { Start-Process $ahk; Start-Sleep -Milliseconds 300 }
         }
-        $pyExe = (Get-Command python -EA 0).Source; if (-not $pyExe) { $pyExe = _Find-SdkPython }
-        $monCmd = "`$Host.UI.RawUI.WindowTitle='Engine-Monitor'; chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; & '$pyExe' '$monPy'"
-        Start-Process conhost.exe -ArgumentList @('powershell.exe', '-NoProfile', '-NoExit', '-Command', $monCmd)
+                Start-Process conhost.exe -WorkingDirectory $sdkDir -ArgumentList @('powershell.exe', '-NoProfile', '-NoExit', '-Command', $monCmd)
     }
 }
 
@@ -666,7 +662,7 @@ function qwen {
 
     Start-Router
 
-    $workDir = (Get-Location).Path
+    $workDir = $sdkRoot
     $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($PromptArgs -join ' ')))
     $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; `$msg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$b64')); & '$pyExe' -m local_sdk agent -m qwen3.5-9b --edit `$msg"
     Start-Process conhost.exe -ArgumentList @("powershell.exe", "-NoProfile", "-NoExit", "-Command", $cmd)
@@ -722,7 +718,7 @@ function Start-Router {
         Write-Host "Router (llama-swap) already listening on port 8080." -ForegroundColor Cyan
     }
 
-    if (-not (Get-Process "powershell","conhost" -EA 0 | Where-Object { $_.MainWindowTitle -match "Engine-Monitor" })) {
+    if (-not (Get-CimInstance Win32_Process -EA 0 | Where-Object { $_.CommandLine -match "engine_monitor\.py" })) {
         $pyExe  = _Find-SdkPython
         $sdkDir = _Find-LocalSdk
         $monPy  = Join-Path $sdkDir 'tools\engine_monitor.py'
@@ -731,9 +727,7 @@ function Start-Router {
             $ahk = Join-Path ([Environment]::GetFolderPath('Startup')) 'SnapPowerShellAgentTop.ahk'
             if (Test-Path $ahk) { Start-Process $ahk; Start-Sleep -Milliseconds 300 }
         }
-        $pyExe = (Get-Command python -EA 0).Source; if (-not $pyExe) { $pyExe = _Find-SdkPython }
-        $monCmd = "`$Host.UI.RawUI.WindowTitle='Engine-Monitor'; chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; & '$pyExe' '$monPy'"
-        Start-Process conhost.exe -ArgumentList @('powershell.exe', '-NoProfile', '-NoExit', '-Command', $monCmd)
+                Start-Process conhost.exe -WorkingDirectory $sdkDir -ArgumentList @('powershell.exe', '-NoProfile', '-NoExit', '-Command', $monCmd)
     }
 }
 
@@ -754,7 +748,7 @@ function qwen {
 
     Start-Router
 
-    $workDir = (Get-Location).Path
+    $workDir = $sdkRoot
     $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($PromptArgs -join ' ')))
     $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; `$msg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$b64')); & '$pyExe' -m local_sdk agent -m qwen3.5-9b --edit `$msg"
     Start-Process conhost.exe -ArgumentList @("powershell.exe", "-NoProfile", "-NoExit", "-Command", $cmd)
@@ -802,4 +796,6 @@ function Start-SdkUI {
     if ($b) { Start-Process $b $u }
   }
 }
+
+
 
