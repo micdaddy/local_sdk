@@ -403,7 +403,7 @@ function qwen {
     $promptTxt = ($PromptArgs -join ' ')
     _Close-OldAgent
     $env:PYTHONPATH = $workDir
-    $agArgs = @('-m', 'local_sdk', 'agent', '--gui', '-m', 'qwen3.5-9b', '--port', '8092'); if ($promptTxt) { $agArgs += $promptTxt }; Start-Process -FilePath $pyExe -WorkingDirectory $workDir -ArgumentList $agArgs -WindowStyle Hidden
+    $b64p = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($promptTxt)); $pyOne = "import base64,sys;sys.path.insert(0,r'$workDir');from local_sdk.agent import run_agent_gui;run_agent_gui(base64.b64decode('$b64p').decode('utf-8'),model='qwen3.5-9b',port=8092)"; Start-Process -FilePath $pyExe -WorkingDirectory $workDir -ArgumentList @('-c', $pyOne) -WindowStyle Hidden
 }
 
 function gemma {
