@@ -131,3 +131,23 @@ function Start-SdkUI {
   }
 }
 
+
+
+function mycmds {
+    Write-Host "`n--- My Commands ---" -ForegroundColor Cyan
+    Write-Host "  Start-Router : Spin up the local router on port 8080" -ForegroundColor White
+    Write-Host "  Start-SdkUI  : Start local_sdk web dashboard on port 8090 (-Open for Brave)" -ForegroundColor White
+    Write-Host "  aider        : Launch local aider CLI from its venv" -ForegroundColor White
+    Write-Host "  qwen         : Launch local Qwen3.5-9B coding agent in top portrait window" -ForegroundColor White
+    Write-Host "  gemma        : Launch local Gemma4 agent (or visual_critique for URLs)" -ForegroundColor White
+    Write-Host "  refine       : Run multi-round Qwen <-> Gemma visual UI polish loop" -ForegroundColor White
+    Write-Host "  rta          : Run any command with live Disk/CPU/GPU FFT RTA & hourglass ETA" -ForegroundColor White
+    Write-Host "  sts          : Check GPU VRAM, System RAM, active processes and port 8080" -ForegroundColor White
+    Write-Host "  clr          : Close portrait-top agent, orphaned engines/routers and inactive windows" -ForegroundColor White
+    Write-Host "  rst          : Full reset - stop everything, unload VRAM/RAM and close extra windows" -ForegroundColor White
+    Write-Host "  sdk          : Jump to _LOCAL_AI_SDK" -ForegroundColor White
+    Write-Host "  syncTools    : Mirror profile, AHK watcher and cross-platform scripts across C: and E:" -ForegroundColor White
+    Write-Host "  mycmds       : Show this list`n" -ForegroundColor White
+}
+
+
