@@ -316,10 +316,11 @@ class ThinkingEqualizer:
                         else "STEP"
                     )
                     trail = (
-                        f"\x1b[38;2;29;233;182m  \u2713\x1b[0m \x1b[1;38;2;0;229;255m{self.label:<8}\x1b[0m "
+                        f"\x1b[38;2;29;233;182m  \u2713\x1b[0m "
+                        f"\x1b[1;38;2;0;229;255m{self.label:<8}\x1b[0m "
                         f"\x1b[90m|\x1b[0m \x1b[37m{st:<6}\x1b[0m \x1b[90m|\x1b[0m "
                         f"\x1b[38;2;255;213;79m+{self._tokens:>4} tok\x1b[0m "
-                        f"\x1b[90m(total: {_SESSION_TOKENS:>5}) | {el:4.1f}s | {tps:5.1f} t/s\x1b[0m\n"
+                        f"\x1b[90m(total: {_SESSION_TOKENS:>5}) | {el:4.1f}s | {tps:5.1f} t/s\x1b[0m\n"  # noqa: E501
                     )
                     sys.stdout.write(f"{clr}\x1b[1;{dt - 1}r\x1b[{dt - 1};1H{trail}\x1b[r\x1b[?25h")
                     self._drawn = 0
@@ -420,7 +421,7 @@ class ThinkingEqualizer:
                     break
                 cols = max(40, shutil.get_terminal_size((80, 24)).columns)
                 dt = self._dock_top()
-                rule = f"\x1b[38;2;55;75;105m  {'\u2500' * max(20, cols - 4)}\x1b[0m"
+                rule = f"\x1b[38;2;55;75;105m  {'?' * max(20, cols - 4)}\x1b[0m"
                 lines = [rule] + fr.split("\n")
                 dock = "".join(f"\x1b[{dt + k};1H\x1b[2K{ln}" for k, ln in enumerate(lines[:8]))
                 sys.stdout.write(f"\x1b[?25l\x1b[s{dock}\x1b[u")
