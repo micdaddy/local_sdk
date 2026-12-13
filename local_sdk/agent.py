@@ -4,11 +4,12 @@ import ast
 import difflib
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import List, Optional, Union
 
 from local_sdk.client import Client
-from local_sdk.eq_spinner import ThinkingEqualizer, reset_session_tokens
+from local_sdk.eq_spinner import ThinkingEqualizer, get_session_tokens, reset_session_tokens
 from local_sdk.tools import ToolRegistry, stream_tool_loop
 
 _IGNORE_DIRS = {".git", "__pycache__", ".venv", "venv", ".pytest_cache", ".ruff_cache"}
@@ -403,6 +404,7 @@ def run_workspace_agent(
     client.chat = _compacting_chat  # type: ignore[method-assign]
 
     reset_session_tokens()
+    run_t0 = time.perf_counter()
     _eq_step = 1
     eq = ThinkingEqualizer("THINKING", step=_eq_step, max_steps=max_steps).start()
     final_chunks: list[str] = []
@@ -430,16 +432,30 @@ def run_workspace_agent(
             import shutil
             import textwrap
 
+            dt_run = max(0.05, time.perf_counter() - run_t0)
+            tot_tok = get_session_tokens()
+            tps_run = min(999.9, tot_tok / dt_run)
             sz = shutil.get_terminal_size((80, 24))
-            box_w = min(max(44, sz.columns - 8), 88)
+            box_w = min(max(48, sz.columns - 6), 92)
+            inner_w = box_w - 4
             pad = " " * max(0, (sz.columns - box_w) // 2)
             wrapped: list[str] = []
             for raw_ln in ans.splitlines():
-                wrapped.extend(textwrap.wrap(raw_ln, width=box_w - 4) or [""])
-            start_r = max(1, sz.lines - len(wrapped) - 2)
-            sys.stdout.write(f"\x1b[{start_r};1H")
-            for ln in wrapped:
-                sys.stdout.write(f"{pad}\x1b[1;38;2;235;248;255m  {ln.ljust(box_w - 4)}  \x1b[0m\n")
+                wrapped.extend(textwrap.wrap(raw_ln, width=inner_w) or [""])
+            hdr_txt = f" \u2726 {model} \u2502 {tot_tok} tok \u2502 {dt_run:.1f}s \u2502 {tps_run:.1f} t/s "  # noqa: E501
+            top_bar = "\u256d" + hdr_txt.center(box_w - 2, "\u2500")[: box_w - 2] + "\u256e"
+            bot_bar = "\u2570" + ("\u2500" * (box_w - 2)) + "\u256f"
+            rows_out = [
+                f"{pad}\x1b[38;2;56;218;255;48;2;14;22;36m{top_bar}\x1b[0m",
+                *[
+                    f"{pad}\x1b[38;2;56;218;255;48;2;16;26;42m\u2502 \x1b[1;38;2;238;248;255m{ln.ljust(inner_w)}\x1b[0;38;2;56;218;255;48;2;16;26;42m \u2502\x1b[0m"  # noqa: E501
+                    for ln in wrapped
+                ],
+                f"{pad}\x1b[38;2;56;218;255;48;2;14;22;36m{bot_bar}\x1b[0m",
+            ]
+            start_r = max(1, sz.lines - len(rows_out) - 1)
+            for idx_r, r_str in enumerate(rows_out):
+                sys.stdout.write(f"\x1b[{start_r + idx_r};1H\x1b[2K{r_str}\n")
             sys.stdout.flush()
     finally:
         eq.stop()

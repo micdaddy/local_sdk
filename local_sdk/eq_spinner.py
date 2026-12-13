@@ -78,21 +78,24 @@ def _save_est(label: str, elapsed: float) -> None:
 
 def _grad2d(x_norm: float, y_norm: float) -> str:
     stops = [
-        (0.0, (24, 118, 255)),
-        (0.24, (0, 232, 224)),
-        (0.50, (88, 255, 148)),
-        (0.76, (255, 214, 36)),
-        (1.0, (255, 42, 118)),
+        (0.0, (28, 128, 255)),
+        (0.18, (0, 224, 248)),
+        (0.36, (42, 248, 186)),
+        (0.54, (148, 255, 112)),
+        (0.72, (255, 222, 54)),
+        (0.88, (255, 118, 56)),
+        (1.0, (255, 46, 138)),
     ]
-    t = max(0.0, min(1.0, 0.58 * y_norm + 0.42 * x_norm))
+    t = max(0.0, min(1.0, 0.62 * y_norm + 0.38 * x_norm))
     for i in range(len(stops) - 1):
         t0, c0 = stops[i]
         t1, c1 = stops[i + 1]
         if t0 <= t <= t1:
             f = (t - t0) / max(1e-6, t1 - t0)
             r, g, b = (int(c0[k] + (c1[k] - c0[k]) * f) for k in range(3))
-            return f"\x1b[38;2;{r};{g};{b}m"
-    return "\x1b[38;2;255;42;118m"
+            br, bg, bb = max(8, r // 6), max(12, g // 6), max(20, b // 5)
+            return f"\x1b[38;2;{r};{g};{b};48;2;{br};{bg};{bb}m"
+    return "\x1b[38;2;255;46;138;48;2;42;10;26m"
 
 
 def _evo_sprites(pct: int, tick: int) -> tuple[list[str], list[str], str]:
@@ -305,7 +308,7 @@ class ThinkingEqualizer:
     def _clear(self) -> None:
         if sys.stdout.isatty() and self._drawn > 0:
             dt = self._dock_top()
-            clr = "".join(f"\x1b[{dt + k};1H\x1b[2K" for k in range(7))
+            clr = "".join(f"\x1b[{r};1H\x1b[2K" for r in range(max(1, dt - 4), dt + 7))
             sys.stdout.write(f"\x1b[s{clr}\x1b[u\x1b[r\x1b[?25h")
         else:
             sys.stdout.write("\x1b[?25h")
@@ -327,7 +330,7 @@ class ThinkingEqualizer:
             if sys.stdout.isatty():
                 with self._lock:
                     dt = self._dock_top()
-                    clr = "".join(f"\x1b[{dt + k};1H\x1b[2K" for k in range(7))
+                    clr = "".join(f"\x1b[{r};1H\x1b[2K" for r in range(max(1, dt - 4), dt + 7))
                     tps = min(999.9, self._tokens / el)
                     st = (
                         f"S{self._cur_step}/{self._max_steps}"
