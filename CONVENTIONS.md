@@ -61,3 +61,14 @@ library. Adding a runtime dependency needs a written justification in the PR.
 - Always launch Qwen coding tasks via the PowerShell profile `qwen` function (`WindowTitle='Aider-Agent'`) with `SnapPowerShellAgentTop.ahk` active so it snaps to the portrait monitor.
 - Always ensure `Start-Router` is called so both the port 8080 router and the lower-portrait `Engine-Monitor` window run alongside the upper-portrait `Aider-Agent` window.
 - Keep PowerShell code blocks compact (<55 lines) and use isual_critique (	ools/visual_critique.py) for Playwright + Gemma-4 UI checks.
+
+### Pre-flight State Verification (Baseline Auditing)
+
+- **Inspect Before Mutating**: Always run read-only state checks (`git status -s`, `git log -n 5 --oneline`, `git diff`, and `Select-String` on target function signatures) before editing code or launching agents so changes never collide with uncommitted work or break existing contracts.
+- **Green Baseline First**: Verify `ruff check local_sdk tests` and `pytest -q` pass before and after every edit.
+- **No Unverified Assumptions**: Never guess CLI file names, model IDs, or function signatures—query `/v1/models` and inspect actual source files first.
+
+### Multimodal Model Chaining (VLM-to-LLM)
+
+- **Modality Routing**: Route visual/video keyframes to a Vision-Language Model (`gemma4` with `mmproj`) for structured technical breakdown, then pipe that text output into a reasoning/code LLM (`qwen3.5-9b` / `qwen4`) for architectural synthesis and implementation.
+- **Full-Budget Artifact Output**: Use `max_tokens=4096` and persist multi-stage synthesis outputs directly to Markdown files so long breakdowns never truncate in terminal buffers.

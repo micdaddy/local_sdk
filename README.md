@@ -593,3 +593,14 @@ This 3-tier approach ensures reliability across all orchestrator runs:
   completed `StepResult`s, and shared `state` atomically.
 - Interrupted runs can resume with `resume()` / `async_resume()` without
   re-running completed steps.
+
+### Pre-flight State Verification (Baseline Auditing)
+
+- **Inspect Before Mutating**: Always run read-only state checks (`git status -s`, `git log -n 5 --oneline`, `git diff`, and `Select-String` on target function signatures) before editing code or launching agents so changes never collide with uncommitted work or break existing contracts.
+- **Green Baseline First**: Verify `ruff check local_sdk tests` and `pytest -q` pass before and after every edit.
+- **No Unverified Assumptions**: Never guess CLI file names, model IDs, or function signatures—query `/v1/models` and inspect actual source files first.
+
+### Multimodal Model Chaining (VLM-to-LLM)
+
+- **Modality Routing**: Route visual/video keyframes to a Vision-Language Model (`gemma4` with `mmproj`) for structured technical breakdown, then pipe that text output into a reasoning/code LLM (`qwen3.5-9b` / `qwen4`) for architectural synthesis and implementation.
+- **Full-Budget Artifact Output**: Use `max_tokens=4096` and persist multi-stage synthesis outputs directly to Markdown files so long breakdowns never truncate in terminal buffers.
