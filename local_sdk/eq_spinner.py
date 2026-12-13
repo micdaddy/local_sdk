@@ -309,7 +309,7 @@ class ThinkingEqualizer:
         if sys.stdout.isatty() and self._drawn > 0:
             dt = self._dock_top()
             rows_tot = max(12, shutil.get_terminal_size((80, 24)).lines)
-                    clr = "".join(f"\x1b[{r};1H\x1b[2K" for r in range(max(1, dt - 8), rows_tot + 1))
+            clr = "".join(f"\x1b[{r};1H\x1b[2K" for r in range(max(1, dt - 8), rows_tot + 1)  # noqa: E501)
             sys.stdout.write(f"\x1b[s{clr}\x1b[u\x1b[r\x1b[?25h")
         else:
             sys.stdout.write("\x1b[?25h")
@@ -332,7 +332,7 @@ class ThinkingEqualizer:
                 with self._lock:
                     dt = self._dock_top()
                     rows_tot = max(12, shutil.get_terminal_size((80, 24)).lines)
-                    clr = "".join(f"\x1b[{r};1H\x1b[2K" for r in range(max(1, dt - 8), rows_tot + 1))
+            clr = "".join(f"\x1b[{r};1H\x1b[2K" for r in range(max(1, dt - 8), rows_tot + 1)  # noqa: E501)
                     tps = min(999.9, self._tokens / el)
                     st = (
                         f"S{self._cur_step}/{self._max_steps}"
