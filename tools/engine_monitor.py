@@ -176,7 +176,8 @@ class Handler(BaseHTTPRequestHandler):
             sp_file = ROOT / "assets" / "sprites" / fn
             if sp_file.is_file():
                 ext = sp_file.suffix.lstrip(".").lower()
-                _send(self, 200, f"image/{ext}", sp_file.read_bytes())
+                ctype = "application/json" if ext == "json" else f"image/{ext}"
+                _send(self, 200, ctype, sp_file.read_bytes())
             else:
                 _send(self, 404, "text/plain", b"not found")
         elif path == "/bg":

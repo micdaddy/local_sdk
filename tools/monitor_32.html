@@ -39,7 +39,7 @@ function drawAnimSpr(name,fallback,cx,cy,gY,sz,flipX,vy,hit,spin,now){
   ctx.save();ctx.translate(cx,cy+sz*0.42);if(spin){ctx.translate(0,-sz*0.45);ctx.rotate(spin);ctx.translate(0,sz*0.45);}ctx.scale((flipX?-1:1)*sx,sy);
   if(stIm&&stIm.complete&&stIm.naturalWidth&&meta){
     ctx.imageSmoothingEnabled=false;
-    const fi=Math.floor(now/55)%meta.frames;
+    const fi=Math.floor(now/140)%meta.frames;
     const asp=meta.fw/Math.max(1,meta.fh),dw=sz*asp*1.12,dh=sz*1.12;
     ctx.drawImage(stIm,fi*meta.fw,0,meta.fw,meta.fh,-dw/2,-dh,dw,dh);
   }else{
