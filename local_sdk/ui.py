@@ -591,6 +591,131 @@ def list_checkpoints(checkpoint_dir: Optional[Path] = None) -> List[Dict[str, An
     return results
 
 
+class ContextSessionStore:
+    """Zero-dependency context session store for 'Personal' and 'Work' scopes.
+
+    Persists to ``.local_sdk_sessions.json`` with separate entries for each scope.
+    Each entry tracks:
+      - total_runs: count of completed runs
+      - avg_tokens_per_sec: rolling average across all runs
+      - active_model: the model used in the most recent run
+      - recent_tasks: last 10 task titles/inputs
+
+    This uses only stdlib (json, threading, pathlib) with no external deps.
+    """
+
+    def __init__(self, index_path: Path = Path(".local_sdk_sessions.json")):
+        self._index_path = index_path
+        self._lock = threading.Lock()
+        self._data: Dict[str, Any] = {}
+        self._load()
+
+    def _load(self) -> None:
+        if not self._index_path.exists():
+            return
+        try:
+            content = self._index_path.read_text(encoding="utf-8").strip()
+            if content:
+                self._data = json.loads(content)
+        except (OSError, ValueError, TypeError):
+            self._data = {}
+
+    def _save(self) -> None:
+        try:
+            self._index_path.write_text(
+                json.dumps(self._data, default=str, indent=2, ensure_ascii=False),
+                encoding="utf-8",
+            )
+        except OSError:
+            pass  # non-fatal; ignore disk errors
+
+    def _ensure_scopes(self) -> None:
+        for scope in ("Personal", "Work"):
+            if scope not in self._data:
+                self._data[scope] = {
+                    "total_runs": 0,
+                    "avg_tokens_per_sec": 0.0,
+                    "active_model": "",
+                    "recent_tasks": [],
+                }
+
+    def get_scopes(self) -> List[str]:
+        """Return list of active scopes (Personal, Work)."""
+        return list(self._data.keys())
+
+    def get_scope(self, scope: str) -> Optional[Dict[str, Any]]:
+        """Get the session data for a scope, creating it if missing."""
+        self._ensure_scopes()
+        return self._data.get(scope)
+
+    def record_run(self, scope: str, result: Any) -> None:
+        """Record a completed run into the active scope.
+
+        *result* is a dict with keys like ``steps``, ``total_duration_ms``,
+        ``total_tokens``, ``total_prompt_tokens``, ``total_completion_tokens``,
+        and ``model``.
+
+        Updates the scope's total_runs, avg_tokens_per_sec, active_model,
+        and appends the task title to recent_tasks (keeps last 10).
+        """
+        self._ensure_scopes()
+        data = self._data.get(scope, {})
+
+        # Extract task title from result (use prompt/goal as fallback)
+        task_title = str(result.get("prompt") or result.get("goal") or "unnamed")[:100]
+
+        telemetry = result.get("telemetry", {})
+        new_total_tokens = telemetry.get("total_tokens", 0)
+        new_duration_ms = telemetry.get("duration_ms", 0)
+
+        # Update counters
+        prev_total_runs = data.get("total_runs", 0)
+        prev_avg = data.get("avg_tokens_per_sec", 0.0)
+        new_total_runs = prev_total_runs + 1
+        avg_calc = (
+            prev_avg * prev_total_runs + new_total_tokens / (new_duration_ms / 1000.0)
+            if new_duration_ms
+            else 0.0
+        )
+        new_avg = round(avg_calc / new_total_runs, 2)
+
+        # Track active model
+        model = result.get("model", "")
+        if model:
+            data["active_model"] = model
+
+        # Update recent tasks (keep last 10)
+        recent = data.get("recent_tasks", [])
+        recent = [task_title] + recent[:9]
+        data["recent_tasks"] = recent
+
+        data["total_runs"] = new_total_runs
+        data["avg_tokens_per_sec"] = new_avg
+
+        self._data[scope] = data
+        self._save()
+
+    def clear_scope(self, scope: str) -> None:
+        """Clear context history for a scope, resetting to defaults."""
+        self._ensure_scopes()
+        self._data[scope] = {
+            "total_runs": 0,
+            "avg_tokens_per_sec": 0.0,
+            "active_model": "",
+            "recent_tasks": [],
+        }
+        self._save()
+
+    def get_all(self) -> Dict[str, Any]:
+        """Return all scopes' session data."""
+        self._ensure_scopes()
+        return dict(self._data)
+
+
+#: Global context store instance (initialized at module load time).
+_CONTEXT_STORE = ContextSessionStore()
+
+
 class DashboardHandler(BaseHTTPRequestHandler):
     """HTTP handler exposing the dashboard page and its JSON/SSE API."""
 
@@ -649,12 +774,24 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     "checkpoints": list_checkpoints(self.checkpoint_dir),
                 }
             )
+        elif path == "/api/context":
+            query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            scope = query.get("scope", ["Personal"])[0]  # default to Personal
+            self._send_json(
+                {
+                    "ok": True,
+                    "scope": scope,
+                    "data": _CONTEXT_STORE.get_scope(scope),
+                }
+            )
         else:
             self._send_json({"error": "not found"}, status=404)
 
     def do_POST(self) -> None:  # noqa: N802 - stdlib signature
         path = self.path.split("?", 1)[0]
-        if path == "/api/scan":
+        if path == "/api/context":
+            self._handle_context()
+        elif path == "/api/scan":
             self._handle_scan()
         elif path == "/api/discover":
             self._handle_discover()
@@ -831,6 +968,51 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _handle_context(self) -> None:
+        """Handle POST /api/context to record or clear context history.
+
+        Payload format:
+          - scope: "Personal" or "Work" (required)
+          - action: "clear" to clear history, or "record" (default) to record a run
+          - context: (optional for "record") task title/prompt to associate with run
+
+        For "record" action, the payload *may* also contain a "context" field
+        which is used to update the active scope's task history.
+        """
+        body = self._read_json()
+        if body is None:
+            return
+
+        scope = str(body.get("scope") or "").strip()
+        if not scope:
+            self._send_json({"error": "scope is required"}, status=400)
+            return
+
+        if scope not in ("Personal", "Work"):
+            self._send_json(
+                {"error": f"scope must be 'Personal' or 'Work', got: {scope}"}, status=400
+            )
+            return
+
+        action = str(body.get("action") or "record")
+
+        if action == "clear":
+            _CONTEXT_STORE.clear_scope(scope)
+            self._send_json({"ok": True, "scope": scope, "action": "cleared"})
+            return
+
+        # For "record" action, extract context from payload (if provided)
+        # This is used to update the active scope's task history
+        context = str(body.get("context") or "").strip()
+        if context:
+            # Update the scope's active task title
+            data = _CONTEXT_STORE.get_scope(scope)
+            if data:
+                data["active_model"] = context[:100]
+                _CONTEXT_STORE._save()
+
+        self._send_json({"ok": True, "scope": scope, "action": action})
+
     def _handle_scan(self) -> None:
         found = scan_model_paths([str(p) for p in auto_model_roots()])
         saved = [str(save_model_to_file(spec, self.models_dir)) for spec in found]
@@ -865,13 +1047,20 @@ class DashboardHandler(BaseHTTPRequestHandler):
         cancel_event = threading.Event()
         if run_id:
             _ACTIVE_RUNS[run_id] = cancel_event
+
+        # Extract optional "context" field from payload to determine the active scope
+        scope = str(payload.get("context") or "Personal")
+        if scope not in ("Personal", "Work"):
+            scope = "Personal"  # default fallback
+
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Connection", "close")
         self.end_headers()
         try:
-            for event in run_stream_events(self.client, payload, cancel_event=cancel_event):
+            events = run_stream_events(self.client, payload, cancel_event=cancel_event)
+            for event in events:
                 self.wfile.write(_sse_frame(event).encode("utf-8"))
                 self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError):
@@ -885,6 +1074,31 @@ class DashboardHandler(BaseHTTPRequestHandler):
         finally:
             if run_id:
                 _ACTIVE_RUNS.pop(run_id, None)
+
+            # Log the completed run (or error) to the active scope
+            # Build a result summary for logging
+            result = {"model": "default", "telemetry": {"duration_ms": 0, "total_tokens": 0}}
+            try:
+                # Find the final event type
+                for e in events:
+                    t = e.get("type")
+                    if t in ("done", "error", "cancelled"):
+                        event_type = t
+                        result["type"] = event_type
+                        if event_type in ("done", "error"):
+                            result["telemetry"] = e.get("telemetry", {})
+                            result["answer"] = e.get("answer", "")
+                            result["message"] = e.get("message", "")
+                        break
+            except Exception:
+                pass
+
+            # Record to the active scope if the run type is "done"
+            if result["type"] == "done":
+                try:
+                    _CONTEXT_STORE.record_run(scope, result)
+                except Exception:
+                    pass  # Ignore logging errors
 
     def _handle_cancel(self) -> None:
         """Signal an in-flight run (by ``X-Run-Id``) to stop at its next event."""

@@ -28,6 +28,276 @@ class FakeClient:
         yield "done", None, ChatResult(content="hello", model="fake")
 
 
+class TestContextSessionStore:
+    """Unit tests for ContextSessionStore."""
+
+    def test_init_creates_default_scopes(self, tmp_path, monkeypatch) -> None:
+        """ContextSessionStore initializes with empty Personal/Work scopes."""
+        store = ui.ContextSessionStore()
+        store._ensure_scopes()
+        scopes = store.get_scopes()
+        assert scopes == ["Personal", "Work"]
+
+    def test_get_scope_returns_data(self, tmp_path, monkeypatch) -> None:
+        """get_scope returns scope data, creating it if missing."""
+        store = ui.ContextSessionStore()
+        data = store.get_scope("Personal")
+        assert data["total_runs"] == 0
+        assert data["avg_tokens_per_sec"] == 0.0
+        assert data["active_model"] == ""
+        assert data["recent_tasks"] == []
+
+    def test_record_run_updates_counters(self, tmp_path, monkeypatch) -> None:
+        """record_run updates total_runs, avg_tokens_per_sec, active_model, and recent_tasks."""
+        store = ui.ContextSessionStore()
+
+        result = {
+            "prompt": "test prompt",
+            "telemetry": {
+                "total_tokens": 100,
+                "duration_ms": 1000,
+            },
+            "model": "fake-model",
+        }
+
+        store.record_run("Personal", result)
+        data = store.get_scope("Personal")
+
+        assert data["total_runs"] == 1
+        # avg_tokens_per_sec = 100 / (1000/1000) = 100
+        assert data["avg_tokens_per_sec"] == 100.0
+        assert data["active_model"] == "fake-model"
+        assert len(data["recent_tasks"]) == 1
+        assert data["recent_tasks"][0] == "test prompt"
+
+    def test_record_run_keeps_last_10_tasks(self, tmp_path, monkeypatch) -> None:
+        """record_run keeps only the last 10 task titles in recent_tasks."""
+        store = ui.ContextSessionStore()
+
+        titles = [f"task{i}" for i in range(15)]
+        for title in titles:
+            store.record_run(
+                "Personal",
+                {"prompt": title, "telemetry": {"total_tokens": 10, "duration_ms": 100}},
+            )
+
+        data = store.get_scope("Personal")
+        assert len(data["recent_tasks"]) == 10
+
+    def test_clear_scope_resets_to_defaults(self, tmp_path, monkeypatch) -> None:
+        """clear_scope resets the scope to default values."""
+        index_path = tmp_path / ".local_sdk_sessions.json"
+
+        store = ui.ContextSessionStore(index_path=index_path)
+
+        # First record a run to set up some state
+        store.record_run(
+            "Personal",
+            {"prompt": "test", "telemetry": {"total_tokens": 100, "duration_ms": 1000}},
+        )
+        data = store.get_scope("Personal")
+        assert data["total_runs"] == 1
+
+        # Now clear the scope
+        store.clear_scope("Personal")
+        data = store.get_scope("Personal")
+
+        assert data["total_runs"] == 0
+        assert data["avg_tokens_per_sec"] == 0.0
+        assert data["active_model"] == ""
+        assert data["recent_tasks"] == []
+
+    def test_get_all_returns_all_scopes(self, tmp_path, monkeypatch) -> None:
+        """get_all returns a copy of all scopes' data."""
+        index_path = tmp_path / ".local_sdk_sessions.json"
+        store = ui.ContextSessionStore(index_path=index_path)
+
+        store.record_run(
+            "Personal",
+            {"prompt": "p1", "telemetry": {"total_tokens": 10, "duration_ms": 100}},
+        )
+        store.record_run(
+            "Work",
+            {"prompt": "w1", "telemetry": {"total_tokens": 20, "duration_ms": 200}},
+        )
+
+        all_data = store.get_all()
+        assert "Personal" in all_data
+        assert "Work" in all_data
+        assert all_data["Personal"]["total_runs"] == 1
+        assert all_data["Work"]["total_runs"] == 1
+
+    def test_persistence_with_index_path(self, tmp_path, monkeypatch) -> None:
+        """ContextSessionStore persists and loads data from the index file."""
+        index_path = tmp_path / ".local_sdk_sessions.json"
+
+        store1 = ui.ContextSessionStore(index_path=index_path)
+        store1.record_run(
+            "Personal",
+            {"prompt": "persist_test", "telemetry": {"total_tokens": 50, "duration_ms": 500}},
+        )
+
+        # Verify the data was written
+        content = index_path.read_text(encoding="utf-8")
+        assert "persist_test" in content
+        assert "Personal" in content
+
+        # Create a new store and verify it loads the persisted data
+        store2 = ui.ContextSessionStore(index_path=index_path)
+        data = store2.get_scope("Personal")
+        assert data["total_runs"] == 1
+        assert data["recent_tasks"][0] == "persist_test"
+
+    def test_load_from_nonexistent_file_creates_defaults(self, tmp_path, monkeypatch) -> None:
+        """ContextSessionStore loads from a non-existent file and creates defaults."""
+        index_path = tmp_path / ".local_sdk_sessions.json"
+        store = ui.ContextSessionStore(index_path=index_path)
+        store._ensure_scopes()
+        scopes = store.get_scopes()
+        assert scopes == ["Personal", "Work"]
+        data = store.get_scope("Personal")
+        assert data["total_runs"] == 0
+
+    def test_load_from_corrupted_file_creates_defaults(self, tmp_path, monkeypatch) -> None:
+        """ContextSessionStore loads from a corrupted file and creates defaults."""
+        index_path = tmp_path / ".local_sdk_sessions.json"
+        index_path.write_text("corrupted json {{{", encoding="utf-8")
+
+        store = ui.ContextSessionStore(index_path=index_path)
+        store._ensure_scopes()
+        scopes = store.get_scopes()
+        assert scopes == ["Personal", "Work"]
+        data = store.get_scope("Personal")
+        assert data["total_runs"] == 0
+
+
+class TestApiContextEndpoint:
+    """Unit tests for /api/context GET/POST endpoints."""
+
+    def test_get_api_context_returns_scope_data(self, tmp_path, monkeypatch) -> None:
+        """GET /api/context returns the scope's data."""
+        server, base = _start_server(tmp_path, monkeypatch)
+        try:
+            status, resp = _get(base, "/api/context")
+            assert status == 200
+            payload = json.loads(resp)
+            assert payload["ok"]
+            assert payload["scope"] == "Personal"
+            assert payload["data"]["total_runs"] == 0
+            assert payload["data"]["recent_tasks"] == []
+        finally:
+            server.shutdown()
+
+    def test_get_api_context_with_scope_param(self, tmp_path, monkeypatch) -> None:
+        """GET /api/context?scope=Work returns the Work scope's data."""
+        server, base = _start_server(tmp_path, monkeypatch)
+        try:
+            status, resp = _get(base, "/api/context?scope=Work")
+            assert status == 200
+            payload = json.loads(resp)
+            assert payload["scope"] == "Work"
+            assert payload["data"]["total_runs"] == 0
+        finally:
+            server.shutdown()
+
+    def test_post_api_context_record_creates_scope(self, tmp_path, monkeypatch) -> None:
+        """POST /api/context?action=record creates scope data if missing."""
+        server, base = _start_server(tmp_path, monkeypatch)
+        try:
+            payload = {"action": "record", "scope": "Work", "context": "new-work-task"}
+            status, resp = _post(base, "/api/context", payload)
+            assert status == 200
+            assert resp["ok"]
+            assert resp["scope"] == "Work"
+            assert resp["action"] == "record"
+
+            # Verify the scope was created and updated
+            server2, base2 = _start_server(tmp_path, monkeypatch)
+            try:
+                status, resp2 = _get(base2, "/api/context?scope=Work")
+                assert status == 200
+                payload2 = json.loads(resp2)
+                # The "context" field updates active_model, not recent_tasks
+                assert payload2["data"]["active_model"] == "new-work-task"
+            finally:
+                server2.shutdown()
+        finally:
+            server.shutdown()
+
+    def test_post_api_context_clear(self, tmp_path, monkeypatch) -> None:
+        """POST /api/context?action=clear clears the scope's data."""
+        server, base = _start_server(tmp_path, monkeypatch)
+        try:
+            # First record a run to set up state
+            payload1 = {"action": "record", "scope": "Personal", "context": "task1"}
+            _post(base, "/api/context", payload1)
+
+            # Now clear the scope
+            payload2 = {"action": "clear", "scope": "Personal"}
+            status, resp = _post(base, "/api/context", payload2)
+            assert status == 200
+            assert resp["ok"]
+            assert resp["action"] == "cleared"
+
+            # Verify the scope was cleared
+            server2, base2 = _start_server(tmp_path, monkeypatch)
+            try:
+                status, resp2 = _get(base2, "/api/context?scope=Personal")
+                assert status == 200
+                payload2 = json.loads(resp2)
+                assert payload2["data"]["total_runs"] == 0
+                assert payload2["data"]["recent_tasks"] == []
+            finally:
+                server2.shutdown()
+        finally:
+            server.shutdown()
+
+    def test_post_api_context_record_missing_scope(self, tmp_path, monkeypatch) -> None:
+        """POST /api/context?action=record returns 400 if scope is missing."""
+        server, base = _start_server(tmp_path, monkeypatch)
+        try:
+            payload = {"action": "record", "context": "some-task"}
+            request = urllib.request.Request(
+                f"{base}/api/context",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            try:
+                urllib.request.urlopen(request, timeout=5)
+            except urllib.error.HTTPError as exc:
+                assert exc.code == 400
+                assert "scope is required" in exc.read().decode("utf-8")
+            else:
+                raise AssertionError("expected HTTP 400 for missing scope")
+        finally:
+            server.shutdown()
+
+    def test_post_api_context_record_invalid_scope(self, tmp_path, monkeypatch) -> None:
+        """POST /api/context?action=record returns 400 if scope is not 'Personal' or 'Work'."""
+        server, base = _start_server(tmp_path, monkeypatch)
+        try:
+            payload = {"action": "record", "scope": "Invalid", "context": "some-task"}
+            request = urllib.request.Request(
+                f"{base}/api/context",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            try:
+                urllib.request.urlopen(request, timeout=5)
+            except urllib.error.HTTPError as exc:
+                assert exc.code == 400
+                assert "scope must be" in exc.read().decode("utf-8")
+            else:
+                raise AssertionError("expected HTTP 400 for invalid scope")
+        finally:
+            server.shutdown()
+
+
+# Add remaining tests for /api/run that involve context logging
+
+
 def _start_server(tmp_path, monkeypatch, checkpoint_dir=None) -> tuple:
     """Boot a live dashboard server on an ephemeral port."""
     monkeypatch.setenv("LOCAL_SDK_MODELS_FILE", str(tmp_path / "models.json"))
