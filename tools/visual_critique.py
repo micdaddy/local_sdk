@@ -102,7 +102,7 @@ def capture_screenshots(
         prefix = Path(out_prefix)
         prefix.parent.mkdir(parents=True, exist_ok=True)
     cmd = [node_bin, str(script), url, str(prefix)]
-    if use_brave:
+    if use_brave or env.get("BRAVE_PATH"):
         cmd.append("--brave")
     proc = subprocess.run(
         cmd,
