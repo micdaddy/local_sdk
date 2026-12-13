@@ -235,7 +235,7 @@ button.on{background:linear-gradient(135deg,rgba(28,128,255,0.35),rgba(0,224,248
       <div class="stat"><div class="v" id="s-latency">0</div><div class="k">latency (ms)</div></div>
     </div>
     <table id="steps"><thead><tr><th>step</th><th>worker</th><th>model</th><th>ms</th><th>tok/s</th><th>prompt</th><th>compl</th><th>total</th><th>tools</th></tr></thead><tbody></tbody></table>
-    <div id="events" style="margin-top:10px"></div>
+    <div id="events" style="margin-top:10px;flex:1;min-height:240px;background:rgba(6,10,18,0.86);border:1px solid rgba(88,166,255,0.22);border-radius:8px;padding:10px;overflow-y:auto;font-family:var(--mono);font-size:12px"></div>
     <div id="diff-container" style="margin-top:10px"></div>
     <h3 style="margin:12px 0 6px;font-size:12px;color:var(--dim)">Live Router (:8080) Activity</h3>
     <pre id="router-logs" style="margin:0;padding:8px;background:#0d1117;border:1px solid var(--border);border-radius:6px;font:11px var(--mono);max-height:130px;overflow:auto;color:var(--dim)"></pre>
@@ -302,12 +302,6 @@ button.on{background:linear-gradient(135deg,rgba(28,128,255,0.35),rgba(0,224,248
         <button id="btn-refresh">Refresh</button>
       </div>
       <table id="catalog"><thead><tr><th>name</th><th>tags</th><th>reasoning</th><th>tools</th></tr></thead><tbody></tbody></table>
-      <div class="hw-gauges">
-        <div class="gauge"><div class="g-top"><span>GPU Core</span><strong id="c-gpu-v">0%</strong></div><div class="g-bar"><div class="g-fill" id="c-gpu-b" style="width:0%"></div></div></div>
-        <div class="gauge"><div class="g-top"><span>VRAM</span><strong id="c-vram-v">0 / 0 MiB</strong></div><div class="g-bar"><div class="g-fill" id="c-vram-b" style="width:0%;background:var(--green)"></div></div></div>
-        <div class="gauge"><div class="g-top"><span>System RAM</span><strong id="c-ram-v">0 / 0 GB</strong></div><div class="g-bar"><div class="g-fill" id="c-ram-b" style="width:0%;background:var(--amber)"></div></div></div>
-        <div class="gauge"><div class="g-top"><span>Thermal / Power</span><strong id="c-pwr-v">-- C / -- W</strong></div><div class="g-bar"><div class="g-fill" id="c-pwr-b" style="width:0%;background:#a371f7"></div></div></div>
-      </div>
       <div class="stats">
         <div class="stat"><div class="v" id="c-tps">0</div><div class="k">tokens/sec</div></div>
         <div class="stat"><div class="v" id="c-prompt">0</div><div class="k">prompt tokens</div></div>
@@ -316,8 +310,7 @@ button.on{background:linear-gradient(135deg,rgba(28,128,255,0.35),rgba(0,224,248
         <div class="stat"><div class="v" id="c-latency">0</div><div class="k">latency (ms)</div></div>
       </div>
     </div>
-    <div id="media-section">
-      <h2 style="margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)">Multimodal Media Pipeline</h2>
+    <details id="media-section" style="padding:10px;margin-top:8px"><summary style="cursor:pointer;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--accent);font-weight:600">Multimodal Media Pipeline</summary><div style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
       <div class="row">
         <input type="text" id="media-source" value=".local_sdk_media/pokemon_drop.mp4" placeholder="video path or YouTube URL" style="flex:1;min-width:0">
         <button id="btn-media-probe" type="button">Probe</button>
@@ -328,8 +321,7 @@ button.on{background:linear-gradient(135deg,rgba(28,128,255,0.35),rgba(0,224,248
         <button id="btn-media-search" type="button">Search</button>
       </div>
     </div>
-    <div id="critique-section">
-      <h2 style="margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)">Visual Critique (Playwright + Gemma 4)</h2>
+    <details id="critique-section" style="padding:10px;margin-top:8px"><summary style="cursor:pointer;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--accent);font-weight:600">Visual Critique (Playwright + Gemma 4)</summary><div style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
       <div class="row">
         <input type="text" id="critique-url" value="http://127.0.0.1:8090" placeholder="target URL" style="flex:1;min-width:0">
         <select id="critique-viewport" style="flex:0 0 120px"><option value="both" selected>both</option><option value="desktop">desktop</option><option value="mobile">mobile</option></select>
