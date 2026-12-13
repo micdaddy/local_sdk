@@ -50,8 +50,8 @@ function drawAnimSpr(name,fallback,cx,cy,gY,sz,flipX,vy,hit,spin,now){
   ctx.restore();
 }
 
-const PARADE_CAST=["pichu","pikachu","raichu","charmander","charmeleon","charizard","lucario","greninja","jigglypuff","blastoise","venusaur","snorlax"];
-const ALLY_POOL=[["LUCARIO","lucario"],["GRENINJA","greninja"],["MEWTWO","mewtwo"],["BLASTOISE","blastoise"],["VENUSAUR","venusaur"],["GENGAR","gengar"],["SNORLAX","snorlax"],["JIGGLYPUFF","jigglypuff"]];
+const PARADE_CAST=["pikachu","mario","sonic","link","kirby","megaman","cloud","crash","spyro","kratos","samus","tails","knuckles","shadow","dk","luigi","astro","peach","toad","goomba","charmander","charizard","raichu"];
+const ALLY_POOL=[["MARIO","mario"],["SONIC","sonic"],["LINK","link"],["SAMUS","samus"],["KIRBY","kirby"],["DK","dk"],["TAILS","tails"],["KNUCKLES","knuckles"],["SHADOW","shadow"],["MEGAMAN","megaman"],["CRASH","crash"],["SPYRO","spyro"],["CLOUD","cloud"],["KRATOS","kratos"],["ASTRO","astro"],["LUIGI","luigi"],["PEACH","peach"],["SHREK","shrek"]];
 let projs=[],sparks=[],allies=[],koBanners=[],t0=performance.now(),nextBeat=0,beat=0,nextAlly=0,allyCursor=0,koCount=0,paradeX=0;
 let F={L:{x:0,y:0,vx:0,vy:0,hit:0,hp:100,ko:0},R:{x:0,y:0,vx:0,vy:0,hit:0,hp:100,ko:0}};
 function bolt(x1,y1,x2,y2,col){ctx.save();ctx.strokeStyle=col;ctx.shadowColor=col;ctx.shadowBlur=12;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x1,y1);for(let i=1;i<7;i++){const f=i/7;ctx.lineTo(x1+(x2-x1)*f+(Math.random()-0.5)*16,y1+(y2-y1)*f+(Math.random()-0.5)*16);}ctx.lineTo(x2,y2);ctx.stroke();ctx.restore();}
