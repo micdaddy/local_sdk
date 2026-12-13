@@ -108,9 +108,36 @@ def sse_loop(cols=64):
             time.sleep(1.0)
 
 
+def bg_loop() -> None:
+    try:
+        from pathlib import Path
+
+        from bg_rotate import EXTS, rotate_bg
+    except Exception:
+        return
+    repo_root = Path(__file__).resolve().parent.parent
+    lib = repo_root / "assets" / "backgrounds"
+    interval = max(15.0, float(os.environ.get("MONITOR_BG_INTERVAL", "180")))
+    while True:
+        time.sleep(interval)
+        try:
+            imgs = [p for p in lib.iterdir() if p.suffix.lower() in EXTS] if lib.exists() else []
+            if len(imgs) >= 2:
+                out = rotate_bg(repo_root)
+                if out:
+                    cur = json.loads(
+                        (repo_root / "assets" / ".bg_state.json").read_text(encoding="utf-8")
+                    ).get("current", "")
+                    with L:
+                        S["logs"].append(f"\x1b[38;2;0;229;255m[BG] -> {cur}\x1b[0m")
+        except Exception:
+            pass
+
+
 def main():
     threading.Thread(target=gpu_loop, daemon=True).start()
     threading.Thread(target=sse_loop, daemon=True).start()
+    threading.Thread(target=bg_loop, daemon=True).start()
     sys.stdout.write("\x1b[?25l\x1b[3J\x1b[2J\x1b[H")
     tick = 0
     try:
