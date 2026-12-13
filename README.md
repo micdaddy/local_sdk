@@ -604,3 +604,13 @@ This 3-tier approach ensures reliability across all orchestrator runs:
 
 - **Modality Routing**: Route visual/video keyframes to a Vision-Language Model (`gemma4` with `mmproj`) for structured technical breakdown, then pipe that text output into a reasoning/code LLM (`qwen3.5-9b` / `qwen4`) for architectural synthesis and implementation.
 - **Full-Budget Artifact Output**: Use `max_tokens=4096` and persist multi-stage synthesis outputs directly to Markdown files so long breakdowns never truncate in terminal buffers.
+
+## Mandatory Visual Inspection Milestone Gate
+
+Every UI, web dashboard, terminal HUD, or sprite/shader change **must** pass visual inspection before committing or pushing:
+
+1. **Web UI (`local_sdk/dashboard.html` & web views):**
+   - Run `PYTHONPATH=. python tools/visual_critique.py http://127.0.0.1:8090 --viewport both` (or `vcheck` in PowerShell) to capture desktop (`1440x900`) and mobile (`390x844`) Playwright screenshots and run Gemma 4 vision critique.
+   - Persist the full critique artifact to `tmp/visual_inspection_report.md` and resolve any layout, clipping, contrast, or overflow defects prior to commit.
+2. **Terminal GUIs (`Aider-Agent` & `Engine-Monitor`):**
+   - Reload `Start-Router` and execute a live `qwen` smoke run to visually confirm zero ghost frames, clean viewport clamping, and crisp 32-bit truecolor rendering.
