@@ -403,7 +403,7 @@ function qwen {
     $promptTxt = ($PromptArgs -join ' ')
     _Close-OldAgent
     $env:PYTHONPATH = $workDir
-    Start-Process -FilePath $pyExe -WorkingDirectory $workDir -ArgumentList @('-m', 'local_sdk', 'agent', '--gui', '-m', 'qwen3.5-9b', '--port', '8092', $promptTxt) -WindowStyle Hidden
+    $agArgs = @('-m', 'local_sdk', 'agent', '--gui', '-m', 'qwen3.5-9b', '--port', '8092'); if ($promptTxt) { $agArgs += $promptTxt }; Start-Process -FilePath $pyExe -WorkingDirectory $workDir -ArgumentList $agArgs -WindowStyle Hidden
 }
 
 function gemma {

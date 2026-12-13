@@ -549,7 +549,9 @@ def run_agent_gui(
         brave = next((b for b in cands if os.path.exists(b)), shutil.which("brave"))
         if brave:
             ud = os.path.join(os.environ.get("TEMP", "."), "brave-hud-agent")
-            subprocess.Popen([brave, f"--user-data-dir={ud}", "--new-window", "--no-first-run", f"--app={url}"])
+            subprocess.Popen(
+                [brave, f"--user-data-dir={ud}", "--new-window", "--no-first-run", f"--app={url}"]
+            )
     try:
         while True:
             time.sleep(1)
