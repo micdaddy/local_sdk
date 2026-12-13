@@ -442,6 +442,16 @@ def run_workspace_agent(
             wrapped: list[str] = []
             for raw_ln in ans.splitlines():
                 wrapped.extend(textwrap.wrap(raw_ln, width=inner_w) or [""])
+            max_body = max(4, sz.lines - 5)
+            if len(wrapped) > max_body:
+                keep_top = max_body // 2
+                keep_bot = max_body - keep_top - 1
+                omitted = len(wrapped) - (keep_top + keep_bot)
+                wrapped = (
+                    wrapped[:keep_top]
+                    + [f"... ({omitted} more lines) ...".center(inner_w)]
+                    + wrapped[-keep_bot:]
+                )
             hdr_txt = f" \u2726 {model} \u2502 {tot_tok} tok \u2502 {dt_run:.1f}s \u2502 {tps_run:.1f} t/s "  # noqa: E501
             top_bar = "\u256d" + hdr_txt.center(box_w - 2, "\u2500")[: box_w - 2] + "\u256e"
             bot_bar = "\u2570" + ("\u2500" * (box_w - 2)) + "\u256f"
