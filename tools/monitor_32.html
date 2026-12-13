@@ -47,7 +47,7 @@ function drawAnimSpr(name,fallback,cx,cy,gY,sz,flipX,vy,hit,spin,now,pose){
   const meta=MANI[name],stIm=meta?STRIPS.get(name):null;
   const air=Math.max(0,gY-cy),ph=pose.phase||0,vx=pose.vx||0,atk=pose.atk||0,dance=pose.dance||0,eat=pose.eat||0;
   const t=now*0.012+ph;
-  const stride=eat?0:(air<4?Math.sin(t):Math.sin(t*0.5)*0.4);
+  const stride=(eat||Math.abs(vx)<8)?0:(air<4?Math.sin(t):Math.sin(t*0.5)*0.4);
   const sx=eat?1:(vy<-50?0.86:(air<2&&Math.abs(vy)>15?1.15:1+Math.sin(now*0.008+ph)*0.03));
   const sy=2-sx;
   const hr=Math.max(0.32,1-air/230);
@@ -145,58 +145,42 @@ function loop(now){
 
   const sz=Math.max(92,Math.min(140,Math.floor(W/7.2))),groundY=H*0.84;
   if(!isBattle){
-    projs=[];
-    const zones=[
-      {sp:"mario",x:W*0.13,role:"spaghetti"},{sp:"luigi",x:W*0.22,role:"spaghetti"},{sp:"yoshi",x:W*0.30,role:"cheer"},
-      {sp:"pikachu",x:W*0.42,role:"dance"},{sp:"sonic",x:W*0.50,role:"spin"},{sp:"kirby",x:W*0.58,role:"dance"},
-      {sp:"charmander",x:W*0.66,role:"dance"},{sp:"peach",x:W*0.74,role:"cheer"},{sp:"dk",x:W*0.81,role:"cheer"},
-      {sp:"link",x:W*0.88,role:"firework"},{sp:"cloud",x:W*0.94,role:"firework"},{sp:"samus",x:W*0.07,role:"firework"}
-    ];
-    const px0=W*0.175,py0=groundY+sz*0.39;
+    projs=[];sparks=[];
+    // Calm, mellow screensaver: Mario & Luigi quietly eating spaghetti on the left,
+    // Pikachu & Charmander hanging out in the center, and friends relaxing on the right.
+    const px0=W*0.16,py0=groundY+sz*0.39;
     ctx.save();
-    ctx.fillStyle="#ffffff";ctx.beginPath();ctx.ellipse(px0,py0,54,10,0,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle="#ef4444";for(let cx=-40;cx<=32;cx+=16)ctx.fillRect(px0+cx,py0-5,8,10);
-    // Steaming plate of spaghetti & meatballs between Mario & Luigi
-    ctx.fillStyle="#f8fafc";ctx.beginPath();ctx.ellipse(px0,py0-6,20,6,0,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle="#facc15";ctx.beginPath();ctx.ellipse(px0,py0-9,15,5,0,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle="#dc2626";ctx.beginPath();ctx.arc(px0-4,py0-10,3,0,Math.PI*2);ctx.arc(px0+4,py0-10,3,0,Math.PI*2);ctx.arc(px0,py0-12,3,0,Math.PI*2);ctx.fill();
-    const st=Math.sin(now*0.005)*3;ctx.strokeStyle="rgba(255,255,255,0.75)";ctx.lineWidth=1.8;
-    ctx.beginPath();ctx.moveTo(px0-5,py0-15);ctx.quadraticCurveTo(px0-8+st,py0-24,px0-4,py0-32);ctx.moveTo(px0+5,py0-15);ctx.quadraticCurveTo(px0+8-st,py0-24,px0+4,py0-32);ctx.stroke();
+    ctx.fillStyle="#ffffff";ctx.beginPath();ctx.ellipse(px0,py0,52,9,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#ef4444";for(let cx=-38;cx<=30;cx+=16)ctx.fillRect(px0+cx,py0-4.5,8,9);
+    ctx.fillStyle="#f8fafc";ctx.beginPath();ctx.ellipse(px0,py0-5.5,19,5.5,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#facc15";ctx.beginPath();ctx.ellipse(px0,py0-8.5,14,4.5,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#dc2626";ctx.beginPath();ctx.arc(px0-4,py0-9.5,2.8,0,Math.PI*2);ctx.arc(px0+4,py0-9.5,2.8,0,Math.PI*2);ctx.arc(px0,py0-11,2.8,0,Math.PI*2);ctx.fill();
+    const st=Math.sin(now*0.0025)*2.5;ctx.strokeStyle="rgba(255,255,255,0.65)";ctx.lineWidth=1.6;
+    ctx.beginPath();ctx.moveTo(px0-4,py0-14);ctx.quadraticCurveTo(px0-7+st,py0-22,px0-3,py0-29);ctx.moveTo(px0+4,py0-14);ctx.quadraticCurveTo(px0+7-st,py0-22,px0+3,py0-29);ctx.stroke();
     ctx.restore();
-    zones.forEach((z,i)=>{
-      const tP=now*0.0055+i*1.15;
-      let px=z.x+Math.sin(tP*0.5+i)*18,py=groundY,spin=0,dance=0.6,atk=0;
-      if(z.role==="spaghetti"){
-        px=z.x;py=groundY+10;spin=0;dance=0;atk=0;
-        const dir=z.sp==="mario"?1:-1,bite=0.5+0.5*Math.sin(now*0.0045+i*2.1);
-        const fx=px+dir*(22-bite*10),fy=(groundY+sz*0.30)-bite*(sz*0.44);
-        ctx.save();ctx.strokeStyle="#cbd5e1";ctx.lineWidth=2.5;
-        ctx.beginPath();ctx.moveTo(px+dir*10,fy+6);ctx.lineTo(fx,fy);ctx.stroke();
-        ctx.strokeStyle="#facc15";ctx.lineWidth=2.2;
-        ctx.beginPath();ctx.arc(fx,fy,3.5,0,Math.PI*2);ctx.moveTo(fx,fy+3);ctx.lineTo(fx+Math.sin(now*0.01)*2,fy+12);ctx.stroke();
+
+    const hangout=[
+      {sp:"mario",x:W*0.115,y:groundY+10,flip:true,eat:1},
+      {sp:"luigi",x:W*0.205,y:groundY+10,flip:false,eat:1},
+      {sp:"pikachu",x:W*0.43+Math.sin(now*0.0007)*14,y:groundY,flip:true,eat:0},
+      {sp:"charmander",x:W*0.54-Math.sin(now*0.0007)*14,y:groundY,flip:false,eat:0},
+      {sp:"kirby",x:W*0.66,y:groundY+4,flip:false,eat:0},
+      {sp:"sonic",x:W*0.75,y:groundY,flip:false,eat:0},
+      {sp:"link",x:W*0.84,y:groundY,flip:false,eat:0},
+      {sp:"samus",x:W*0.92,y:groundY,flip:false,eat:0}
+    ];
+    hangout.forEach((h,i)=>{
+      if(h.eat){
+        const dir=h.sp==="mario"?1:-1,bite=0.5+0.5*Math.sin(now*0.0028+i*2.1);
+        const fx=h.x+dir*(20-bite*9),fy=(groundY+sz*0.30)-bite*(sz*0.42);
+        ctx.save();ctx.strokeStyle="#cbd5e1";ctx.lineWidth=2.2;
+        ctx.beginPath();ctx.moveTo(h.x+dir*9,fy+5);ctx.lineTo(fx,fy);ctx.stroke();
+        ctx.strokeStyle="#facc15";ctx.lineWidth=2;
+        ctx.beginPath();ctx.arc(fx,fy,3,0,Math.PI*2);ctx.moveTo(fx,fy+2.5);ctx.lineTo(fx+Math.sin(now*0.004)*1.5,fy+10);ctx.stroke();
         ctx.restore();
-      }else if(z.role==="spin"){
-        px=z.x+Math.sin(now*0.003)*48;const sWave=Math.sin(now*0.004);
-        py=groundY-Math.abs(Math.sin(tP*1.4))*36;if(sWave>0.55)spin=now*0.026;dance=1.1;
-      }else if(z.role==="dance"){
-        px=z.x+Math.sin(tP*0.7)*24;py=groundY-Math.abs(Math.sin(tP*1.5))*32;dance=1.2;
-      }else if(z.role==="firework"){
-        py=groundY-Math.abs(Math.sin(tP))*16;atk=Math.max(0,Math.sin(tP*0.6));
-        if(Math.random()<dt*0.85){
-          const fx=W*(0.2+Math.random()*0.6),fy=H*(0.24+Math.random()*0.18),col=["#fde047","#38bdf8","#f472b6","#4ade80"][i%4];
-          for(let k=0;k<18;k++){const a=(k/18)*Math.PI*2,spd=70+Math.random()*130;sparks.push({x:fx,y:fy,vx:Math.cos(a)*spd,vy:Math.sin(a)*spd,r:3.5,a:1,col,ring:k===0?6:0});}
-        }
-      }else{
-        py=groundY-Math.abs(Math.sin(tP*1.2))*20;dance=0.9;
       }
-      drawAnimSpr(z.sp,"pikachu",px,py,groundY,sz*0.84,z.sp==="luigi"?false:(z.sp==="mario"?true:px<W*0.52),(py-groundY)*3,0,spin,now+i*170,{phase:i*1.3,vx:z.role==='spaghetti'?0:Math.cos(tP*0.5)*60,atk,dance,eat:z.role==='spaghetti'?1:0});
-      if(i%3===0){ctx.fillStyle=i%2?"#fde047":"#38bdf8";ctx.font="900 14px Segoe UI,sans-serif";ctx.fillText(i%2?"?":"?",px+Math.sin(tP)*10,py-sz*0.58);}
+      drawAnimSpr(h.sp,"pikachu",h.x,h.y,groundY,sz*0.84,h.flip,0,0,0,now+i*400,{phase:i*1.7,vx:0,atk:0,dance:0,eat:h.eat});
     });
-    sparks.forEach(s=>{
-      if(s.ring>0){s.ring+=dt*140;s.a-=dt*1.9;ctx.strokeStyle="rgba(253,224,71,"+Math.max(0,s.a)+")";ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(s.x,s.y,s.ring,0,Math.PI*2);ctx.stroke();}
-      else{s.x+=s.vx*dt;s.y+=s.vy*dt+25*dt;s.a-=dt*1.4;ctx.globalAlpha=Math.max(0,s.a);ctx.fillStyle=s.col;ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;}
-    });
-    sparks=sparks.filter(s=>s.a>0);
     requestAnimationFrame(loop);return;
   }
   if(!F.L.x){F.L.x=W*0.36;F.L.y=groundY;F.R.x=W*0.70;F.R.y=groundY;}
@@ -225,7 +209,7 @@ function loop(now){
     a.age+=dt;a.cd-=dt;const leaving=a.age>9.0,goal=leaving?-80:(W*(0.11+a.slot*0.11));
     a.vx+=(goal-a.x)*3.6*dt;a.vx*=Math.pow(0.08,dt);a.vy+=980*dt;a.x+=a.vx*dt;a.y+=a.vy*dt;if(a.y>=groundY){a.y=groundY;a.vy=0;}
     if(!leaving&&F.R.ko<=0&&a.cd<=0&&a.x>30&&a.x<W-30){a.cd=1.25+Math.random()*0.45;a.vx=210;a.vy=-250;projs.push({kind:"ally_shot",x:a.x+sz*0.28,y:a.y-sz*0.1,vx:400,vy:-60,r:8.5,ang:0,trail:[]});}
-    drawAnimSpr(a.sp,"pikachu",a.x,a.y+4,groundY+4,sz*0.88,true,a.vy,0,a.sp==="sonic"&&a.vy<-40?now*0.025:0,now+a.slot*310,{phase:a.slot*1.7,vx:a.vx,atk:Math.max(0,a.vx/220)});
+    drawAnimSpr(a.sp,"pikachu",a.x,a.y+4,groundY+4,sz*0.88,true,a.vy,0,0,now+a.slot*310,{phase:a.slot*1.7,vx:a.vx,atk:Math.max(0,a.vx/220)});
   });
   allies=allies.filter(a=>a.age<=10.8);
   projs.forEach(p=>{
