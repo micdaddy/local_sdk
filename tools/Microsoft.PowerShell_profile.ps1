@@ -121,6 +121,35 @@ function mycmds {
 
 
 
+function _Close-OldAgent {
+    Get-CimInstance Win32_Process -EA 0 |
+        Where-Object { $_.Name -eq 'aider.exe' -or ($_.Name -eq 'python.exe' -and $_.CommandLine -match '(aider|local_sdk\s+agent|visual_critique|ui_refine)') } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -EA 0 }
+    Get-Process WindowsTerminal,powershell,pwsh,conhost -EA 0 |
+        Where-Object { $_.Id -ne $PID -and $_.MainWindowTitle -match 'Aider-Agent' } |
+        ForEach-Object { $_.CloseMainWindow() | Out-Null; Start-Sleep -Milliseconds 120; if (-not $_.HasExited) { Stop-Process -Id $_.Id -Force -EA 0 } }
+}
+
+function _Close-OldMonitor {
+    Get-CimInstance Win32_Process -EA 0 |
+        Where-Object { $_.Name -eq 'python.exe' -and $_.CommandLine -match 'engine_monitor\.py' } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -EA 0 }
+    Get-Process WindowsTerminal,powershell,pwsh,conhost -EA 0 |
+        Where-Object { $_.Id -ne $PID -and $_.MainWindowTitle -match 'Engine-Monitor' } |
+        ForEach-Object { $_.CloseMainWindow() | Out-Null; Start-Sleep -Milliseconds 120; if (-not $_.HasExited) { Stop-Process -Id $_.Id -Force -EA 0 } }
+}
+
+function _Launch-PortraitWt {
+    param([string]$Title, [string]$WorkDir, [string]$Command, [string]$ProfileName = 'Aider-Agent')
+    $b64 = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Command))
+    $wt = (Get-Command wt.exe -EA 0).Source
+    if ($wt) {
+        Start-Process -FilePath $wt -ArgumentList @('-w', 'new', '-p', $ProfileName, '--title', $Title, '-d', $WorkDir, 'powershell.exe', '-NoProfile', '-NoExit', '-EncodedCommand', $b64)
+    } else {
+        Start-Process conhost.exe -WorkingDirectory $WorkDir -ArgumentList @('powershell.exe', '-NoProfile', '-NoExit', '-EncodedCommand', $b64)
+    }
+}
+
 function aider {
     $venvPy = @("E:\_TOOLS\aider\venv\Scripts\python.exe", "C:\_TOOLS\aider\venv\Scripts\python.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $venvPy) { $venvPy = "python" }
@@ -136,13 +165,13 @@ function aider {
         $extra += "--yes-always"
     }
 
-    $workDir = $sdkRoot
+    $workDir = _Find-LocalSdk; if (-not $workDir) { $workDir = (Get-Location).Path }
     $allArgs = $extra + $args
     $escapedArgs = ($allArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ", "
     $scriptBlock = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > $null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; & '$venvPy' -m aider @($escapedArgs)"
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($scriptBlock))
 
-    Start-Process conhost.exe -ArgumentList @("powershell.exe", "-NoProfile", "-NoExit", "-EncodedCommand", $encoded)
+    _Close-OldAgent; _Launch-PortraitWt -Title "Aider-Agent" -WorkDir $workDir -Command $scriptBlock
 }
 
 function _Find-LocalSdk {
@@ -292,13 +321,13 @@ function aider {
         $extra += "--yes-always"
     }
 
-    $workDir = $sdkRoot
+    $workDir = _Find-LocalSdk; if (-not $workDir) { $workDir = (Get-Location).Path }
     $allArgs = $extra + $args
     $escapedArgs = ($allArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ", "
     $scriptBlock = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > $null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; & '$venvPy' -m aider @($escapedArgs)"
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($scriptBlock))
 
-    Start-Process conhost.exe -ArgumentList @("powershell.exe", "-NoProfile", "-NoExit", "-EncodedCommand", $encoded)
+    _Close-OldAgent; _Launch-PortraitWt -Title "Aider-Agent" -WorkDir $workDir -Command $scriptBlock
 }
 
 function _Find-LocalSdk {
@@ -337,7 +366,8 @@ function Start-Router {
         Write-Host "Router (llama-swap) already listening on port 8080." -ForegroundColor Cyan
     }
 
-    if (-not (Get-CimInstance Win32_Process -EA 0 | Where-Object { $_.CommandLine -match "engine_monitor\.py" })) {
+    _Close-OldMonitor
+    if ($true) {
         $pyExe  = _Find-SdkPython
         $sdkDir = _Find-LocalSdk
         $monPy  = Join-Path $sdkDir 'tools\engine_monitor.py'
@@ -346,7 +376,7 @@ function Start-Router {
             $ahk = Join-Path ([Environment]::GetFolderPath('Startup')) 'SnapPowerShellAgentTop.ahk'
             if (Test-Path $ahk) { Start-Process $ahk; Start-Sleep -Milliseconds 300 }
         }
-                Start-Process conhost.exe -WorkingDirectory $sdkDir -ArgumentList @('powershell.exe', '-NoProfile', '-NoExit', '-Command', $monCmd)
+                Next-MonitorBg | Out-Null; _Launch-PortraitWt -Title 'Engine-Monitor' -WorkDir $sdkDir -Command $monCmd -ProfileName 'Engine-Monitor'
     }
 }
 
@@ -367,10 +397,10 @@ function qwen {
 
     Start-Router
 
-    $workDir = $sdkRoot
+    $workDir = _Find-LocalSdk; if (-not $workDir) { $workDir = (Get-Location).Path }
     $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($PromptArgs -join ' ')))
     $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; `$msg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$b64')); & '$pyExe' -m local_sdk agent -m qwen3.5-9b --edit `$msg"
-    Start-Process conhost.exe -ArgumentList @("powershell.exe", "-NoProfile", "-NoExit", "-Command", $cmd)
+    _Close-OldAgent; _Launch-PortraitWt -Title "Aider-Agent" -WorkDir $workDir -Command $cmd
 }
 
 function gemma {
@@ -390,14 +420,14 @@ function gemma {
 
     Start-Router
 
-    $workDir = $sdkRoot
+    $workDir = _Find-LocalSdk; if (-not $workDir) { $workDir = (Get-Location).Path }
     $env:GEMMA_ARG = ($PromptArgs -join ' ')
     if ($env:GEMMA_ARG -match '^https?://') {
         $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; Set-Location '$workDir'; & '$pyExe' (Join-Path '$sdkRoot' 'tools\visual_critique.py') `$env:GEMMA_ARG --viewport both"
     } else {
         $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; Set-Location '$workDir'; & '$pyExe' -m local_sdk agent -m gemma4 --edit `$env:GEMMA_ARG"
     }
-    Start-Process conhost.exe -ArgumentList @("powershell.exe", "-NoProfile", "-NoExit", "-Command", $cmd)
+    _Close-OldAgent; _Launch-PortraitWt -Title "Aider-Agent" -WorkDir $workDir -Command $cmd
 }
 
 function refine {
@@ -417,13 +447,13 @@ function refine {
 
     Start-Router
 
-    $workDir = $sdkRoot
+    $workDir = _Find-LocalSdk; if (-not $workDir) { $workDir = (Get-Location).Path }
     $url = if ($RefineArgs -and $RefineArgs[0] -match '^https?://') { $RefineArgs[0] } else { 'http://127.0.0.1:8090' }
     $goal = if ($RefineArgs -and $RefineArgs[0] -match '^https?://') { ($RefineArgs | Select-Object -Skip 1) -join ' ' } else { $RefineArgs -join ' ' }
     $env:REFINE_URL = $url
     $env:REFINE_GOAL = $goal
     $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; Set-Location '$workDir'; & '$pyExe' (Join-Path '$sdkRoot' 'tools\ui_refine.py') `$env:REFINE_URL `$env:REFINE_GOAL --workspace '$workDir' --rounds 2"
-    Start-Process conhost.exe -ArgumentList @("powershell.exe", "-NoProfile", "-NoExit", "-Command", $cmd)
+    _Close-OldAgent; _Launch-PortraitWt -Title "Aider-Agent" -WorkDir $workDir -Command $cmd
 }
 
 function rta {
@@ -587,13 +617,13 @@ function aider {
         $extra += "--yes-always"
     }
 
-    $workDir = $sdkRoot
+    $workDir = _Find-LocalSdk; if (-not $workDir) { $workDir = (Get-Location).Path }
     $allArgs = $extra + $args
     $escapedArgs = ($allArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ", "
     $scriptBlock = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > $null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; & '$venvPy' -m aider @($escapedArgs)"
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($scriptBlock))
 
-    Start-Process conhost.exe -ArgumentList @("powershell.exe", "-NoProfile", "-NoExit", "-EncodedCommand", $encoded)
+    _Close-OldAgent; _Launch-PortraitWt -Title "Aider-Agent" -WorkDir $workDir -Command $scriptBlock
 }
 
 function _Find-LocalSdk {
@@ -632,7 +662,8 @@ function Start-Router {
         Write-Host "Router (llama-swap) already listening on port 8080." -ForegroundColor Cyan
     }
 
-    if (-not (Get-CimInstance Win32_Process -EA 0 | Where-Object { $_.CommandLine -match "engine_monitor\.py" })) {
+    _Close-OldMonitor
+    if ($true) {
         $pyExe  = _Find-SdkPython
         $sdkDir = _Find-LocalSdk
         $monPy  = Join-Path $sdkDir 'tools\engine_monitor.py'
@@ -641,7 +672,7 @@ function Start-Router {
             $ahk = Join-Path ([Environment]::GetFolderPath('Startup')) 'SnapPowerShellAgentTop.ahk'
             if (Test-Path $ahk) { Start-Process $ahk; Start-Sleep -Milliseconds 300 }
         }
-                Start-Process conhost.exe -WorkingDirectory $sdkDir -ArgumentList @('powershell.exe', '-NoProfile', '-NoExit', '-Command', $monCmd)
+                Next-MonitorBg | Out-Null; _Launch-PortraitWt -Title 'Engine-Monitor' -WorkDir $sdkDir -Command $monCmd -ProfileName 'Engine-Monitor'
     }
 }
 
@@ -662,10 +693,10 @@ function qwen {
 
     Start-Router
 
-    $workDir = $sdkRoot
+    $workDir = _Find-LocalSdk; if (-not $workDir) { $workDir = (Get-Location).Path }
     $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($PromptArgs -join ' ')))
     $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; `$msg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$b64')); & '$pyExe' -m local_sdk agent -m qwen3.5-9b --edit `$msg"
-    Start-Process conhost.exe -ArgumentList @("powershell.exe", "-NoProfile", "-NoExit", "-Command", $cmd)
+    _Close-OldAgent; _Launch-PortraitWt -Title "Aider-Agent" -WorkDir $workDir -Command $cmd
 }
 
 function rta {
@@ -718,7 +749,8 @@ function Start-Router {
         Write-Host "Router (llama-swap) already listening on port 8080." -ForegroundColor Cyan
     }
 
-    if (-not (Get-CimInstance Win32_Process -EA 0 | Where-Object { $_.CommandLine -match "engine_monitor\.py" })) {
+    _Close-OldMonitor
+    if ($true) {
         $pyExe  = _Find-SdkPython
         $sdkDir = _Find-LocalSdk
         $monPy  = Join-Path $sdkDir 'tools\engine_monitor.py'
@@ -727,7 +759,7 @@ function Start-Router {
             $ahk = Join-Path ([Environment]::GetFolderPath('Startup')) 'SnapPowerShellAgentTop.ahk'
             if (Test-Path $ahk) { Start-Process $ahk; Start-Sleep -Milliseconds 300 }
         }
-                Start-Process conhost.exe -WorkingDirectory $sdkDir -ArgumentList @('powershell.exe', '-NoProfile', '-NoExit', '-Command', $monCmd)
+                Next-MonitorBg | Out-Null; _Launch-PortraitWt -Title 'Engine-Monitor' -WorkDir $sdkDir -Command $monCmd -ProfileName 'Engine-Monitor'
     }
 }
 
@@ -748,10 +780,10 @@ function qwen {
 
     Start-Router
 
-    $workDir = $sdkRoot
+    $workDir = _Find-LocalSdk; if (-not $workDir) { $workDir = (Get-Location).Path }
     $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($PromptArgs -join ' ')))
     $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; `$msg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$b64')); & '$pyExe' -m local_sdk agent -m qwen3.5-9b --edit `$msg"
-    Start-Process conhost.exe -ArgumentList @("powershell.exe", "-NoProfile", "-NoExit", "-Command", $cmd)
+    _Close-OldAgent; _Launch-PortraitWt -Title "Aider-Agent" -WorkDir $workDir -Command $cmd
 }
 
 function rta {
@@ -797,5 +829,18 @@ function Start-SdkUI {
   }
 }
 
+function Next-MonitorBg {
+    param([string]$Name)
+    $sdk = _Find-LocalSdk; $py = (Get-PSDrive -PSProvider FileSystem | ForEach-Object { Join-Path $_.Root '_ENGINES\ComfyUI\venv\Scripts\python.exe' } | Where-Object { Test-Path $_ } | Select-Object -First 1); if (-not $py) { $py = _Find-SdkPython }
+    if ($Name) { & $py (Join-Path $sdk 'tools\bg_rotate.py') $Name } else { & $py (Join-Path $sdk 'tools\bg_rotate.py') }
+}
 
-
+function Add-MonitorBg {
+    param([Parameter(Mandatory=$true)][string]$ImagePath)
+    $sdk = _Find-LocalSdk
+    $destDir = Join-Path $sdk 'assets\backgrounds'
+    New-Item -ItemType Directory -Path $destDir -Force | Out-Null
+    $item = Get-Item $ImagePath -ErrorAction Stop
+    Copy-Item $item.FullName -Destination (Join-Path $destDir $item.Name) -Force
+    Next-MonitorBg -Name $item.Name
+}

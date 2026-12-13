@@ -6,7 +6,7 @@ from nes_cameos import CAMEOS, DUCK_FALL, DUCK_FRAMES, DUCK_SHOT, NES_PAL, PRINC
 PAL = {
     **{f"N_{k}": v for k, v in NES_PAL.items()},
     ".": None,
-    "K": (22, 24, 30),
+    "K": (24, 28, 44),
     "Y": (255, 224, 0),
     "D": (212, 160, 0),
     "R": (255, 38, 78),
@@ -18,9 +18,9 @@ PAL = {
     "F": (255, 23, 68),
     "G": (255, 168, 0),
     "L": (255, 248, 130),
-    "E": (26, 94, 42),
-    "M": (46, 139, 64),
-    "S": (88, 178, 72),
+    "E": (18, 68, 34),
+    "M": (32, 108, 52),
+    "S": (64, 152, 62),
     "B": (110, 72, 42),
     "N": (146, 100, 62),
     "P": (178, 132, 86),
@@ -29,93 +29,130 @@ STAGES = [
     (
         "PIKACHU vs CHARMANDER",
         [
-            "KK.............KK.",
-            "KYK...........KYK.",
-            ".KYYK.......KYYK..",
-            "..KYYYKKKKKYYYK...",
-            "..KYYYYYYYYYYYK...",
-            ".KYYWKYYYYYWKYYK..",
-            ".KRRYYYYYYYYYRRK..",
-            "..KYYYYYYYYYYYK.YY",
-            ".KYYYYYYYYYYYYKYYY",
-            ".KYYYYYYYYYYYYYYK.",
-            "..KYYYYYYYYYYYK...",
-            "...KKK.....KKK....",
+            "KK.................KK...",
+            "KYK...............KYK...",
+            "KLYK.............KYLK...",
+            ".KLYK...........KYYDK...",
+            "..KLYKKKKKKKKKKKYYDK....",
+            "..KLLLLYYYYYYYYYYYDK....",
+            ".KLLLYYYYYYYYYYYYYDDK...",
+            ".KLLWKYYYYYYYYYWKYYDK...",
+            ".KLLKKYYYYYYYYYKKYYDK...",
+            ".KRRLLYYYYYYYYYYYDRRK...",
+            ".KRRLLYYYYYYYYYYYDRRK.LL",
+            "..KLLYYYYYYYYYYYYDDK.LYY",
+            "..KLLYYYYYYYYYYYYDK.LYYK",
+            ".KLLYYYYYYYYYYYYDDKLYYK.",
+            ".KLLYYYYYYYYYYYYDDYYDK..",
+            "..KYYYYYYYYYYYYYDDDDK...",
+            "..KDDDDDDDDDDDDDDDDK....",
+            "...KKKK........KKKK.....",
         ],
         [
-            ".....KKKKKK.......",
-            "....KOOOOOOK......",
-            "...KOOOTKOOOK.....",
-            "...KOOOOOOOOOK....",
-            "....KOOOOOOOK...FL",
-            "...KKOCCCCCOKK.FGL",
-            "..KOOCCCCCCCOOK.FK",
-            "...KKOCCCCCOKK.K..",
-            "....KOOOOOOOK.K...",
-            "....KOOOOOOOKK....",
-            "....KKK..KKK......",
+            ".......KKKKKKK..........",
+            "......KGGGGGGOK.........",
+            ".....KGGOOOOOOOK........",
+            "....KGGOOTWKOOOOK.......",
+            "....KGGOOKKKOOOOK.......",
+            "....KGOOOOOOOOOADK......",
+            ".....KOOOOOOOOADK....FL.",
+            "....KKOOCCCCCCADKK..FGLL",
+            "...KGOOCCCCCCCCADOK.FGFL",
+            "..KGOOCCCCCCCCCCADOK.FK.",
+            "...KKOOCCCCCCCCADKK.KK..",
+            "....KOOOCCCCCCADOK.KK...",
+            "....KOOOOOOOOAADK.KK....",
+            ".....KOOOOOOAAADKK......",
+            ".....KAAAAAAADDDK.......",
+            "......KDDDDDDDDK........",
+            "......KKKK..KKKK........",
+            "........................",
         ],
     ),
     (
         "PIKACHU vs CHARMELEON",
         [
-            "KK.............KK.",
-            "KYK...........KYK.",
-            ".KYYK.......KYYK..",
-            "..KYYYKKKKKYYYK...",
-            "..KYYYYYYYYYYYK...",
-            ".KYYWKYYYYYWKYYK..",
-            ".KRRYYYYYYYYYRRK..",
-            "..KYYYYYYYYYYYK.YY",
-            ".KYYYYYYYYYYYYKYYY",
-            ".KYYYYYYYYYYYYYYK.",
-            "..KYYYYYYYYYYYK...",
-            "...KKK.....KKK....",
+            "KK.................KK...",
+            "KYK...............KYK...",
+            "KLYK.............KYLK...",
+            ".KLYK...........KYYDK...",
+            "..KLYKKKKKKKKKKKYYDK....",
+            "..KLLLLYYYYYYYYYYYDK....",
+            ".KLLLYYYYYYYYYYYYYDDK...",
+            ".KLLWKYYYYYYYYYWKYYDK...",
+            ".KLLKKYYYYYYYYYKKYYDK...",
+            ".KRRLLYYYYYYYYYYYDRRK...",
+            ".KRRLLYYYYYYYYYYYDRRK.LL",
+            "..KLLYYYYYYYYYYYYDDK.LYY",
+            "..KLLYYYYYYYYYYYYDK.LYYK",
+            ".KLLYYYYYYYYYYYYDDKLYYK.",
+            ".KLLYYYYYYYYYYYYDDYYDK..",
+            "..KYYYYYYYYYYYYYDDDDK...",
+            "..KDDDDDDDDDDDDDDDDK....",
+            "...KKKK........KKKK.....",
         ],
         [
-            "......KKK.........",
-            ".....KAAAK........",
-            "....KAAAAAK.......",
-            "...KAAATKAAAK.....",
-            "...KAAAAAAAAAK....",
-            "....KAAAAAAAK...FL",
-            "..KKACCCCCCAKK.FGL",
-            ".KAAACCCCCCCAAAFGL",
-            "..KKACCCCCCAKK..FK",
-            "....KAAAAAAAK..K..",
-            "....KAAAAAAAKK....",
-            "....KKK..KKK......",
+            "........KKKK............",
+            ".......KOOOOK...........",
+            "......KOOAAAAK..........",
+            ".....KOOAAAAAAK.........",
+            "....KOOATWKAAAAK........",
+            "....KOOAKKKAAAAAK.......",
+            "....KOOAAAAAAAADK....FL.",
+            "...KKOACCCCCCCADKK..FGLL",
+            "..KOOACCCCCCCCCADAK.FGFL",
+            ".KOOACCCCCCCCCCCADAK.FK.",
+            "..KKOACCCCCCCCCADKK.KK..",
+            "...KOOACCCCCCCADAK.KK...",
+            "....KOOAAAAAAADAK.KK....",
+            ".....KAAAAAAADDDKK......",
+            ".....KDDDDDDDDDDK.......",
+            "......KKKK..KKKK........",
+            "........................",
+            "........................",
         ],
     ),
     (
         "RAICHU vs CHARIZARD",
         [
-            "KKK............KKK",
-            "KDDK..........KDDK",
-            ".KYDK........KDYK.",
-            "..KDDKKKKKKKKDDK..",
-            "..KDDDDDDDDDDDDK..",
-            ".KDDWKDDDDDDWKDDK.",
-            ".KRRDDDDDDDDDDRRK.",
-            "..KDDDDDDDDDDDDK..",
-            ".KDDDCCCCCCCCDDDK.",
-            ".KDDDCCCCCCCCDDDK.",
-            "..KDDDDDDDDDDDDK.Y",
-            "...KKK......KKK.KY",
+            "KKK...............KKK...",
+            "KDDK.............KDDK...",
+            ".KDDK...........KDDK....",
+            "..KLYK.........KDYK.....",
+            "..KLLKKKKKKKKKKKDDK.....",
+            ".KLLLGGGGGGGGGGGGDDK....",
+            ".KLLWKGGGGGGGGGWKDDK....",
+            ".KLLKKGGGGGGGGGKKDDK....",
+            ".KRRLLGGGGGGGGGGDRRK....",
+            ".KRRLLGGGGGGGGGGDRRK....",
+            "..KLLGGGGGGGGGGGGDDK....",
+            ".KGGLLCCCCCCCCCCCDDDK...",
+            ".KGGGCCCCCCCCCCCCDDDK...",
+            ".KGGGCCCCCCCCCCCCDDDK...",
+            "..KGGGGGGGGGGGGGGDDK..LL",
+            "..KDDDDDDDDDDDDDDDDK.KLY",
+            "...KKKK........KKKK..KK.",
+            "........................",
         ],
         [
-            "....KK....KK......",
-            "....KOOOKKOOOK....",
-            "....KOOOTKOOOK....",
-            ".....KOOOOOOK.....",
-            ".TT..KOOOOOOK..TT.",
-            "TTTKOOOOOOOOOOKTTT",
-            "TT.KOCCCCCCCOOK.TT",
-            "T..KOCCCCCCCOOK..T",
-            "...KOCCCCCCCOOK.FL",
-            "....KOOOOOOOOK.FGL",
-            ".....KOOOOOOKK..FK",
-            ".....KKK..KKK.....",
+            ".....KKK.....KKK........",
+            ".....KGGOK.KGOOOK.......",
+            ".....KGGOOKKGOOOOK......",
+            ".....KGGOOTWKOOOOK......",
+            "......KGGOOKKOOOK.......",
+            ".TTT...KGOOOOOADK...TTT.",
+            "TTTTT.KGOOOOOOOADK.TTTTT",
+            "TT.TTKGOCCCCCCCCADKTT.TT",
+            "T..T.KGOCCCCCCCCADK.T..T",
+            ".....KGOCCCCCCCCADK..FL.",
+            ".....KOOCCCCCCCCADK.FGLL",
+            "......KOOCCCCCCADOK.FGFL",
+            "......KOOOOOOAAADK..FK..",
+            ".......KAAAAAAADKK.KK...",
+            ".......KDDDDDDDDK.KK....",
+            ".......KKKK..KKKK.......",
+            "........................",
+            "........................",
         ],
     ),
 ]
@@ -143,8 +180,9 @@ def _sel_out(c, color):
     """Colored selective outline (sel-out)."""
     if not c:
         return c
-    return tuple(255 if (i % 2 == 0 and c[i]) else (c[i] if (i % 2 == 1 and c[i]) else 0)
-                  for i in range(3))
+    return tuple(
+        255 if (i % 2 == 0 and c[i]) else (c[i] if (i % 2 == 1 and c[i]) else 0) for i in range(3)
+    )
 
 
 def lerp(t):
@@ -168,42 +206,126 @@ def bar_str(ratio, w=None, cols=64):
 
 
 def _build_forest(w: int, h: int, tick: int) -> list[list[str]]:
-    """Upgrade to 3-layer parallax scrolling:
-    - Distant indigo/teal mountains at 0.25x
-    - Mid canopy silhouettes with dithering at 0.5x
-    - Foreground perspective ground at 1.0x
-    """
     cv = [["." for _ in range(w)] for _ in range(h)]
-    
-    # Layer 1: Distant indigo/teal mountains at 0.25x scale
-    mountain_colors = [("N_T", (0, 85, 148)), ("N_W", (0, 128, 255)), ("N_G", (100, 149, 237))]
-    for i, (char, color) in enumerate(mountain_colors):
-        for tx in range(5, w - 3, max(15, w // 4)):
-            for dy in range(6, h - 6):
-                if (tx - 5 + i * 2) % 3 == 0:
-                    cv[dy][tx] = char
-    for tx in range(3, w - 2, max(10, w // 5)):
-        for dy in range(4, h - 5):
-            cv[dy][tx] = "B"
-        for ry, rad in [(1, 2), (2, 4), (3, 5), (4, 6), (5, 5), (6, 3)]:
+    cloud_shapes = [
+        [
+            ".......WWWWWWWWWW...........",
+            "....WWWWWWWWWWWWWWWW..WWWWW.",
+            "..WWWWWWWWWWWWWWWWWWWWWWWWWW",
+            ".WWWWWWWWWWWWWWWWWWWWWWWWTTT",
+            "WWWWWWWWWWWWWWWWWWWWWWTTTTTT",
+            ".TTTTTTTTTTTTTTTTTTTTTTTTTT.",
+            "...UUUUUUUUUUUUUUUUUUUUUU...",
+            "......UUUUUUUUUUUUUUUU......",
+        ],
+        [
+            ".....WWWWWWW....WWWWWW......",
+            "..WWWWWWWWWWWW.WWWWWWWWWW...",
+            ".WWWWWWWWWWWWWWWWWWWWWWWWW..",
+            "WWWWWWWWWWWWWWWWWWWWWWWWTTT.",
+            ".TTTTTTTTTTTTTTTTTTTTTTTTTT.",
+            "..UUUUUUUUUUUUUUUUUUUUUUUU..",
+            ".....UUUUUUUUUUUUUUUUUU.....",
+        ],
+    ]
+    sky_h = max(12, h - 22)
+    for idx in range(2):
+        crng = random.Random(7919 + idx * 104729)
+        shp = cloud_shapes[idx % len(cloud_shapes)]
+        spd_div = 4 + idx * 2
+        x_off = int(idx * (w * 0.54)) + 4
+        cy = idx * 3
+        span = w + 40
+        cx = (x_off + (tick // spd_div)) % span - 20
+        for ry, crow in enumerate(shp):
+            for rx, ch in enumerate(crow):
+                if ch != "." and 0 <= cx + rx < w and 0 <= cy + ry < sky_h:
+                    cv[cy + ry][cx + rx] = f"N_{ch}"
+    base_y = h - 6
+    m_scroll = tick // 4
+    for px0, ph in [
+        (int(w * 0.14), 14),
+        (int(w * 0.44), 17),
+        (int(w * 0.76), 15),
+        (int(w * 0.96), 12),
+    ]:
+        pk_x = (px0 - m_scroll) % (w + 34) - 17
+        for dy in range(ph):
+            y = base_y - ph + dy
+            if y < 2:
+                continue
+            for dx in range(-dy, dy + 1):
+                x = pk_x + dx
+                if 0 <= x < w:
+                    if dy <= 3 and abs(dx) <= dy:
+                        cv[y][x] = "N_W" if dx <= 0 else "N_T"
+                    elif dx < -1:
+                        cv[y][x] = "N_T"
+                    elif dx in (-1, 0):
+                        cv[y][x] = "N_W" if (dy % 3 == 0) else "N_T"
+                    else:
+                        cv[y][x] = "N_U"
+    t_scroll = tick // 2
+    step = max(15, w // 6)
+    for idx, tx0 in enumerate(range(5, w + step, step)):
+        tx = (tx0 - t_scroll) % (w + step) - (step // 2)
+        th = 5 + (idx % 3)
+        for dy in range(1, th + 1):
+            y = base_y - dy
+            if 0 <= y < h:
+                for bx, bcol in [(-1, "B"), (0, "N"), (1, "P")]:
+                    if 0 <= tx + bx < w:
+                        cv[y][tx + bx] = bcol
+        crown_y = base_y - th
+        layers = [(-8, 1), (-7, 3), (-6, 5), (-5, 6), (-4, 7), (-3, 8), (-2, 7), (-1, 6), (0, 4)]
+        for ry, rad in layers:
+            y = crown_y + ry
+            if y < 1 or y >= base_y:
+                continue
             for dx in range(-rad, rad + 1):
-                if 0 <= tx + dx < w:
-                    cv[ry][tx + dx] = (
-                        "S" if (dx + ry) % 3 == 0 else ("M" if (dx + ry) % 2 == 0 else "E")
-                    )
+                x = tx + dx
+                if 0 <= x < w:
+                    if ry <= -5 and dx <= 0:
+                        cv[y][x] = "S"
+                    elif dx < -1 or (ry <= -3 and dx <= 1):
+                        cv[y][x] = "M"
+                    else:
+                        cv[y][x] = "E"
+        fx = tx + 5
+        if 0 <= fx < w and base_y - 1 >= 0:
+            cv[base_y - 1][fx] = "R" if idx % 2 == 0 else "Y"
     for x in range(w):
-        cv[h - 5][x], cv[h - 4][x] = ("S" if x % 4 == 0 else "M"), ("M" if x % 3 == 0 else "E")
-        cv[h - 3][x], cv[h - 2][x], cv[h - 1][x] = (
-            ("P" if x % 5 == 0 else "N"),
-            ("N" if x % 4 != 0 else "B"),
-            "B",
-        )
+        wx = x + tick
+        cv[h - 6][x] = "S" if wx % 3 != 0 else "M"
+        cv[h - 5][x] = "M" if (wx // 2) % 2 == 0 else "E"
+        cv[h - 4][x] = "S" if (wx // 3) % 2 == 0 else "M"
+        cv[h - 3][x] = "N_W" if wx % 7 == 0 else ("N_T" if (wx // 2) % 3 == 0 else "N_U")
+        cv[h - 2][x] = "P" if wx % 4 == 0 else "N"
+        cv[h - 1][x] = "N" if wx % 3 != 0 else "B"
     return cv
 
 
 def _ground_y(grid: list[str], road_y: int) -> int:
     last = max((i for i, r in enumerate(grid) if r.strip(".")), default=len(grid) - 1)
-    return road_y - last
+    return (road_y - last) & ~1
+
+
+def _outline_sprite(grid: list[str], ink: str = "K") -> list[str]:
+    if any(ink in r for r in grid):
+        return grid
+    h, w = len(grid), max((len(r) for r in grid), default=0)
+    pad = [r.ljust(w, ".") for r in grid]
+    out = [list(r) for r in pad]
+    for y in range(h):
+        for x in range(w):
+            if pad[y][x] != ".":
+                continue
+            for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                ny, nx = y + dy, x + dx
+                if 0 <= ny < h and 0 <= nx < w and pad[ny][nx] not in (".", ink):
+                    out[y][x] = ink
+                    break
+    return ["".join(r) for r in out]
 
 
 def _stamp(cv: list[list[str]], grid: list[str], x0: int, y0: int, flip: bool) -> None:
@@ -233,31 +355,54 @@ def _round_event(rnd: int) -> tuple[str, str, list[str], bool]:
 
 
 def arena_rows(
-    tick: int, active: bool, evo_stage: int = 0, cols: int = 64
+    tick: int, active: bool, evo_stage: int = 0, cols: int = 64, art_rows: int = 16
 ) -> tuple[list[str], str, tuple[int, int], str | None, bool]:
     stg = max(0, min(2, evo_stage))
     lbl, p_raw, c_raw = STAGES[stg]
-    w, h = max(42, cols - 4), 32
+    w, h = max(64, cols - 4), max(36, art_rows * 2)
     cv = _build_forest(w, h, tick)
     rnd, ph = tick // 64, tick % 64
-    max_dx = max(16, int(w * 0.48))
-    aa_shots: list[tuple[int, int, bool]] = []
-    for d_i, (y_base_d, x_off) in enumerate([(1, 0.0), (3, 0.0), (2, 0.0)]):
-        local_ph = (tick + d_i * 6) % 18
-        fly_t = min(9, local_ph) / 9.0
-        dx0 = int(-10 + (max_dx * 0.78 + 10) * fly_t)
-        dy0 = y_base_d + ((tick + d_i) // 2) % 2
-        if 6 <= local_ph <= 10:
-            aa_shots.append((dx0 + 4, dy0 + 2, local_ph))
-        if 9 <= local_ph <= 11:
-            raw_d = DUCK_SHOT
-        elif local_ph >= 12:
-            raw_d = DUCK_FALL
-            dy0 = min(h - 4, dy0 + int(((local_ph - 11) / 6.0) * (h - 4 - dy0)))
+    aa_shots: list[tuple[int, int, int, int]] = []
+    sky_max = max(8, h - 18)
+    for d_i in range(3):
+        drng = random.Random(rnd * 131 + d_i * 37)
+        period = drng.randint(18, 26)
+        delay = drng.randint(0, 12)
+        local_ph = (tick + delay) % period
+        go_left = drng.choice([False, True])
+        pattern = drng.choice(["wave", "swoop", "glide"])
+        y_start = drng.randint(2, max(4, sky_max - 6))
+        fly_t = min(1.0, local_ph / max(1.0, period * 0.62))
+        span_x = w + 16
+        dx0 = int((w + 2 - span_x * fly_t) if go_left else (-14 + span_x * fly_t))
+        if pattern == "wave":
+            dy_off = int(round(3.0 * math.sin(fly_t * math.pi * 2.0)))
+        elif pattern == "swoop":
+            dy_off = int(round(5.0 * math.sin(fly_t * math.pi)))
         else:
-            raw_d = DUCK_FRAMES[(tick + d_i) % 2]
-        duck = [["." if ch == "." else f"N_{ch}" for ch in r] for r in raw_d]
-        max_y = (h - 4) if local_ph >= 15 else h
+            dy_off = int(round((fly_t - 0.5) * 4.0))
+        dy0 = max(2, min(sky_max, y_start + dy_off)) & ~1
+        shot_start = int(period * 0.52)
+        fall_start = int(period * 0.68)
+        if active:
+            if shot_start - 4 <= local_ph <= shot_start + 2:
+                aa_shots.append((dx0 + 10, dy0 + 4, local_ph, shot_start))
+            if shot_start <= local_ph < fall_start:
+                raw_d = DUCK_SHOT
+            elif local_ph >= fall_start:
+                raw_d = DUCK_FALL
+                fall_f = (local_ph - fall_start) / max(1.0, period - fall_start)
+                dy0 = min(h - 8, dy0 + int(fall_f * (h - 8 - dy0))) & ~1
+            else:
+                raw_d = DUCK_FRAMES[(tick + d_i) % len(DUCK_FRAMES)]
+            if go_left and local_ph < shot_start:
+                raw_d = [r[::-1] for r in raw_d]
+        else:
+            raw_d = DUCK_FRAMES[(tick + d_i) % len(DUCK_FRAMES)]
+            if go_left:
+                raw_d = [r[::-1] for r in raw_d]
+        duck = [["." if ch == "." else f"N_{ch}" for ch in r] for r in _outline_sprite(raw_d, "K")]
+        max_y = (h - 5) if (active and local_ph >= fall_start) else h
         for r_i, row in enumerate(duck):
             for c_i, ch in enumerate(row):
                 if ch != "." and 0 <= dy0 + r_i < max_y and 0 <= dx0 + c_i < w:
@@ -270,12 +415,14 @@ def arena_rows(
     ko, beam = ph >= 54, 32 <= ph < 54
     target_bg = max(1, int(w * 0.04))
     active_grid = PRINCESS_SHREK if (ogre_win and ph >= 34) else c_grid
-    c_draw_bg = _ko_pose(active_grid) if (assist_on and ko and not ogre_win) else active_grid
+    c_draw_bg = _outline_sprite(
+        _ko_pose(active_grid) if (assist_on and ko and not ogre_win) else active_grid, "K"
+    )
     ground_bg = _ground_y(c_draw_bg, h - 3)
     if c_name == "PEACH":
         float_t = min(1.0, ph / 16.0)
         cx_bg = target_bg + (int(2 * math.sin(ph * 0.65)) if ph < 16 else 0)
-        cy_bg = int(-12 + (ground_bg + 12) * float_t)
+        cy_bg = int(-12 + (ground_bg + 12) * float_t) & ~1
     else:
         cx_bg = int(-12 + (target_bg + 12) * min(1.0, ph / 15.0))
         cy_bg = ground_bg
@@ -288,14 +435,14 @@ def arena_rows(
                 if ch != "." and 0 <= cy_bg + r_i < h and 0 <= cx_bg + c_i < w:
                     cv[cy_bg + r_i][cx_bg + c_i] = f"N_{ch}"
     pika, char = [list(r) for r in p_raw], [list(r) for r in c_raw]
-    fl_r = 4 if stg == 0 else (5 if stg == 1 else 8)
-    char[fl_r][16], char[fl_r][17] = [("L", "F"), ("F", "L"), ("G", "L")][tick % 3]
+    fl_r = 6 if stg in (0, 1) else 9
+    char[fl_r][21], char[fl_r][22] = [("L", "F"), ("F", "L"), ("G", "L")][tick % 3]
     spd = 0.26 if active else 0.18
-    cx = int(w * 0.66 + w * 0.16 * (0.5 + 0.5 * math.cos(tick * (spd * 0.92))))
-    min_px = max(target_bg + 12, cx_bg + 11)
+    cx = min(w - 25, int(w * 0.62 + w * 0.12 * (0.5 + 0.5 * math.cos(tick * (spd * 0.92)))))
+    min_px = max(target_bg + 18, cx_bg + 17)
     px_patrol = max(
         min_px,
-        min(cx - 19, int(min_px + max(2, (cx - 21 - min_px)) * (0.5 + 0.5 * math.sin(tick * spd)))),
+        min(cx - 26, int(min_px + max(2, (cx - 28 - min_px)) * (0.5 + 0.5 * math.sin(tick * spd)))),
     )
     p_entering = (rnd > 0) and (not _round_event(rnd - 1)[3]) and (ph < 12)
     px = int(-18 + (px_patrol + 18) * (ph / 11.0)) if p_entering else px_patrol
@@ -309,8 +456,12 @@ def arena_rows(
         if (16 <= ph < 32 and ph % 4 in (2, 3))
         else (2 if (ko and not p_win_cur and ph % 2 == 0) else 0)
     )
-    p_spr = _ko_pose(p_raw) if (ko and not p_win_cur) else ["".join(r) for r in pika]
-    c_spr = _ko_pose(c_raw) if (ko and p_win_cur) else ["".join(r) for r in char]
+    p_spr = _outline_sprite(
+        _ko_pose(p_raw) if (ko and not p_win_cur) else ["".join(r) for r in pika], "K"
+    )
+    c_spr = _outline_sprite(
+        _ko_pose(c_raw) if (ko and p_win_cur) else ["".join(r) for r in char], "K"
+    )
     y_base = _ground_y(p_spr, h - 3)
     if ph < 16 and ph % 2 == 0:
         for gx in range(max(0, px - (4 + stg * 3)), px):
@@ -318,10 +469,31 @@ def arena_rows(
                 cv[max(0, y_base + len(pika) - 3 - gy * 2)][gx] = (
                     "T" if (stg == 2 and gy > 0) else "L"
                 )
-    if not (ko and not p_win_cur and ph >= 59):
-        _stamp(cv, p_spr, px, max(1, y_base - jump), False)
-    _stamp(cv, c_spr, cx, max(1, _ground_y(c_spr, h - 3) - c_jump), False)
-    if ogre_win and 26 <= ph <= 42:
+    if not active:
+        f_jump_p = 2 if (tick % 10 in (1, 2)) else 0
+        f_jump_c = 2 if ((tick + 5) % 10 in (1, 2)) else 0
+        f_px = max(min_px, int(w * 0.30 + 3 * math.sin(tick * 0.14)))
+        f_cx = min(w - 25, max(f_px + 26, int(w * 0.56 + 3 * math.cos(tick * 0.14))))
+        _stamp(cv, p_spr, f_px, max(2, (y_base - f_jump_p) & ~1), False)
+        _stamp(cv, c_spr, f_cx, max(2, (_ground_y(c_spr, h - 3) - f_jump_c) & ~1), False)
+        heart = [".R.R.", "RRRRR", ".RRR.", "..R.."]
+        hx = (f_px + f_cx + 20) // 2 + int(2 * math.sin(tick * 0.25))
+        hy = max(4, y_base - 8 - (tick % 6)) & ~1
+        for ry, hrow in enumerate(heart):
+            for rx, ch in enumerate(hrow):
+                if ch != "." and 0 <= hy + ry < h and 0 <= hx + rx < w:
+                    cv[hy + ry][hx + rx] = "R" if (ry + rx) % 2 == 0 else "N_M"
+        for idx_s, (sx_off, sy_off, scol) in enumerate(
+            [(f_px + 8, y_base - 6, "L"), (f_cx + 10, y_base - 7, "T"), (cx_bg + 8, cy_bg - 5, "W")]
+        ):
+            sy_pos = max(3, sy_off - ((tick + idx_s * 2) % 5)) & ~1
+            if 0 <= sx_off < w and 0 <= sy_pos < h:
+                cv[sy_pos][sx_off] = scol if (tick + idx_s) % 2 == 0 else "Y"
+    else:
+        if not (ko and not p_win_cur and ph >= 59):
+            _stamp(cv, p_spr, px, max(2, (y_base - jump) & ~1), False)
+        _stamp(cv, c_spr, cx, max(2, (_ground_y(c_spr, h - 3) - c_jump) & ~1), False)
+    if active and ogre_win and 26 <= ph <= 42:
         for dx in range(-4, 5):
             for dy in range(-3, 4):
                 if (
@@ -334,8 +506,8 @@ def arena_rows(
                         if (ph in (35, 36) and dx == 0)
                         else ("N_G" if (dx + ph) % 2 == 0 else "N_Y")
                     )
-    if assist_on and 24 <= ph < 52:
-        ax = cx_bg + 10 + int(((ph - 24) / 39.0) * max(4, int(w * 0.60) - cx_bg - 10))
+    if active and assist_on and 24 <= ph < 52:
+        ax = cx_bg + 10 + int(((ph - 24) / 39.0) * max(4, cx - cx_bg - 15))
         b_span = 4 if (ogre_win and ph >= 36) else 2
         for dx in range(-b_span, b_span + 1):
             for dy_a in (-1, 0, 1) if (ogre_win and ph >= 36) else (0,):
@@ -346,18 +518,18 @@ def arena_rows(
                         else f"N_{c_atk}"
                     )
     by = y_base + len(pika) // 2
-    if beam or ko:
+    if active and (beam or ko):
         clash = int(
             px
-            + 18
-            + (cx - px - 19)
+            + 24
+            + (cx - px - 25)
             * (
                 0.5
                 + 0.22 * math.sin(ph * 0.5)
                 + (0.28 if (ko and p_win_cur) else (-0.28 if ko else 0.0))
             )
         )
-        for x in range(px + 17, min(w, clash + 1)):
+        for x in range(px + 24, min(w, clash + 1)):
             for dy_p in range(-stg, stg + 1):
                 if 0 <= by + dy_p < h:
                     cv[by + dy_p][x] = (
@@ -381,44 +553,61 @@ def arena_rows(
                     cv[by + dy][clash + dx] = (
                         "W" if dx == 0 else ("L" if (dx + tick) % 2 == 0 else "F")
                     )
-    else:
-        span = max(4, cx - px - 17)
+    elif active:
+        span = max(4, cx - px - 25)
         p_atk = (ph // 8) % 2 == 0
         bx = (
-            (px + 17 + int(((ph % 8) / 7.0) * span))
+            (px + 24 + int(((ph % 8) / 7.0) * span))
             if p_atk
             else (cx - 1 - int(((ph % 8) / 7.0) * span))
         )
         for dx in range(-2, 3):
             if 0 <= bx + dx < w:
                 cv[by][bx + dx] = ("W" if ph >= 16 else "T") if p_atk else "F"
-    for tx_d, ty_d, l_ph in aa_shots:
-        t_prog = min(1.0, (l_ph - 6) / 3.0)
-        ax_d, ay_d = int(cx + (tx_d - cx) * t_prog), int(y_base + (ty_d - y_base) * t_prog)
-        rad_a = 3 if l_ph >= 9 else 1
-        for dx in range(-rad_a, rad_a + 1):
-            for dy in range(-2, 3):
-                if 0 <= ax_d + dx < w and 0 <= ay_d + dy < h and abs(dx) + abs(dy) <= rad_a:
-                    cv[ay_d + dy][ax_d + dx] = (
-                        "W" if (l_ph >= 9 and dx == 0) else ("L" if (dx + tick) % 2 == 0 else "F")
-                    )
-    # Multi-tone 16-bit shading and alternating-row scanline contrast
+    for tx_d, ty_d, l_ph, s_start in aa_shots:
+        sx0, sy0 = cx + 6, y_base + 4
+        t_prog = max(0.0, min(1.0, (l_ph - (s_start - 4)) / 4.0))
+        for step_f, col_t in [
+            (max(0.0, t_prog - 0.18), "F"),
+            (max(0.0, t_prog - 0.09), "G"),
+            (t_prog, "W"),
+        ]:
+            bx_d = int(sx0 + (tx_d - sx0) * step_f)
+            by_d = int(sy0 + (ty_d - sy0) * step_f)
+            rad = 2 if col_t == "W" else 1
+            for dx in range(-rad, rad + 1):
+                for dy in range(-rad, rad + 1):
+                    if 0 <= bx_d + dx < w and 0 <= by_d + dy < h and abs(dx) + abs(dy) <= rad:
+                        cv[by_d + dy][bx_d + dx] = (
+                            "W" if (dx == 0 and dy == 0 and col_t == "W") else col_t
+                        )
+        if l_ph >= s_start:
+            ring = 4 + (l_ph - s_start)
+            for dx in range(-ring, ring + 1):
+                for dy in range(-ring, ring + 1):
+                    d_m = abs(dx) + abs(dy)
+                    if d_m in (ring - 1, ring) and 0 <= tx_d + dx < w and 0 <= ty_d + dy < h:
+                        cv[ty_d + dy][tx_d + dx] = (
+                            "W" if d_m == ring - 1 else ("L" if (dx + dy) % 2 == 0 else "F")
+                        )
     out = []
-    for y in range(h):
+    for y in range(0, h, 2):
         row = []
+        scan = 1.0 if (y // 2) % 2 == 0 else 0.92
         for x in range(w):
-            ch = cv[y][x]
-            color = PAL.get(ch)
-            if color:
-                # Apply 4-step hue-shifted shading based on row position
-                step = y // 2  # Alternate rows for scanline effect
-                shaded = list(_hue_shift(color, step % 4))
-                # Add subtle scanline contrast (alternating-row)
-                scanline = 1.0 if (y // 2) % 2 == 0 else 0.95
-                for i in range(3):
-                    shaded[i] = int(shaded[i] * scanline)
-                row.append(f"[38;2;{shaded[0]};{shaded[1]};{shaded[2]}m▀[0m")
+            ct = PAL.get(cv[y][x])
+            cb = PAL.get(cv[y + 1][x]) if (y + 1) < h else None
+            if ct and cb:
+                rt, gt, bt = (int(c * scan) for c in ct)
+                rb, gb, bb = (int(c * scan) for c in cb)
+                row.append(f"\x1b[38;2;{rt};{gt};{bt};48;2;{rb};{gb};{bb}m\u2580")
+            elif ct:
+                rt, gt, bt = (int(c * scan) for c in ct)
+                row.append(f"\x1b[38;2;{rt};{gt};{bt}m\u2580\x1b[0m")
+            elif cb:
+                rb, gb, bb = (int(c * scan) for c in cb)
+                row.append(f"\x1b[38;2;{rb};{gb};{bb}m\u2584\x1b[0m")
             else:
-                row.append(" ")
-        out.append("  " + "".join(row))
+                row.append("\x1b[0m ")
+        out.append("  " + "".join(row) + "\x1b[0m")
     return out, lbl, (p_wins, c_wins), cameo_name, assist_on

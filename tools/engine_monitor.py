@@ -111,42 +111,35 @@ def sse_loop(cols=64):
 def main():
     threading.Thread(target=gpu_loop, daemon=True).start()
     threading.Thread(target=sse_loop, daemon=True).start()
-    sys.stdout.write("\x1b[?25l\x1b[2J")
+    sys.stdout.write("\x1b[?25l\x1b[3J\x1b[2J\x1b[H")
     tick = 0
     try:
         while True:
             with L:
                 cols, rows = shutil.get_terminal_size((64, 24))
                 act = S["w"] or (time.time() - S["act"]) < 2.2 or S["g"] > 35
+                avail_h = max(14, rows - 9)
                 art, lbl, (pw_sc, cw_sc), cameo, assist = arena_rows(
-                    tick, act, min(2, (S["xp"] + (tick // 64)) // 2), cols
+                    tick, act, min(2, (S["xp"] + (tick // 64)) // 2), cols, avail_h
                 )
                 bw = max(16, cols - 28)
                 fr = min(1.0, S["tps"] / max(1.0, S["peak"]))
                 tag = (
-                    "\x1b[1;38;2;255;23;68m\u26a1 BATTLE\x1b[0m"
+                    "\x1b[1;38;2;255;23;68m\u26a1 BATTLING\x1b[0m"
                     if act
-                    else "\x1b[38;2;0;229;255m\u2726 PATROL\x1b[0m"
+                    else "\x1b[38;2;0;229;255m\u2726 FRENS\x1b[0m"
                 )
-                out = (
-                    [
-                        f"\x1b[1;38;2;255;224;0m\u26a1 {lbl}\x1b[0m  \x1b[1;36m[:8080]\x1b[0m {tag}",  # noqa: E501
-                        f"\x1b[90m  Model:\x1b[0m \x1b[1;37m{S['m']}\x1b[0m  \x1b[90mSpeed:\x1b[0m \x1b[1;38;2;0;255;136m{S['tps']:5.1f} tok/s\x1b[0m",  # noqa: E501
-                    ]
-                    + art
-                    + [
-                        f"  \x1b[38;2;0;229;255mGPU \x1b[0m [{bar_str(S['g'] / 100, bw)}] {S['g']:3d}% {S['t']}\u00b0C {S['pw']:4.0f}W",  # noqa: E501
-                        f"  \x1b[38;2;255;224;0mVRAM\x1b[0m [{bar_str(S['vu'] / S['vt'], bw)}] {S['vu']}/{S['vt']} MB",  # noqa: E501
-                        f"  \x1b[38;2;255;109;0mPROG\x1b[0m [{bar_str(S['p'], bw)}] {S['p']:4.2f}",
-                        f"  \x1b[38;2;0;255;136mFLOW\x1b[0m [{bar_str(fr, bw)}] {S['tps']:4.1f}/{S['peak']:4.1f} t/s",  # noqa: E501
-                    ]
-                    + [f"  {x}" for x in S["logs"]]
-                )
+                out = [
+                    f"\x1b[1;38;2;255;224;0m\u26a1 {lbl}\x1b[0m  \x1b[1;36m[:8080]\x1b[0m {tag}",  # noqa: E501
+                    f"\x1b[90m  Model:\x1b[0m \x1b[1;37m{S['m']}\x1b[0m  \x1b[90mSpeed:\x1b[0m \x1b[1;38;2;0;255;136m{S['tps']:5.1f} tok/s\x1b[0m",  # noqa: E501
+                    f"  \x1b[38;2;0;229;255mGPU \x1b[0m [{bar_str(S['g'] / 100, bw)}] {S['g']:3d}% {S['t']}\u00b0C {S['pw']:4.0f}W",  # noqa: E501
+                    f"  \x1b[38;2;255;224;0mVRAM\x1b[0m [{bar_str(S['vu'] / S['vt'], bw)}] {S['vu']}/{S['vt']} MB",  # noqa: E501
+                    f"  \x1b[38;2;255;109;0mPROG\x1b[0m [{bar_str(S['p'], bw)}] {S['p']:4.2f}",
+                    f"  \x1b[38;2;0;255;136mFLOW\x1b[0m [{bar_str(fr, bw)}] {S['tps']:4.1f}/{S['peak']:4.1f} t/s",  # noqa: E501
+                ] + art
+            vis_rows = max(18, rows - 2)
             sys.stdout.write(
-                "\x1b[H"
-                + "\n".join(
-                    f"{ln}\x1b[K" for ln in (out + [""] * max(27, rows - 1))[: max(27, rows - 1)]
-                )
+                "\x1b[H" + "\n".join(f"{ln}\x1b[K" for ln in (out + [""] * vis_rows)[:vis_rows])
             )
             sys.stdout.flush()
             tick += 1

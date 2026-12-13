@@ -347,7 +347,7 @@ class ThinkingEqualizer:
         )
         left_sp, right_sp, evo_lbl = _evo_sprites(evo_pct, self._tick)
         cols = shutil.get_terminal_size((80, 24)).columns
-        vb = max(1, min(self.bands, cols - 22))
+        vb = max(1, min(self.bands, cols - 30))
         rows = [[], [], [], [], [], []]
         for i in range(vb):
             nf = i / max(1, vb - 1)
@@ -401,7 +401,7 @@ class ThinkingEqualizer:
             f"\x1b[38;2;255;160;64m[{evo_lbl}]\x1b[0m"
         )
         body = [f"  {left_sp[k]} {''.join(rows[5 - k])} {right_sp[k]}" for k in range(6)]
-        return "\n".join([hdr] + body)
+        return "\n".join(body + [hdr])
 
     def _run(self) -> None:
         t0 = time.perf_counter()
@@ -410,8 +410,8 @@ class ThinkingEqualizer:
             with self._lock:
                 if self._stop.is_set() or not self._running:
                     break
-                prefix = "\x1b[?25l\r\x1b[4A" if self._drawn == 5 else "\x1b[?25l\r"
+                prefix = "\x1b[?25l\r\x1b[6A" if self._drawn == 7 else "\x1b[?25l\r"
                 sys.stdout.write(prefix + fr)
-                self._drawn = 5
+                self._drawn = 7
                 sys.stdout.flush()
             self._stop.wait(self.interval)
