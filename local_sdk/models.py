@@ -121,6 +121,7 @@ _REGISTRY: Dict[str, ModelSpec] = {
 }
 
 _REGISTRY_LOCK = threading.Lock()
+_USER_MODELS: set = set()
 """Guards mutations and snapshot reads of :data:`_REGISTRY`."""
 
 
@@ -155,10 +156,13 @@ def unregister_model(name: str) -> None:
 
 def load_models_file(path: Optional[Union[str, Path]] = None) -> List[ModelSpec]:
     """Load model definitions from a JSON file (or ``LOCAL_SDK_MODELS_FILE``)."""
+    home_cfg = Path.home() / ".local_sdk" / "models.json"
+    use_home = not os.environ.get("PYTEST_VERSION") and home_cfg.is_file()
     target = (
         path
         or os.environ.get("LOCAL_SDK_MODELS_FILE")
         or ("models.json" if Path("models.json").is_file() else None)
+        or (home_cfg if use_home else None)
     )
     if not target:
         return []
@@ -166,7 +170,7 @@ def load_models_file(path: Optional[Union[str, Path]] = None) -> List[ModelSpec]
     if not file_path.is_file():
         return []
     try:
-        raw = json.loads(file_path.read_text(encoding="utf-8"))
+        raw = json.loads(file_path.read_text(encoding="utf-8-sig"))
     except json.JSONDecodeError as exc:
         raise ValueError(f"invalid JSON in {file_path}: {exc}") from exc
     entries = raw.get("models", raw) if isinstance(raw, dict) else raw
@@ -185,6 +189,7 @@ def load_models_file(path: Optional[Union[str, Path]] = None) -> List[ModelSpec]
             tags=_coerce_str_tuple(item.get("tags")) or ("chat",),
             supports_tools=bool(item.get("supports_tools", True)),
         )
+        _USER_MODELS.add(spec.name)
         loaded.append(register_model(spec))
     return loaded
 
@@ -259,7 +264,7 @@ def save_model_to_file(spec: ModelSpec, path: Optional[Union[str, Path]] = None)
     file_path.parent.mkdir(parents=True, exist_ok=True)
     entries: List[Dict[str, Any]] = []
     if file_path.is_file():
-        raw = json.loads(file_path.read_text(encoding="utf-8"))
+        raw = json.loads(file_path.read_text(encoding="utf-8-sig"))
         entries = list(raw.get("models", raw) if isinstance(raw, dict) else raw)
     entry: Dict[str, Any] = {
         "name": spec.name,
@@ -385,10 +390,15 @@ def discover_models(
             continue
         except UnknownModel:
             pass
-        lower = mid.lower()
-        is_reasoning = bool(re.search(r"(?:^|[-_.])(think(?:ing)?|r1|qwen4)(?:$|[-_.])", lower))
-        tags = tuple(default_tags) + (("reasoning",) if is_reasoning else ())
-        spec = ModelSpec(name=mid, reasoning=is_reasoning, tags=tags, supports_tools=True)
+        inf = _infer_spec(mid, default_tags)
+        spec = ModelSpec(
+            name=mid,
+            aliases=inf.aliases,
+            reasoning=inf.reasoning,
+            tags=inf.tags,
+            supports_tools=True,
+        )
+        _USER_MODELS.add(spec.name)
         discovered.append(register_model(spec))
     return discovered
 
@@ -403,7 +413,8 @@ def get_model(name: str) -> ModelSpec:
     """Resolve *name* (or an alias) to a :class:`ModelSpec`."""
     with _REGISTRY_LOCK:
         specs = list(_REGISTRY.values())
-    for spec in specs:
+    ordered = sorted(specs, key=lambda s: (s.name not in _USER_MODELS, s.name != name))
+    for spec in ordered:
         if spec.matches(name):
             return spec
     known = ", ".join(sorted(_REGISTRY))
@@ -423,9 +434,10 @@ def route(
     tag typo.
     """
     with _REGISTRY_LOCK:
+        ordered = sorted(_REGISTRY.values(), key=lambda s: s.name not in _USER_MODELS)
         candidates = [
             spec
-            for spec in _REGISTRY.values()
+            for spec in ordered
             if task in spec.tags and (not require_tools or spec.supports_tools)
         ]
         if not candidates:
