@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from monitor_art import PAL, STAGES  # noqa: E402
+from monitor_art import PAL, STAGES, arena_rgba  # noqa: E402
 from nes_cameos import CAMEOS, DUCK_FRAMES, PRINCESS_SHREK  # noqa: E402
 
 HTML_PATH = ROOT / "tools" / "monitor_32.html"
@@ -156,6 +156,19 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 body = json.dumps(STATE).encode("utf-8")
             _send(self, 200, "application/json", body)
+        elif path == "/api/frame":
+            with LOCK:
+                act = bool(STATE.get("working") or STATE.get("tok_s", 0) > 0.5)
+                evo = min(2, int(STATE.get("xp", 0)) // 4)
+            w, h, raw, meta = arena_rgba(
+                int(time.time() * 14), act, evo_stage=evo, cols=96, art_rows=24
+            )
+            h_b = json.dumps(meta).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("X-Meta", h_b.decode("utf-8"))
+            self.end_headers()
+            self.wfile.write(raw)
         elif path == "/api/sprites":
             _send(self, 200, "application/json", SPRITES_JSON)
         elif path == "/bg":

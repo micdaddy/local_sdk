@@ -741,3 +741,44 @@ def arena_rows(
                 row.append("\x1b[0m ")
         out.append("  " + "".join(row) + "\x1b[0m")
     return out, lbl, (p_wins, c_wins), cameo_name, assist_on
+
+
+import re as _re
+
+_ANSI_PAIR = _re.compile(
+    r"\x1b\[38;2;(\d+);(\d+);(\d+)(?:;48;2;(\d+);(\d+);(\d+))?m([\u2580\u2584])|\x1b\[0m( )"
+)
+
+
+def arena_rgba(tick: int, active: bool, evo_stage: int = 0, cols: int = 96, art_rows: int = 24):
+    rows, lbl, wins, cameo, assist = arena_rows(
+        tick, active, evo_stage=evo_stage, cols=cols, art_rows=art_rows
+    )
+    w = max(64, cols - 4)
+    h = len(rows) * 2
+    buf = bytearray(w * h * 4)
+    for ry, line in enumerate(rows):
+        s = line[2:]
+        x = 0
+        for m in _ANSI_PAIR.finditer(s):
+            if x >= w:
+                break
+            if m.group(8):
+                x += 1
+                continue
+            rt, gt, bt = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            ch = m.group(7)
+            if m.group(4) is not None:
+                rb, gb, bb = int(m.group(4)), int(m.group(5)), int(m.group(6))
+                top_c, bot_c = (rt, gt, bt, 255), (rb, gb, bb, 255)
+            elif ch == "\u2580":
+                top_c, bot_c = (rt, gt, bt, 255), (10, 16, 30, 255)
+            else:
+                top_c, bot_c = (10, 16, 30, 255), (rt, gt, bt, 255)
+            i0 = ((ry * 2) * w + x) * 4
+            i1 = ((ry * 2 + 1) * w + x) * 4
+            buf[i0 : i0 + 4] = bytes(top_c)
+            buf[i1 : i1 + 4] = bytes(bot_c)
+            x += 1
+    meta = {"label": lbl, "wins": list(wins), "cameo": cameo, "assist": assist, "w": w, "h": h}
+    return w, h, bytes(buf), meta

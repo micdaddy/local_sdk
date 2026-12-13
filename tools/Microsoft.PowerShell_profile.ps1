@@ -389,21 +389,14 @@ function qwen {
     if (-not $sdkRoot) { throw 'Could not find _LOCAL_AI_SDK on any drive.' }
     if (-not $pyExe)   { throw 'Could not find Python executable.' }
 
-    if (-not (Get-Process -Name 'AutoHotkey*' -EA 0)) {
-        $ahk = @(
-            (Join-Path ([Environment]::GetFolderPath('Startup')) 'SnapPowerShellAgentTop.ahk'),
-            (Join-Path $sdkRoot 'tools\SnapPowerShellAgentTop.ahk')
-        ) | Where-Object { Test-Path $_ } | Select-Object -First 1
-        if ($ahk) { Start-Process $ahk; Start-Sleep -Milliseconds 300 }
-    }
-
     Start-Router
 
     $workDir = _Find-LocalSdk; if (-not $workDir) { $workDir = (Get-Location).Path }
     $promptTxt = ($PromptArgs -join ' ')
     _Close-OldAgent
-    $env:PYTHONPATH = $workDir
-    $b64p = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($promptTxt)); $pyOne = "import base64,sys;sys.path.insert(0,r'$workDir');from local_sdk.agent import run_agent_gui;run_agent_gui(base64.b64decode('$b64p').decode('utf-8'),model='qwen3.5-9b',port=8092)"; Start-Process -FilePath $pyExe -WorkingDirectory $workDir -ArgumentList @('-c', $pyOne) -WindowStyle Hidden
+    $agArgs = @('-m', 'local_sdk', 'agent', '--gui', '-m', 'qwen3.5-9b', '--port', '8092')
+    if (-not [string]::IsNullOrWhiteSpace($promptTxt)) { $agArgs += $promptTxt }
+    Start-Process -FilePath $pyExe -WorkingDirectory $workDir -ArgumentList $agArgs -WindowStyle Hidden
 }
 
 function gemma {
@@ -413,24 +406,19 @@ function gemma {
     if (-not $sdkRoot) { throw 'Could not find _LOCAL_AI_SDK on any drive.' }
     if (-not $pyExe)   { throw 'Could not find Python executable.' }
 
-    if (-not (Get-Process -Name 'AutoHotkey*' -EA 0)) {
-        $ahk = @(
-            (Join-Path ([Environment]::GetFolderPath('Startup')) 'SnapPowerShellAgentTop.ahk'),
-            (Join-Path $sdkRoot 'tools\SnapPowerShellAgentTop.ahk')
-        ) | Where-Object { Test-Path $_ } | Select-Object -First 1
-        if ($ahk) { Start-Process $ahk; Start-Sleep -Milliseconds 300 }
+    $argStr = ($PromptArgs -join ' ')
+    if ($argStr -match '^https?://') {
+        & $pyExe (Join-Path $sdkRoot 'toolsisual_critique.py') $argStr --viewport both
+        return
     }
 
     Start-Router
 
     $workDir = _Find-LocalSdk; if (-not $workDir) { $workDir = (Get-Location).Path }
-    $env:GEMMA_ARG = ($PromptArgs -join ' ')
-    if ($env:GEMMA_ARG -match '^https?://') {
-        $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; Set-Location '$workDir'; & '$pyExe' (Join-Path '$sdkRoot' 'tools\visual_critique.py') `$env:GEMMA_ARG --viewport both"
-    } else {
-        $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; Set-Location '$workDir'; & '$pyExe' -m local_sdk agent -m gemma4 --edit `$env:GEMMA_ARG"
-    }
-    _Close-OldAgent; _Launch-PortraitWt -Title "Aider-Agent" -WorkDir $workDir -Command $cmd
+    _Close-OldAgent
+    $agArgs = @('-m', 'local_sdk', 'agent', '--gui', '-m', 'gemma4', '--port', '8092')
+    if (-not [string]::IsNullOrWhiteSpace($argStr)) { $agArgs += $argStr }
+    Start-Process -FilePath $pyExe -WorkingDirectory $workDir -ArgumentList $agArgs -WindowStyle Hidden
 }
 
 function refine {
