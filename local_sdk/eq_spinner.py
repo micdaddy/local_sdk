@@ -102,7 +102,7 @@ def _evo_sprites(pct: int, tick: int) -> tuple[list[str], list[str], str]:
         "M": (224, 152, 14),
         "S": (156, 82, 22),
         "E": (92, 54, 18),
-        "K": (26, 28, 38),
+        "K": (22, 24, 34),
         "R": (255, 58, 62),
         "W": (255, 252, 228),
         "P": (255, 178, 86),
@@ -124,81 +124,105 @@ def _evo_sprites(pct: int, tick: int) -> tuple[list[str], list[str], str]:
         (
             "PICHU / CHARMANDER",
             [
-                " E    E ",
-                " KK  KK ",
-                f"{sp}HYYYYM{sp}",
-                " YKYYKM ",
-                " RYYYYR ",
-                "  YMMY  ",
-                "  S  S  ",
-                "        ",
+                "  KK        KK  ",
+                " KEEK      KEEK ",
+                " KEEYK    KYEEK ",
+                "  KYHYKKKKYHYK  ",
+                f" {sp}KYYYYYYYYYK{sp} ",
+                "  KYKYYYYYYKYK  ",
+                "  KRRYYYYYYRRK  ",
+                "   KYYYYYYYYK   ",
+                "  KYYMYYYYMYYK  ",
+                "   KMMMMMMMMK   ",
+                "   KSSK  KSSK   ",
+                "    KK    KK    ",
             ],
             [
-                "  UPPU  ",
-                " UPOOOU ",
-                " POOTOO ",
-                " OOOOOB ",
-                f" OCCAO{fl}",
-                f" OAAAO{fl}",
-                "  B  B  ",
-                "        ",
+                "    KKKKKK      ",
+                "   KPPPPPPK     ",
+                "  KPPOOOOPPK    ",
+                "  KPOOKOOPPK    ",
+                f"  KOOOOOOOPK  {fl} ",
+                f"   KOOOOOOK  {fl}W{fl}",
+                f"  KPOOCCAOPK {fl}O{fl}",
+                f"  KPOOCCAAOK  {fl} ",
+                "   KOOCCAAOOK   ",
+                "    KBBBBBBK    ",
+                "    KBBK KBBK   ",
+                "     KK   KK    ",
             ],
         ),
         (
             "PIKACHU / CHARMELEON",
             [
-                "E      E",
-                "KY    YK",
-                " EHYYME ",
-                f"{sp}YKYYKM{sp}",
-                " RYYYYR ",
-                " HYYYYM ",
-                " YMMMYS ",
-                " SS  SS ",
+                " KK          KK ",
+                " KEK        KEK ",
+                " KYYK      KYYK ",
+                "  KHYKKKKKKYHK  ",
+                f" {sp}KYYYYYYYYYYK{sp} ",
+                "  KYWKYYYYKWYK  ",
+                "  KRRYYYYYYRRK  ",
+                "  KYYYYYYYYYYK  ",
+                " KYYYYMYYMYYYYK ",
+                "  KYYYYYYYYYYK  ",
+                "  KMMMK  KMMMK  ",
+                "   KKK    KKK   ",
             ],
             [
-                "   UD   ",
-                "  UPPD  ",
-                " DOODOO ",
-                " DDDDDB ",
-                f" OCCAO{fl}",
-                f" DDBBD{fl}",
-                " VV  VV ",
-                "        ",
+                "     KK         ",
+                "    KDDK        ",
+                "   KDPPDK       ",
+                "  KDDDDDDK      ",
+                f"  KDDOKDDDK  {fl}{fl} ",
+                f"   KDDDDDDK {fl}WW{fl}",
+                f"  KDDCCAAOK {fl}OO{fl}",
+                f"  KDDCCAAODK {fl}{fl} ",
+                "   KDDCCAAODK   ",
+                "    KBBBBBBK    ",
+                "    KVVK KVVK   ",
+                "     KK   KK    ",
             ],
         ),
         (
             "RAICHU / CHARIZARD",
             [
-                "KE    EK",
-                " HYYYYM ",
-                " YKYYKM ",
-                " RCCCAR ",
-                " POOOOB ",
-                " OCCCAB ",
-                " BB  BB ",
-                "     HY ",
+                " KEEK      KEEK ",
+                "KEHYEK    KEYHEK",
+                " KEEK      KEEK ",
+                "  KPPPPPPPPPPK  ",
+                f" {sp}KPWKPPPPKWPK{sp} ",
+                "  KYYPPPPPPYYK  ",
+                "  KPPPPPPPPPPK  ",
+                " KPOOCCAACCOPPK ",
+                " KPOOCCAACCOPPK ",
+                "  KBBBBBBBBBBK  ",
+                "  KBBBK  KBBBK  ",
+                "   KKK    KKK   ",
             ],
             [
-                "L  PO  L",
-                "TPOODDOT",
-                "TDOODOOT",
-                "TDDDDDBT",
-                f" OCCAO{fl}",
-                f" DDBBD{fl}",
-                " VV  VV ",
-                "        ",
+                " KUK        KUK ",
+                " KDUK      KUDK ",
+                "KTLKDDDDDDDDKKLK",
+                "KTLKDDWKKWDDKKLK",
+                f"KTLKDDDDDDDDK{fl}{fl}{fl}",
+                f" KTKDDCCAAODK{fl}W{fl}",
+                f"  KKDDCCAAODK{fl}O{fl}",
+                "   KDDCCAAODK   ",
+                "   KBBBBBBBBK   ",
+                "   KVVVK KVVVK  ",
+                "    KKK   KKK   ",
+                "                ",
             ],
         ),
     ]
     lbl, lg, rg = sets[0 if pct < 34 else (1 if pct < 68 else 2)]
 
     def walk(g: list[str], ph: float) -> list[str]:
-        off, flp = int(3 * (0.5 + 0.5 * math.sin(ph))), math.cos(ph) < 0
-        out = [" " * 11]
-        for y in range(0, 8, 2):
-            r1 = (" " * off) + (g[y][::-1] if flp else g[y]) + (" " * (3 - off))
-            r2 = (" " * off) + (g[y + 1][::-1] if flp else g[y + 1]) + (" " * (3 - off))
+        off, flp = int(2 * (0.5 + 0.5 * math.sin(ph))), math.cos(ph) < 0
+        out: list[str] = []
+        for y in range(0, 12, 2):
+            r1 = (" " * off) + (g[y][::-1] if flp else g[y]) + (" " * (2 - off))
+            r2 = (" " * off) + (g[y + 1][::-1] if flp else g[y + 1]) + (" " * (2 - off))
             row = []
             for a, b in zip(r1, r2):
                 if a != " " and b != " ":
@@ -215,11 +239,6 @@ def _evo_sprites(pct: int, tick: int) -> tuple[list[str], list[str], str]:
                 else:
                     row.append(" ")
             out.append("".join(row) + "\x1b[0m")
-        turf = "".join(
-            f"\x1b[38;2;{pal[c][0]};{pal[c][1]};{pal[c][2]}m\u2580"
-            for c in ("G" if (k + off) % 2 == 0 else "N" for k in range(11))
-        )
-        out.append(turf + "\x1b[0m")
         return out
 
     return walk(lg, tick * 0.22), walk(rg, tick * 0.19 + 1.2), lbl
@@ -349,16 +368,15 @@ class ThinkingEqualizer:
         )
         pct = min(99, max(1, int(round(frac * 100))))
         st = f"S{self._cur_step}/{self._max_steps}" if (self._cur_step and self._max_steps) else ""
-        evo_pct = min(
-            100,
-            int(
-                (_SESSION_TOKENS / 1000.0) * 60
-                + ((self._cur_step or 1) / max(1, self._max_steps or 12)) * 40
-            ),
+        step_frac = (
+            ((self._cur_step - 1) / max(1, min(self._max_steps, 6)))
+            if (self._cur_step and self._max_steps)
+            else 0.0
         )
+        evo_pct = min(100, max(0, int(round(pct * 0.65 + step_frac * 35))))
         left_sp, right_sp, evo_lbl = _evo_sprites(evo_pct, self._tick)
         cols = shutil.get_terminal_size((80, 24)).columns
-        vb = max(1, min(self.bands, cols - 30))
+        vb = max(1, min(self.bands, cols - 42))
         rows = [[], [], [], [], [], []]
         for i in range(vb):
             nf = i / max(1, vb - 1)
