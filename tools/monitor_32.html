@@ -138,19 +138,27 @@ function loop(now){
   if(!isBattle){
     projs=[];
     const zones=[
-      {sp:"mario",x:W*0.14,role:"bounce"},{sp:"luigi",x:W*0.22,role:"bounce"},{sp:"yoshi",x:W*0.30,role:"cheer"},
+      {sp:"mario",x:W*0.13,role:"spaghetti"},{sp:"luigi",x:W*0.22,role:"spaghetti"},{sp:"yoshi",x:W*0.30,role:"cheer"},
       {sp:"pikachu",x:W*0.42,role:"dance"},{sp:"sonic",x:W*0.50,role:"spin"},{sp:"kirby",x:W*0.58,role:"dance"},
       {sp:"charmander",x:W*0.66,role:"dance"},{sp:"peach",x:W*0.74,role:"cheer"},{sp:"dk",x:W*0.81,role:"cheer"},
       {sp:"link",x:W*0.88,role:"firework"},{sp:"cloud",x:W*0.94,role:"firework"},{sp:"samus",x:W*0.07,role:"firework"}
     ];
-    const bx=W*0.18,by=groundY+sz*0.38;
-    ctx.fillStyle="#334155";ctx.fillRect(bx-36,by,72,8);ctx.fillStyle="#ef4444";ctx.beginPath();ctx.ellipse(bx,by,34,6,0,0,Math.PI*2);ctx.fill();
+    const px0=W*0.175,py0=groundY+sz*0.39;
+    ctx.save();
+    ctx.fillStyle="#ffffff";ctx.beginPath();ctx.ellipse(px0,py0,54,10,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#ef4444";for(let cx=-40;cx<=32;cx+=16)ctx.fillRect(px0+cx,py0-5,8,10);
+    // Steaming plate of spaghetti & meatballs between Mario & Luigi
+    ctx.fillStyle="#f8fafc";ctx.beginPath();ctx.ellipse(px0,py0-6,20,6,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#facc15";ctx.beginPath();ctx.ellipse(px0,py0-9,15,5,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#dc2626";ctx.beginPath();ctx.arc(px0-4,py0-10,3,0,Math.PI*2);ctx.arc(px0+4,py0-10,3,0,Math.PI*2);ctx.arc(px0,py0-12,3,0,Math.PI*2);ctx.fill();
+    const st=Math.sin(now*0.005)*3;ctx.strokeStyle="rgba(255,255,255,0.75)";ctx.lineWidth=1.8;
+    ctx.beginPath();ctx.moveTo(px0-5,py0-15);ctx.quadraticCurveTo(px0-8+st,py0-24,px0-4,py0-32);ctx.moveTo(px0+5,py0-15);ctx.quadraticCurveTo(px0+8-st,py0-24,px0+4,py0-32);ctx.stroke();
+    ctx.restore();
     zones.forEach((z,i)=>{
       const tP=now*0.0055+i*1.15;
       let px=z.x+Math.sin(tP*0.5+i)*18,py=groundY,spin=0,dance=0.6,atk=0;
-      if(z.role==="bounce"){
-        const bCycle=Math.abs(Math.sin(now*0.0042+(i%2)*1.57));
-        py=groundY-bCycle*115;if(bCycle>0.65)spin=(bCycle-0.65)*18;dance=1.0;
+      if(z.role==="spaghetti"){
+        px=z.x;py=groundY+6;spin=0;dance=0.05;atk=0.25+Math.sin(now*0.006+i)*0.25;
       }else if(z.role==="spin"){
         px=z.x+Math.sin(now*0.003)*48;const sWave=Math.sin(now*0.004);
         py=groundY-Math.abs(Math.sin(tP*1.4))*36;if(sWave>0.55)spin=now*0.026;dance=1.1;
@@ -165,7 +173,7 @@ function loop(now){
       }else{
         py=groundY-Math.abs(Math.sin(tP*1.2))*20;dance=0.9;
       }
-      drawAnimSpr(z.sp,"pikachu",px,py,groundY,sz*0.84,px<W*0.52,(py-groundY)*3,0,spin,now+i*170,{phase:i*1.3,vx:Math.cos(tP*0.5)*60,atk,dance});
+      drawAnimSpr(z.sp,"pikachu",px,py,groundY,sz*0.84,z.sp==="luigi"?false:(z.sp==="mario"?true:px<W*0.52),(py-groundY)*3,0,spin,now+i*170,{phase:i*1.3,vx:Math.cos(tP*0.5)*60,atk,dance});
       if(i%3===0){ctx.fillStyle=i%2?"#fde047":"#38bdf8";ctx.font="900 14px Segoe UI,sans-serif";ctx.fillText(i%2?"?":"?",px+Math.sin(tP)*10,py-sz*0.58);}
     });
     sparks.forEach(s=>{
