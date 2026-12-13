@@ -327,12 +327,61 @@ def _outline_sprite(grid: list[str], ink: str = "K") -> list[str]:
     return ["".join(r) for r in out]
 
 
-def _stamp(cv: list[list[str]], grid: list[str], x0: int, y0: int, flip: bool) -> None:
+def _shade_sprite_px(
+    grid: list[str], c_i: int, r_i: int, base: tuple[int, int, int], is_outline: bool
+) -> tuple[int, int, int]:
+    sh, sw = max(1, len(grid)), max(1, len(grid[0]))
+    nx = ((c_i + 0.5) / sw - 0.5) * 2.0
+    ny = ((r_i + 0.5) / sh - 0.5) * 2.0
+    nz = math.sqrt(max(0.08, 1.0 - min(0.92, nx * nx * 0.72 + ny * ny * 0.72)))
+    ndotl = max(0.0, -0.58 * nx - 0.64 * ny + 0.50 * nz)
+    spec = (ndotl**5) * 0.55
+    bounce = max(0.0, ny) * 0.16
+    r, g, b = base
+    if is_outline:
+        # Tint outline with neighboring interior pixel color for 32-bit anti-aliased edge
+        nbr = None
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                ny_i, nx_i = r_i + dy, c_i + dx
+                if 0 <= ny_i < sh and 0 <= nx_i < sw:
+                    ch2 = grid[ny_i][nx_i]
+                    if ch2 not in (".", "K") and PAL.get(ch2):
+                        nbr = PAL[ch2]
+                        break
+            if nbr:
+                break
+        if nbr:
+            r = int(r * 0.65 + nbr[0] * 0.22)
+            g = int(g * 0.65 + nbr[1] * 0.22)
+            b = int(b * 0.65 + nbr[2] * 0.22)
+        return (min(255, r), min(255, g), min(255, b))
+    lit = 0.76 + 0.44 * ndotl
+    r = min(255, max(0, int(r * lit + 255 * spec + 18 * bounce)))
+    g = min(255, max(0, int(g * lit + 248 * spec + 34 * bounce)))
+    b = min(255, max(0, int(b * lit + 230 * spec + 14 * bounce)))
+    return (r, g, b)
+
+
+def _stamp(
+    cv: list[list[str]],
+    grid: list[str],
+    x0: int,
+    y0: int,
+    flip: bool,
+    rgb_buf: dict[tuple[int, int], tuple[int, int, int]] | None = None,
+    prefix: str = "",
+) -> None:
     for r_i, row in enumerate(grid):
-        src = row[::-1] if flip else row
-        for c_i, ch in enumerate(src):
+        src_r = row[::-1] if flip else row
+        for c_i, ch in enumerate(src_r):
             if ch != "." and 0 <= y0 + r_i < len(cv) and 0 <= x0 + c_i < len(cv[0]):
-                cv[y0 + r_i][x0 + c_i] = ch
+                code = f"{prefix}{ch}"
+                cv[y0 + r_i][x0 + c_i] = code
+                if rgb_buf is not None and PAL.get(code):
+                    rgb_buf[(x0 + c_i, y0 + r_i)] = _shade_sprite_px(
+                        grid, c_i, r_i, PAL[code], ch == "K"
+                    )
 
 
 def _ko_pose(grid: list[str]) -> list[str]:
@@ -360,6 +409,7 @@ def arena_rows(
     lbl, p_raw, c_raw = STAGES[stg]
     w, h = max(64, cols - 4), max(36, art_rows * 2)
     cv = _build_forest(w, h, tick)
+    spr32: dict[tuple[int, int], tuple[int, int, int]] = {}
     rnd, ph = tick // 64, tick % 64
     aa_shots: list[tuple[int, int, int, int]] = []
     sky_max = max(8, h - 18)
@@ -400,12 +450,17 @@ def arena_rows(
             raw_d = DUCK_FRAMES[(tick + d_i) % len(DUCK_FRAMES)]
             if go_left:
                 raw_d = [r[::-1] for r in raw_d]
-        duck = [["." if ch == "." else f"N_{ch}" for ch in r] for r in _outline_sprite(raw_d, "K")]
         max_y = (h - 5) if (active and local_ph >= fall_start) else h
-        for r_i, row in enumerate(duck):
+        duck_raw = _outline_sprite(raw_d, "K")
+        for r_i, row in enumerate(duck_raw):
             for c_i, ch in enumerate(row):
                 if ch != "." and 0 <= dy0 + r_i < max_y and 0 <= dx0 + c_i < w:
-                    cv[dy0 + r_i][dx0 + c_i] = ch
+                    code = f"N_{ch}"
+                    cv[dy0 + r_i][dx0 + c_i] = code
+                    if PAL.get(code):
+                        spr32[(dx0 + c_i, dy0 + r_i)] = _shade_sprite_px(
+                            duck_raw, c_i, r_i, PAL[code], ch == "K"
+                        )
     c_name, c_atk, c_grid, ogre_win = _round_event(rnd)
     assist_on = True
     cameo_name = "PRINCESS SHREK" if (ogre_win and ph >= 34) else c_name
@@ -427,10 +482,7 @@ def arena_rows(
         for sx in range(max(0, cx_bg + 1), min(w, cx_bg + len(c_draw_bg[0]) - 1)):
             cv[h - 2][sx] = "B"
     if not (active and assist_on and ko and not ogre_win):
-        for r_i, row in enumerate(c_draw_bg):
-            for c_i, ch in enumerate(row):
-                if ch != "." and 0 <= cy_bg + r_i < h and 0 <= cx_bg + c_i < w:
-                    cv[cy_bg + r_i][cx_bg + c_i] = f"N_{ch}"
+        _stamp(cv, c_draw_bg, cx_bg, cy_bg, False, spr32, "N_")
     pika, char = [list(r) for r in p_raw], [list(r) for r in c_raw]
     fl_r = 6 if stg in (0, 1) else 9
     char[fl_r][21], char[fl_r][22] = [("L", "F"), ("F", "L"), ("G", "L")][tick % 3]
@@ -482,8 +534,8 @@ def arena_rows(
         f_jump_c = 2 if ((tick + 5) % 10 in (1, 2)) else 0
         f_px = max(min_px, int(w * 0.30 + 3 * math.sin(tick * 0.14)))
         f_cx = min(w - 25, max(f_px + 26, int(w * 0.56 + 3 * math.cos(tick * 0.14))))
-        _stamp(cv, p_spr, f_px, max(2, (y_base - f_jump_p) & ~1), False)
-        _stamp(cv, c_spr, f_cx, max(2, (_ground_y(c_spr, h - 3) - f_jump_c) & ~1), False)
+        _stamp(cv, p_spr, f_px, max(2, (y_base - f_jump_p) & ~1), False, spr32)
+        _stamp(cv, c_spr, f_cx, max(2, (_ground_y(c_spr, h - 3) - f_jump_c) & ~1), False, spr32)
         heart = [".R.R.", "RRRRR", ".RRR.", "..R.."]
         hx = (f_px + f_cx + 20) // 2 + int(2 * math.sin(tick * 0.25))
         hy = max(4, y_base - 8 - (tick % 6)) & ~1
@@ -500,7 +552,7 @@ def arena_rows(
     else:
         if not p_ko_gone:
             walk_bob = 1 if (p_entering and ph % 4 in (1, 2)) else 0
-            _stamp(cv, p_spr, px, max(2, (y_base - jump - walk_bob) & ~1), False)
+            _stamp(cv, p_spr, px, max(2, (y_base - jump - walk_bob) & ~1), False, spr32)
         elif ph in (54, 55):
             for dx_k in range(-3, 4):
                 for dy_k in range(-2, 3):
@@ -512,7 +564,9 @@ def arena_rows(
                         cv[y_base + 6 + dy_k][px + 10 + dx_k] = "W" if (dx_k + ph) % 2 == 0 else "L"
         if not c_ko_gone:
             c_bob = 1 if (c_entering and ph % 4 in (1, 2)) else 0
-            _stamp(cv, c_spr, cx, max(2, (_ground_y(c_spr, h - 3) - c_jump - c_bob) & ~1), False)
+            _stamp(
+                cv, c_spr, cx, max(2, (_ground_y(c_spr, h - 3) - c_jump - c_bob) & ~1), False, spr32
+            )
         elif ph in (54, 55):
             for dx_k in range(-3, 4):
                 for dy_k in range(-2, 3):
@@ -619,13 +673,60 @@ def arena_rows(
                         cv[ty_d + dy][tx_d + dx] = (
                             "W" if d_m == ring - 1 else ("L" if (dx + dy) % 2 == 0 else "F")
                         )
+    emissive = {"T", "L", "F", "G", "W", "N_L", "N_T", "N_F"}
+
+    def _px32(x: int, y: int) -> tuple[int, int, int] | None:
+        if y < 0 or y >= h:
+            return None
+        if (x, y) in spr32:
+            return spr32[(x, y)]
+        code = cv[y][x]
+        base = PAL.get(code)
+        if base is not None:
+            r, g, b = base
+            if code != "K":
+                tl = cv[y - 1][x - 1] if (y > 0 and x > 0) else "."
+                br = cv[y + 1][x + 1] if (y + 1 < h and x + 1 < w) else "."
+                yf = y / max(1, h - 1)
+                if tl == ".":
+                    r = min(255, int(r * 1.12 + 18))
+                    g = min(255, int(g * 1.10 + 14))
+                    b = min(255, int(b * 1.06 + 8))
+                elif br == ".":
+                    r = max(0, int(r * 0.84 - 8))
+                    g = max(0, int(g * 0.86 - 6))
+                    b = max(0, int(b * 0.92))
+                else:
+                    shade = 1.04 - 0.10 * yf
+                    r = max(0, min(255, int(r * shade)))
+                    g = max(0, min(255, int(g * shade)))
+                    b = max(0, min(255, int(b * (shade + 0.03))))
+            return (r, g, b)
+        # 32-bit radial emissive bloom around lightning, fireballs & explosions
+        gr = gg = gb = hits = 0
+        for dy_g in (-1, 0, 1):
+            ny = y + dy_g
+            if 0 <= ny < h:
+                for dx_g in (-1, 0, 1):
+                    nx = x + dx_g
+                    if 0 <= nx < w and cv[ny][nx] in emissive:
+                        ec = PAL[cv[ny][nx]]
+                        gr += ec[0]
+                        gg += ec[1]
+                        gb += ec[2]
+                        hits += 1
+        if hits:
+            alpha = min(0.42, 0.14 * hits)
+            return (int((gr / hits) * alpha), int((gg / hits) * alpha), int((gb / hits) * alpha))
+        return None
+
     out = []
     for y in range(0, h, 2):
         row = []
-        scan = 1.0 if (y // 2) % 2 == 0 else 0.92
+        scan = 1.0 if (y // 2) % 2 == 0 else 0.96
         for x in range(w):
-            ct = PAL.get(cv[y][x])
-            cb = PAL.get(cv[y + 1][x]) if (y + 1) < h else None
+            ct = _px32(x, y)
+            cb = _px32(x, y + 1)
             if ct and cb:
                 rt, gt, bt = (int(c * scan) for c in ct)
                 rb, gb, bb = (int(c * scan) for c in cb)
