@@ -43,8 +43,8 @@ function drawBar(x,y,w,h,pct,c1,c2,lbl,val){
   ctx.fillStyle=g;ctx.fillRect(bx,by,Math.round(bw*cl),bh);
 }
 function drawAnimSpr(name,fallback,cx,cy,gY,sz,flipX,vy,hit,spin,now){
-  const meta=MANI[name]||MANI[fallback];
-  const stIm=meta?(STRIPS.get(name)||STRIPS.get(fallback)):null;
+  const meta=MANI[name];
+  const stIm=meta?STRIPS.get(name):null;
   const air=Math.max(0,gY-cy);
   const sx=vy<-40?0.88:(air<2&&Math.abs(vy)>10?1.12:1.0),sy=2-sx;
   const hr=Math.max(0.35,1-air/220);
