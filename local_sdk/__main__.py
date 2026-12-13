@@ -693,6 +693,15 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return 1
 
         if args.command == "agent":
+            if getattr(args, "gui", False):
+                from .agent import run_agent_gui
+
+                run_agent_gui(
+                    initial_prompt=" ".join(args.prompt),
+                    model=args.model,
+                    port=getattr(args, "port", 8092),
+                )
+                return 0
             task = " ".join(args.prompt) or "Check git status and summarize recent changes."
             run_workspace_agent(
                 task,
