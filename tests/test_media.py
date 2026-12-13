@@ -7,6 +7,7 @@ import pytest
 
 from local_sdk.media import (
     FrameCaption,
+    blueprint_to_file,
     describe_frames,
     extract_frames,
     fetch_media,
@@ -14,6 +15,7 @@ from local_sdk.media import (
     index_media,
     probe_media,
     transcribe_audio,
+    video_to_blueprint,
 )
 
 
@@ -180,3 +182,69 @@ def test_transcribe_audio_success(tmp_path: Path) -> None:
     ):
         result = transcribe_audio(str(vid), work_dir=tmp_path)
     assert result == "Hello world."
+
+
+def test_blueprint_to_file_end_to_end(tmp_path: Path):
+    vid = tmp_path / "sample.mp4"
+    vid.write_bytes(b"mp4")
+    cli = MagicMock()
+    cli.chat.side_effect = [
+        SimpleNamespace(content="Visual breakdown 1."),
+        SimpleNamespace(content="Visual breakdown 2."),
+        SimpleNamespace(content="Architectural blueprint."),
+    ]
+    cli.embed.return_value = SimpleNamespace(embeddings=[[0.1, 0.2], [0.3, 0.4]])
+    f = [FrameCaption(0, 0.0, "00:00:00", str(vid))]
+    with (
+        patch(
+            "local_sdk.media.probe_media",
+            return_value={"duration_sec": 10.0, "width": 1280, "height": 720, "has_audio": True},
+        ),
+        patch("local_sdk.media.extract_frames", return_value=f),
+    ):
+        result_path = blueprint_to_file(
+            source=str(vid),
+            output_path=tmp_path / "bp.md",
+            work_dir=tmp_path / "w",
+            client=cli,
+            vision_model="gemma4",
+            summary_model="qwen4",
+            interval_sec=10.0,
+            max_frames=1,
+            on_progress=lambda msg: print(msg, flush=True),
+        )
+    assert result_path.exists()
+    assert result_path.name == "bp.md"
+
+
+def test_video_to_blueprint_end_to_end(tmp_path: Path):
+    vid = tmp_path / "sample.mp4"
+    vid.write_bytes(b"mp4")
+    cli = MagicMock()
+    cli.chat.side_effect = [
+        SimpleNamespace(content="Visual breakdown 1."),
+        SimpleNamespace(content="Visual breakdown 2."),
+        SimpleNamespace(content="Architectural blueprint."),
+    ]
+    cli.embed.return_value = SimpleNamespace(embeddings=[[0.1, 0.2], [0.3, 0.4]])
+    f = [FrameCaption(0, 0.0, "00:00:00", str(vid))]
+    with (
+        patch(
+            "local_sdk.media.probe_media",
+            return_value={"duration_sec": 10.0, "width": 1280, "height": 720, "has_audio": True},
+        ),
+        patch("local_sdk.media.extract_frames", return_value=f),
+    ):
+        result_path = video_to_blueprint(
+            source=str(vid),
+            output_path=tmp_path / "bp.md",
+            work_dir=tmp_path / "w",
+            client=cli,
+            vision_model="gemma4",
+            summary_model="qwen4",
+            interval_sec=10.0,
+            max_frames=1,
+            on_progress=lambda msg: print(msg, flush=True),
+        )
+    assert result_path.exists()
+    assert result_path.name == "bp.md"

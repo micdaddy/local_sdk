@@ -183,6 +183,45 @@ def _build_parser() -> argparse.ArgumentParser:
         "--vision-model", default="Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q4_K_P"
     )
     m_ing.add_argument("--summary-model", default="Qwen4")
+
+    blueprint_p = media_sub.add_parser(
+        "blueprint", help="Build an architectural blueprint from a video source."
+    )
+    blueprint_p.add_argument("source", help="Local media file path or video URL.")
+    blueprint_p.add_argument(
+        "-o",
+        "--output",
+        default=None,
+        help="Output Markdown file path. Defaults to <work-dir>/tmp_fb_vid/blueprint.md.",
+    )
+    blueprint_p.add_argument(
+        "--work-dir",
+        default=".local_sdk_media",
+        help="Staging directory for media (default: .local_sdk_media).",
+    )
+    blueprint_p.add_argument(
+        "--vision-model",
+        default="Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q4_K_P",
+        help="Vision model for frame description (default: Gemma-4-E4B...).",
+    )
+    blueprint_p.add_argument(
+        "--summary-model",
+        default="Qwen4",
+        help="Summary model for architectural blueprint (default: Qwen4).",
+    )
+    blueprint_p.add_argument(
+        "--interval",
+        type=float,
+        default=10.0,
+        help="Frame sample interval in seconds (default: 10.0).",
+    )
+    blueprint_p.add_argument(
+        "--max-frames",
+        type=int,
+        default=24,
+        help="Max frames to extract (default: 24).",
+    )
+
     voice_p = sub.add_parser("voice", help="List voice presets or synthesize local TTS audio.")
     voice_p.add_argument("text", nargs="*", help="Text to synthesize.")
     voice_p.add_argument("--voice", default="pikachu", help="Preset name from voices/presets.json.")
@@ -507,24 +546,45 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 0
 
         if args.command == "media":
-            from local_sdk.media import index_media, probe_media
+            from local_sdk.media import index_media, probe_media, video_to_blueprint
 
             if args.media_cmd == "probe":
                 print(json.dumps(probe_media(args.source), indent=2))
                 return 0
-            res = index_media(
-                args.source,
-                work_dir=args.work_dir,
-                index_path=args.index,
-                client=client,
-                vision_model=args.vision_model,
-                summary_model=args.summary_model or None,
-                interval_sec=args.interval,
-                max_frames=args.max_frames,
-                on_progress=lambda msg: print(msg, flush=True),
-            )
-            print(res.summary or f"Captioned {len(res.frames)} frames from {res.local_path}")
-            return 0
+            elif args.media_cmd == "ingest":
+                res = index_media(
+                    args.source,
+                    work_dir=args.work_dir,
+                    index_path=args.index,
+                    client=client,
+                    vision_model=args.vision_model,
+                    summary_model=args.summary_model or None,
+                    interval_sec=args.interval,
+                    max_frames=args.max_frames,
+                    on_progress=lambda msg: print(msg, flush=True),
+                )
+                print(res.summary or f"Captioned {len(res.frames)} frames from {res.local_path}")
+                return 0
+            elif args.media_cmd == "blueprint":
+                output_path = args.output
+                if output_path is None:
+                    work_dir = Path(args.work_dir).expanduser().resolve()
+                    output_path = work_dir / "tmp_fb_vid" / "blueprint.md"
+                result_path = video_to_blueprint(
+                    source=args.source,
+                    output_path=output_path,
+                    work_dir=args.work_dir,
+                    vision_model=args.vision_model,
+                    summary_model=args.summary_model,
+                    interval_sec=args.interval,
+                    max_frames=args.max_frames,
+                    on_progress=lambda msg: print(msg, flush=True),
+                )
+                print(f"Saved blueprint: {result_path}")
+                return 0
+            else:
+                print(f"error: unknown media subcommand: {args.media_cmd}", file=sys.stderr)
+                return 1
 
         if args.command == "agent":
             task = " ".join(args.prompt) or "Check git status and summarize recent changes."
