@@ -63,7 +63,7 @@ def find_webdev_root(explicit: str | Path | None = None) -> Path:
 def resolve_node_env(webdev_root: Path) -> tuple[str, dict[str, str]]:
     """Return (node_executable, env) wired to the portable Playwright bundle."""
     env = os.environ.copy()
-    tools_dir = webdev_webdev_webdev_root / "bin" / "webdev-tools"
+    tools_dir = webdev_root / "bin" / "webdev-tools"
     browsers_dir = webdev_root / "bin" / "ms-playwright"
     if browsers_dir.exists():
         env["PLAYWRIGHT_BROWSERS_PATH"] = str(browsers_dir)
@@ -82,7 +82,7 @@ def resolve_node_env(webdev_root: Path) -> tuple[str, dict[str, str]]:
         raise FileNotFoundError("Node.js runtime not found in portable webdev-tools or PATH.")
     if not env.get("BRAVE_PATH"):
         for _cand in (
-            root / "bin" / "webdev-tools" / "brave" / "brave.exe",
+            webdev_root / "bin" / "webdev-tools" / "brave" / "brave.exe",
             Path(r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe"),
             Path(r"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe"),
         ):
