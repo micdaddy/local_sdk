@@ -14,6 +14,7 @@
   background-position: center;
   background-attachment: fixed;
   color: #e6edf3;
+  min-height: 100vh;
 }
 select, select option, select optgroup,
 input, textarea {
@@ -41,15 +42,99 @@ select option:hover {
 :root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#c9d1d9;--dim:#8b949e;
 --accent:#58a6ff;--green:#3fb950;--red:#f85149;--amber:#d29922;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif}
-header{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;background:var(--panel)}
-header h1{font-size:16px;margin:0;color:var(--accent)}
-.badge{padding:2px 10px;border-radius:12px;font-size:12px;border:1px solid var(--border)}
-.badge.ok{color:var(--green);border-color:var(--green)}
-.badge.bad{color:var(--red);border-color:var(--red)}
-main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px;max-width:1400px;margin:0 auto}
-section{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:14px}
-section h2{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif;overflow-x:hidden}
+#top-bar{height:44px;flex-shrink:0;display:flex;align-items:center;padding:0 16px;gap:12px;background:var(--panel);border-bottom:1px solid var(--border)}
+#top-bar h1{font-size:14px;margin:0;color:var(--accent);white-space:nowrap}
+#scope-switch{flex-shrink:0}
+#kpi-pill-bar{display:flex;gap:6px;flex-wrap:nowrap}
+#kpi-pill-bar .pill{background:#0d1117;border:1px solid var(--border);border-radius:12px;padding:2px 8px;font-size:11px;font-family:var(--mono);white-space:nowrap}
+.main-grid{display:grid;grid-template-columns:minmax(380px,460px) 1fr;gap:14px;padding:14px;margin:0 auto;max-width:1600px;width:100%}@media(max-width:860px){.main-grid{grid-template-columns:1fr}#stream-section,#rail{grid-column:1!important;grid-row:auto!important}}
+.rail{grid-row:1;grid-column:1;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;gap:12px;padding:12px;overflow-y:auto}
+#runner-section{background:#0d1117;border:1px solid var(--border);border-radius:8px;padding:10px;min-height:180px;display:flex;flex-direction:column;gap:8px}
+.rail #model{flex:1}
+.rail #prompt{flex:2;min-height:120px}
+.rail #maxSteps, .rail #maxTokens{flex:0}
+.rail #edit{flex:0}
+.rail #checkpoint{flex:1}
+.rail #checkpoints{flex:0}
+.rail #btn-run, .rail #btn-stop{flex:0}
+.rail #btn-refresh, .rail #btn-scan, .rail #btn-discover, .rail #btn-resume, .rail #btn-refresh-ckpt{flex:0}
+.rail #mode-agent, .rail #mode-orchestrate{flex:0}
+.rail #scope-personal, .rail #scope-work{flex:0}
+.rail #scope-toggle{flex:0}
+#kpi-section{background:#0d1117;border:1px solid var(--border);border-radius:8px;padding:10px;margin-top:8px;min-height:140px;display:flex;flex-direction:column;gap:8px}
+#kpi-section h2{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)}
+#kpi-section .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:6px}
+#kpi-section .stat{background:#0d1117;border:1px solid var(--border);border-radius:6px;padding:6px;text-align:center}
+#kpi-section .stat .v{font-size:16px;font-family:var(--mono);color:var(--accent)}
+#kpi-section .stat .k{font-size:10px;color:var(--dim)}
+#kpi-section h2{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)}
+#recent-section{background:#0d1117;border:1px solid var(--border);border-radius:8px;padding:10px;margin-top:8px;flex:1;display:flex;flex-direction:column;gap:8px}
+#recent-section h2{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)}
+#recent-section #recent-tasks{background:#0d1117;border:1px solid var(--border);border-radius:6px;padding:8px;font-size:11px;font-family:var(--mono);min-height:80px;max-height:150px;overflow-y:auto;flex:1}
+#media-section{background:#0d1117;border:1px solid var(--border);border-radius:8px;padding:10px;margin-top:8px;min-height:140px;display:flex;flex-direction:column;gap:8px}
+#media-section h2{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)}
+#media-section .row{flex:1}
+#media-section #media-source{flex:1}
+#media-section #media-query{flex:1}
+#critique-section{background:#0d1117;border:1px solid var(--border);border-radius:8px;padding:10px;margin-top:8px;min-height:140px;display:flex;flex-direction:column;gap:8px}
+#critique-section h2{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)}
+#critique-section .row{flex:1}
+#critique-section #critique-url{flex:1}
+#critique-section #critique-viewport{flex:0 0 120px}
+#critique-section #critique-focus{flex:1}
+#catalog-section{background:#0d1117;border:1px solid var(--border);border-radius:8px;padding:10px;margin-top:8px;flex:1;display:flex;flex-direction:column;gap:8px;min-height:120px}
+#catalog-section h2{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)}
+#catalog-section .row{flex:1}
+#catalog-section #btn-scan, #catalog-section #btn-discover, #catalog-section #btn-refresh{flex:0}
+#catalog-section #catalog{flex:1}
+#catalog-section #catalog tr{cursor:pointer}
+#catalog-section #catalog tr:hover{background:#1c2128}
+#catalog-section #catalog tr.selected{background:#1f6feb}
+#catalog-section #catalog td{padding:6px 8px}
+#catalog-section #catalog td:first-child{width:30%}
+#catalog-section #catalog td:last-child{width:15%}
+#catalog-section #catalog td:nth-child(2){width:25%}
+#catalog-section #catalog td:nth-child(3){width:20%}
+#catalog-section .hw-gauges{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+#catalog-section .gauge{background:#0d1117;border:1px solid var(--border);border-radius:6px;padding:6px 8px}
+#catalog-section .gauge .g-top{display:flex;justify-content:space-between;font-size:11px;margin-bottom:4px}
+#catalog-section .gauge .g-bar{height:6px;background:#21262d;border-radius:3px;overflow:hidden}
+#catalog-section .gauge .g-fill{height:100%;background:var(--accent);transition:width .35s ease}
+#voice-section{background:#0d1117;border:1px solid var(--border);border-radius:8px;padding:10px;margin-top:8px;min-height:120px;display:flex;flex-direction:column;gap:8px}
+#voice-section h2{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)}
+#voice-section .row{flex:1}
+#voice-section #voice-preset{flex:0 0 140px}
+#voice-section #voice-text{flex:1}
+#voice-section #btn-voice-speak{flex:0}
+#voice-section #voice-player{width:100%}
+#stream-section{background:transparent;border:none;border-radius:0;padding:0;margin:0;height:100%;display:flex;flex-direction:column;gap:0;overflow:hidden}
+#stream-section #stream-title{background:#0d1117;border-bottom:1px solid var(--border);padding:8px 12px;font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
+#stream-section #stream-content{flex:1;background:#010409;border:1px solid var(--border);border-radius:6px;font-family:var(--mono);font-size:12px;padding:8px;overflow-y:auto;white-space:pre-wrap}
+#stream-section #stream-content .t{color:var(--dim)}
+#stream-section #stream-content .e-content{color:var(--text)}
+#stream-section #stream-content .e-reasoning{color:var(--amber)}
+#stream-section #stream-content .e-tool_call{color:var(--accent)}
+#stream-section #stream-content .e-tool_result{color:var(--dim)}
+#stream-section #stream-content .e-error{color:var(--red)}
+#stream-section #stream-content .e-step_start,#stream-section #stream-content .e-step_done{color:var(--green)}
+#stream-section #stream-content .e-step_start::before{content:"▶️ ";color:var(--green)}
+#stream-section #stream-content .e-step_done::before{content:"✓ ";color:var(--green)}
+#stream-section #diff-container{background:#0d1117;border:1px solid var(--border);border-radius:6px;margin:8px 0;padding:6px 8px;font-family:var(--mono);font-size:12px;overflow-x:auto}
+#stream-section #diff-container .d-name{color:var(--accent);margin-bottom:4px}
+#stream-section #diff-container .d-add{color:var(--green)}
+#stream-section #diff-container .d-del{color:var(--red)}
+#stream-section #diff-container .d-hunk{color:var(--dim)}
+#stream-section #hw-gauges{background:#0d1117;border:1px solid var(--border);border-radius:6px;margin:8px 0;padding:8px}
+#stream-section #hw-gauges .gauge{background:#0d1117;border:1px solid var(--border);border-radius:6px;padding:6px 8px}
+#stream-section #hw-gauges .gauge .g-top{display:flex;justify-content:space-between;font-size:11px;margin-bottom:4px}
+#stream-section #hw-gauges .gauge .g-bar{height:6px;background:#21262d;border-radius:3px;overflow:hidden}
+#stream-section #hw-gauges .gauge .g-fill{height:100%;background:var(--accent);transition:width .35s ease}
+#stream-section #steps{background:#0d1117;border:1px solid var(--border);border-radius:6px;margin:8px 0;padding:6px 8px;font-family:var(--mono);font-size:11px;overflow-x:auto;width:100%}
+#stream-section #steps th, #stream-section #steps td{text-align:left;padding:3px 6px;border-bottom:1px solid var(--border);white-space:nowrap}
+#stream-section #steps th{color:var(--dim);font-weight:600}
+#stream-section #router-logs{background:#0d1117;border:1px solid var(--border);border-radius:6px;margin:8px 0;padding:6px 8px;font:10px var(--mono);max-height:120px;overflow:auto;color:var(--dim);white-space:pre-wrap}
+#stream-section #clear-scope-btn{background:#21262d;color:var(--dim);border:1px solid var(--red);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:11px;margin:8px}
 button{background:#21262d;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 12px;cursor:pointer;font-size:13px}
 button:hover{border-color:var(--accent)}
 button:disabled{opacity:.5;cursor:default}
@@ -104,92 +189,39 @@ textarea{width:100%;background:#0d1117;color:var(--text);border:1px solid var(--
 .gauge .g-top{display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px}
 .gauge .g-bar{height:7px;background:#21262d;border-radius:4px;overflow:hidden}
 .gauge .g-fill{height:100%;background:var(--accent);transition:width .35s ease}
+
+#top-bar,.rail,#runner-section,#kpi-section,#recent-section,#catalog-section,#media-section,#critique-section,#voice-section,#stream-section{
+  background:rgba(15,21,34,0.78)!important;
+  backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+  border:1px solid rgba(88,166,255,0.26)!important;
+  border-radius:10px!important;
+  box-shadow:0 8px 28px rgba(0,0,0,0.42),inset 0 1px 0 rgba(255,255,255,0.06);
+}
+#top-bar{border-radius:0!important;border-left:none!important;border-right:none!important;border-top:none!important;flex-wrap:wrap;height:auto;min-height:46px;padding:8px 16px}
+.g-fill{background:linear-gradient(90deg,#1c80ff,#00e0f8,#2af8ba)!important}
+button.on{background:linear-gradient(135deg,rgba(28,128,255,0.35),rgba(0,224,248,0.25))!important;border-color:#38daff!important;color:#eef8ff!important}
 </style>
 </head>
 <body>
-<header>
+<div id="top-bar">
   <h1>local_sdk</h1>
   <span class="badge" id="health">checking&hellip;</span>
   <span class="badge" id="baseurl"></span><a class="badge" href="http://127.0.0.1:8080" target="_blank" style="text-decoration:none;color:var(--accent)">Router :8080 &#8599;</a>
-</header>
-<main>
-  <section>
-    <h2>Model Catalog</h2>
-    <div class="row">
-      <button id="btn-scan">Scan disk</button>
-      <button id="btn-discover">Discover live</button>
-      <button id="btn-refresh">Refresh</button>
-    </div>
-    <table id="catalog"><thead><tr><th>name</th><th>tags</th><th>reasoning</th><th>tools</th></tr></thead><tbody></tbody></table>
-    <h2 style="margin-top:14px">Multimodal Media Pipeline</h2>
-    <div class="row">
-      <input type="text" id="media-source" value=".local_sdk_media/pokemon_drop.mp4" placeholder="video path or YouTube URL" style="flex:1;min-width:0">
-      <button id="btn-media-probe" type="button">Probe</button>
-      <button id="btn-media-ingest" type="button">Ingest</button>
-    </div>
-    <div class="row">
-      <input type="text" id="media-query" placeholder="Search indexed video frames & audio..." style="flex:1;min-width:0">
-      <button id="btn-media-search" type="button">Search</button>
-    </div>
-    <h2 style="margin-top:14px">Visual Critique (Playwright + Gemma 4)</h2>
-    <div class="row">
-      <input type="text" id="critique-url" value="http://127.0.0.1:8090" placeholder="target URL" style="flex:1;min-width:0">
-      <select id="critique-viewport" style="flex:0 0 120px"><option value="both" selected>both</option><option value="desktop">desktop</option><option value="mobile">mobile</option></select>
-      <input type="text" id="critique-focus" placeholder="optional focus" style="flex:1;min-width:0">
-      <button id="btn-critique" type="button">Critique</button>
-    </div>
-    <div id="critique-log" class="logbox" style="margin-top:4px"></div>
-    <h2 style="margin-top:14px">Voice / TTS (voices/presets.json)</h2>
-    <div class="row">
-      <select id="voice-preset" style="flex:0 0 140px"><option value="pikachu" selected>pikachu</option></select>
-      <input type="text" id="voice-text" placeholder="Enter text to synthesize..." style="flex:1;min-width:0">
-      <button id="btn-voice-speak" type="button">Speak</button>
-    </div>
-    <audio id="voice-player" controls style="width:100%;margin-top:6px;display:none"></audio>
-  </section>
-  <section>
-    <h2>Runner</h2>
-    <div class="row">
-      <label>mode</label>
-      <div class="switch" style="flex-shrink:0;white-space:nowrap">
-        <button id="mode-agent" class="on">agent</button>
-        <button id="mode-orchestrate">orchestrate</button>
-      </div>
-    </div>
-    <div class="row">
-      <label for="model">model</label>
-      <select id="model" style="flex:1;min-width:0;width:100%"></select>
-    </div>
-    <div class="row">
-      <label><input type="checkbox" id="edit"> --edit</label>
-      <input type="text" id="checkpoint" placeholder="checkpoint path (optional)">
-      <button id="btn-resume">Resume</button>
-    </div>
-    <div class="row">
-      <label for="maxSteps">max steps</label>
-      <input id="maxSteps" type="number" min="1" max="50" value="8" style="width:70px">
-      <label for="maxTokens">tokens</label>
-      <input id="maxTokens" type="number" min="64" max="32768" placeholder="Max tokens"style="width:110px">
-    </div>
-    <div class="row" id="ckpt-row" style="display:none">
-      <label>saved</label><select id="checkpoints"><option value="">(none)</option></select>
-      <button id="btn-refresh-ckpt" style="flex-shrink:0">Refresh</button>
-    </div>
-    <div id="ckpt-inspector" class="ckpt-inspector" style="display:none">
-      <h3>Checkpoint Inspector</h3>
-      <div class="ci-goal" id="ci-goal"></div>
-      <div class="ci-steps" id="ci-steps"></div>
-      <div class="ci-state" id="ci-state"></div>
-    </div>
-    <textarea id="prompt" placeholder="prompt or goal&hellip;"></textarea>
-    <div class="row" style="margin-top:8px">
-      <button id="btn-run">Run</button>
-      <button id="btn-stop" disabled>Stop</button>
-    </div>
-  </section>
-  <section class="wide">
-    <h2>Live Telemetry &amp; Event Stream</h2>
-    <div class="hw-gauges" id="hw-gauges">
+  <div id="scope-toggle" class="switch" style="flex-shrink:0;white-space:nowrap;margin-left:8px">
+    <button id="scope-personal" class="on">Personal</button>
+    <button id="scope-work">Work</button>
+  </div>
+  <div id="kpi-pill-bar">
+    <div class="pill" id="kpi-runs-pill">runs: 0</div>
+    <div class="pill" id="kpi-tokens-pill">tokens: 0</div>
+    <div class="pill" id="kpi-latency-pill">latency: --</div>
+  </div>
+</div>
+<div id="main-grid" class="main-grid">
+  <div id="stream-section" class="rail" style="grid-column:2">
+    <div id="stream-title">Live Telemetry &amp; Event Stream</div>
+    <div id="hw-gauges">
       <div class="gauge"><div class="g-top"><span>GPU Core</span><strong id="g-gpu-v">0%</strong></div><div class="g-bar"><div class="g-fill" id="g-gpu-b" style="width:0%"></div></div></div>
       <div class="gauge"><div class="g-top"><span>VRAM</span><strong id="g-vram-v">0 / 0 MiB</strong></div><div class="g-bar"><div class="g-fill" id="g-vram-b" style="width:0%;background:var(--green)"></div></div></div>
       <div class="gauge"><div class="g-top"><span>System RAM</span><strong id="g-ram-v">0 / 0 GB</strong></div><div class="g-bar"><div class="g-fill" id="g-ram-b" style="width:0%;background:var(--amber)"></div></div></div>
@@ -207,8 +239,117 @@ textarea{width:100%;background:#0d1117;color:var(--text);border:1px solid var(--
     <div id="diff-container" style="margin-top:10px"></div>
     <h3 style="margin:12px 0 6px;font-size:12px;color:var(--dim)">Live Router (:8080) Activity</h3>
     <pre id="router-logs" style="margin:0;padding:8px;background:#0d1117;border:1px solid var(--border);border-radius:6px;font:11px var(--mono);max-height:130px;overflow:auto;color:var(--dim)"></pre>
-  </section>
-</main>
+    <button id="clear-scope-btn" style="float:right;background:#21262d;color:var(--dim);border:1px solid var(--red);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:11px">Clear Scope</button>
+  </div>
+  <div id="rail" class="rail" style="grid-column:1;grid-row:1">
+    <div id="runner-section">
+      <h2 style="margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)">Runner</h2>
+      <div class="row">
+        <label>mode</label>
+        <div class="switch" style="flex-shrink:0;white-space:nowrap">
+          <button id="mode-agent" class="on">agent</button>
+          <button id="mode-orchestrate">orchestrate</button>
+        </div>
+      </div>
+      <div class="row">
+        <label for="model">model</label>
+        <select id="model" style="flex:1;min-width:0;width:100%"></select>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="edit"> --edit</label>
+        <input type="text" id="checkpoint" placeholder="checkpoint path (optional)">
+        <button id="btn-resume">Resume</button>
+      </div>
+      <div class="row">
+        <label for="maxSteps">max steps</label>
+        <input id="maxSteps" type="number" min="1" max="50" value="8" style="width:70px">
+        <label for="maxTokens">tokens</label>
+        <input id="maxTokens" type="number" min="64" max="32768" placeholder="Max tokens"style="width:110px">
+      </div>
+      <div class="row" id="ckpt-row" style="display:none">
+        <label>saved</label><select id="checkpoints"><option value="">(none)</option></select>
+        <button id="btn-refresh-ckpt" style="flex-shrink:0">Refresh</button>
+      </div>
+      <div id="ckpt-inspector" class="ckpt-inspector" style="display:none">
+        <h3>Checkpoint Inspector</h3>
+        <div class="ci-goal" id="ci-goal"></div>
+        <div class="ci-steps" id="ci-steps"></div>
+        <div class="ci-state" id="ci-state"></div>
+      </div>
+      <textarea id="prompt" placeholder="prompt or goal&hellip;"></textarea>
+      <div class="row" style="margin-top:8px">
+        <button id="btn-run">Run</button>
+        <button id="btn-stop" disabled>Stop</button>
+      </div>
+    </div>
+    <div id="kpi-section">
+      <h2 style="margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)">KPIs (Current Scope)</h2>
+      <div class="stats">
+        <div class="stat"><div class="v" id="kpi-runs">0</div><div class="k">runs</div></div>
+        <div class="stat"><div class="v" id="kpi-tokens">0</div><div class="k">tokens</div></div>
+        <div class="stat"><div class="v" id="kpi-latency">--</div><div class="k">latency (ms)</div></div>
+      </div>
+    </div>
+    <div id="recent-section">
+      <h2 style="margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)">Recent Tasks</h2>
+      <div id="recent-tasks" style="background:#0d1117;border:1px solid var(--border);border-radius:6px;padding:8px;font-size:11px;font-family:var(--mono);min-height:80px;max-height:150px;overflow-y:auto"></div>
+    </div>
+    <div id="catalog-section">
+      <h2 style="margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)">Model Catalog</h2>
+      <div class="row">
+        <button id="btn-scan">Scan disk</button>
+        <button id="btn-discover">Discover live</button>
+        <button id="btn-refresh">Refresh</button>
+      </div>
+      <table id="catalog"><thead><tr><th>name</th><th>tags</th><th>reasoning</th><th>tools</th></tr></thead><tbody></tbody></table>
+      <div class="hw-gauges">
+        <div class="gauge"><div class="g-top"><span>GPU Core</span><strong id="c-gpu-v">0%</strong></div><div class="g-bar"><div class="g-fill" id="c-gpu-b" style="width:0%"></div></div></div>
+        <div class="gauge"><div class="g-top"><span>VRAM</span><strong id="c-vram-v">0 / 0 MiB</strong></div><div class="g-bar"><div class="g-fill" id="c-vram-b" style="width:0%;background:var(--green)"></div></div></div>
+        <div class="gauge"><div class="g-top"><span>System RAM</span><strong id="c-ram-v">0 / 0 GB</strong></div><div class="g-bar"><div class="g-fill" id="c-ram-b" style="width:0%;background:var(--amber)"></div></div></div>
+        <div class="gauge"><div class="g-top"><span>Thermal / Power</span><strong id="c-pwr-v">-- C / -- W</strong></div><div class="g-bar"><div class="g-fill" id="c-pwr-b" style="width:0%;background:#a371f7"></div></div></div>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="v" id="c-tps">0</div><div class="k">tokens/sec</div></div>
+        <div class="stat"><div class="v" id="c-prompt">0</div><div class="k">prompt tokens</div></div>
+        <div class="stat"><div class="v" id="c-completion">0</div><div class="k">completion tokens</div></div>
+        <div class="stat"><div class="v" id="c-total">0</div><div class="k">total tokens</div></div>
+        <div class="stat"><div class="v" id="c-latency">0</div><div class="k">latency (ms)</div></div>
+      </div>
+    </div>
+    <div id="media-section">
+      <h2 style="margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)">Multimodal Media Pipeline</h2>
+      <div class="row">
+        <input type="text" id="media-source" value=".local_sdk_media/pokemon_drop.mp4" placeholder="video path or YouTube URL" style="flex:1;min-width:0">
+        <button id="btn-media-probe" type="button">Probe</button>
+        <button id="btn-media-ingest" type="button">Ingest</button>
+      </div>
+      <div class="row">
+        <input type="text" id="media-query" placeholder="Search indexed video frames & audio..." style="flex:1;min-width:0">
+        <button id="btn-media-search" type="button">Search</button>
+      </div>
+    </div>
+    <div id="critique-section">
+      <h2 style="margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)">Visual Critique (Playwright + Gemma 4)</h2>
+      <div class="row">
+        <input type="text" id="critique-url" value="http://127.0.0.1:8090" placeholder="target URL" style="flex:1;min-width:0">
+        <select id="critique-viewport" style="flex:0 0 120px"><option value="both" selected>both</option><option value="desktop">desktop</option><option value="mobile">mobile</option></select>
+        <input type="text" id="critique-focus" placeholder="optional focus" style="flex:1;min-width:0">
+        <button id="btn-critique" type="button">Critique</button>
+      </div>
+      <div id="critique-log" class="logbox" style="margin-top:4px"></div>
+    </div>
+    <div id="voice-section">
+      <h2 style="margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim)">Voice / TTS (voices/presets.json)</h2>
+      <div class="row">
+        <select id="voice-preset" style="flex:0 0 140px"><option value="pikachu" selected>pikachu</option></select>
+        <input type="text" id="voice-text" placeholder="Enter text to synthesize..." style="flex:1;min-width:0">
+        <button id="btn-voice-speak" type="button">Speak</button>
+      </div>
+      <audio id="voice-player" controls style="width:100%;margin-top:6px;display:none"></audio>
+    </div>
+  </div>
+</div>
+</body>
 <script>
 const $=id=>document.getElementById(id);
 const $$=sel=>document.querySelectorAll(sel);
@@ -218,6 +359,7 @@ let abortCtl=null;
 let runId=null;
 let lastDiff=null;
 let diffCard=null;
+let scope="Personal";
 
 function log(type,text){
   const box=$("events");
@@ -242,6 +384,48 @@ function log(type,text){
     text.replace(/&/g,"&amp;").replace(/</g,"&lt;");
   box.appendChild(el);box.scrollTop=box.scrollHeight;
 }
+
+function refreshKPIs(){
+  fetch("/api/context?scope="+scope)
+    .then(r=>r.json())
+    .then(data=>{
+      const ctx=data.data||[];
+      const runs=ctx.length;
+      const tokens=ctx.reduce((s,c)=>s+Number(c.total_tokens||0),0);
+      const latency=ctx.length?Math.round(ctx.reduce((s,c)=>s+Number(c.latency_ms||0),0)/ctx.length)+"": "--";
+      // Update main KPI section
+      $("kpi-runs").textContent=runs;
+      $("kpi-tokens").textContent=tokens;
+      $("kpi-latency").textContent=latency;
+      // Update pill bar in top
+      $("kpi-runs-pill").textContent="runs: "+runs;
+      $("kpi-tokens-pill").textContent="tokens: "+tokens;
+      $("kpi-latency-pill").textContent="latency: "+latency;
+      // Show last 5 recent tasks
+      const recent=$("recent-tasks");
+      recent.innerHTML="";
+      const recentCtx=ctx.slice(-5).reverse();
+      for(const c of recentCtx){
+        const el=document.createElement("div");
+        el.style.padding="4px 6px";
+        el.style.borderBottom="1px solid var(--border)";
+        el.textContent=c.title||c.active_model||c.task||"(no task)"+" — "+(c.summary||c.answer||c.output||"").slice(0,140);
+        recent.appendChild(el);
+      }
+    })
+    .catch(_e=>{});
+}
+
+function setScope(s){
+  scope=s;
+  $("scope-personal").className=s==="Personal"?"on":"";
+  $("scope-work").className=s==="Work"?"on":"";
+  refreshKPIs();
+}
+
+$("scope-personal").onclick=()=>setScope("Personal");
+$("scope-work").onclick=()=>setScope("Work");
+
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
 function isDiff(text){return String(text).split("\n").some(l=>l.startsWith("--- ")||l.startsWith("+++ ")||l.startsWith("@@ "));}
 async function refreshHealth(){
@@ -351,6 +535,15 @@ function stepRow(t){
     "</td><td>"+(t.total_tokens||0)+"</td><td>"+(t.tool_calls||0)+"</td>";
   return tr;
 }
+$("clear-scope-btn").onclick=async()=>{
+  log("info","clearing scope...");
+  try{
+    await fetch("/api/context",{method:"POST",headers:{Content_Type:"application/json"},body:JSON.stringify({scope,action:"clear"})});
+    log("done","scope cleared");
+    refreshKPIs();
+  }catch(e){log("error",e.message);}
+};
+
 async function run(){
   const payload={mode, prompt: $("prompt").value, max_steps: parseInt($("maxSteps").value||"8", 10), max_tokens: $("maxTokens").value?parseInt($("maxTokens").value,10):null};
   if(payload.mode==="orchestrate"){
@@ -359,6 +552,7 @@ async function run(){
   }
   if(!payload.prompt){log("error","prompt required");return;} payload.model=$("model").value;
   payload.edit=$("edit").checked;
+  payload.context=scope;
   resetTelemetry();
   running=true;
   $("btn-run").disabled=true; $("btn-stop").disabled=false;
@@ -544,6 +738,7 @@ $("btn-voice-speak").onclick = async () => {
 async function pollTelemetry(){
   try{
     const t=await (await fetch("/api/telemetry")).json();
+    refreshKPIs();
     if(t.gpu&&t.gpu.available){
       document.getElementById("g-gpu-v").textContent=t.gpu.util_pct+"%";
       document.getElementById("g-gpu-b").style.width=Math.min(100,t.gpu.util_pct)+"%";
@@ -551,10 +746,18 @@ async function pollTelemetry(){
       document.getElementById("g-vram-b").style.width=Math.min(100,t.gpu.vram_pct)+"%";
       document.getElementById("g-pwr-v").textContent=t.gpu.temp_c+" C / "+t.gpu.power_w+" W";
       document.getElementById("g-pwr-b").style.width=Math.min(100,t.gpu.temp_c)+"%";
+      document.getElementById("c-gpu-v").textContent=t.gpu.util_pct+"%";
+      document.getElementById("c-gpu-b").style.width=Math.min(100,t.gpu.util_pct)+"%";
+      document.getElementById("c-vram-v").textContent=t.gpu.vram_used_mib+" / "+t.gpu.vram_total_mib+" MiB";
+      document.getElementById("c-vram-b").style.width=Math.min(100,t.gpu.vram_pct)+"%";
+      document.getElementById("c-pwr-v").textContent=t.gpu.temp_c+" C / "+t.gpu.power_w+" W";
+      document.getElementById("c-pwr-b").style.width=Math.min(100,t.gpu.temp_c)+"%";
     }
     if(t.ram){
       document.getElementById("g-ram-v").textContent=t.ram.used_gb+" / "+t.ram.total_gb+" GB";
       document.getElementById("g-ram-b").style.width=Math.min(100,t.ram.pct)+"%";
+      document.getElementById("c-ram-v").textContent=t.ram.used_gb+" / "+t.ram.total_gb+" GB";
+      document.getElementById("c-ram-b").style.width=Math.min(100,t.ram.pct)+"%";
     }
     if(t.inference&&!running){
       const inf=t.inference;
@@ -564,6 +767,11 @@ async function pollTelemetry(){
         $("s-completion").textContent=inf.completion_tokens;
         $("s-total").textContent=inf.total_tokens;
         $("s-latency").textContent=inf.latency_ms;
+        $("c-tps").textContent=inf.tokens_per_sec;
+        $("c-prompt").textContent=inf.prompt_tokens;
+        $("c-completion").textContent=inf.completion_tokens;
+        $("c-total").textContent=inf.total_tokens;
+        $("c-latency").textContent=inf.latency_ms;
       }
       if(inf.recent_logs&&inf.recent_logs.length){$("router-logs").textContent=inf.recent_logs.join("\n");}
       if(inf.active_model){
