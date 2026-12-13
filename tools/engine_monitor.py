@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from monitor_art import PAL, STAGES, arena_rgba  # noqa: E402
-from nes_cameos import CAMEOS, DUCK_FALL, DUCK_FRAMES, DUCK_SHOT, PRINCESS_SHREK  # noqa: E402
+from nes_cameos import CAMEOS, DUCK_FRAMES, PRINCESS_SHREK  # noqa: E402
 
 HTML_PATH = ROOT / "tools" / "monitor_32.html"
 BG_DIR = ROOT / "assets" / "backgrounds"
@@ -171,6 +171,14 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(raw)
         elif path == "/api/sprites":
             _send(self, 200, "application/json", SPRITES_JSON)
+        elif path.startswith("/sprite/"):
+            fn = pathlib.Path(path.removeprefix("/sprite/")).name
+            sp_file = ROOT / "assets" / "sprites" / fn
+            if sp_file.is_file():
+                ext = sp_file.suffix.lstrip(".").lower()
+                _send(self, 200, f"image/{ext}", sp_file.read_bytes())
+            else:
+                _send(self, 404, "text/plain", b"not found")
         elif path == "/bg":
             exts = {".png", ".jpg", ".jpeg", ".webp"}
             imgs = (
