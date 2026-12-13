@@ -772,9 +772,9 @@ def arena_rgba(tick: int, active: bool, evo_stage: int = 0, cols: int = 96, art_
                 rb, gb, bb = int(m.group(4)), int(m.group(5)), int(m.group(6))
                 top_c, bot_c = (rt, gt, bt, 255), (rb, gb, bb, 255)
             elif ch == "\u2580":
-                top_c, bot_c = (rt, gt, bt, 255), (0, 0, 0, 255)
+                top_c, bot_c = (rt, gt, bt, 255), (0, 0, 0, 0)
             else:
-                top_c, bot_c = (0, 0, 0, 255), (rt, gt, bt, 255)
+                top_c, bot_c = (0, 0, 0, 0), (rt, gt, bt, 255)
             i0 = ((ry * 2) * w + x) * 4
             i1 = ((ry * 2 + 1) * w + x) * 4
             buf[i0 : i0 + 4] = bytes(top_c)
