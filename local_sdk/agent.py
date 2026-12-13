@@ -489,6 +489,7 @@ def run_agent_gui(
     import shutil
     import subprocess
     import threading
+    import time
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
     html_path = Path(__file__).resolve().parent / "agent_32.html"

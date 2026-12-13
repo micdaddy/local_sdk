@@ -50,7 +50,8 @@ def get_state() -> dict:
     except Exception:
         pass
     try:
-        with urllib.request.urlopen(":".join(["http://127.0.0.1", "8080/v1/models"]), timeout=1.5) as r:
+        url_m = ":".join(["http://127.0.0.1", "8080/v1/models"])
+        with urllib.request.urlopen(url_m, timeout=1.5) as r:
             models = json.loads(r.read().decode()).get("data", [])
             if models:
                 mid = models[0].get("id", "loaded")
