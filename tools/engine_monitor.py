@@ -112,7 +112,8 @@ def main() -> None:
     if not args.no_browser:
         brave = next((p for p in BRAVE_CANDIDATES if os.path.exists(p)), shutil.which("brave"))
         if brave:
-            subprocess.Popen([brave, f"--app={url}", "--window-size=1080,960"])
+            ud = os.path.join(os.environ.get("TEMP", "."), "brave-hud-monitor")
+            subprocess.Popen([brave, f"--user-data-dir={ud}", "--new-window", "--no-first-run", f"--app={url}"])
     try:
         while True:
             time.sleep(1)

@@ -25,7 +25,7 @@ addEventListener("resize",rs);rs();
 const feed=document.getElementById("feed"),inp=document.getElementById("inp"),stat=document.getElementById("stat"),mdl=document.getElementById("mdl");
 function addMsg(cls,txt){const d=document.createElement("div");d.className="msg "+cls;d.textContent=txt;feed.appendChild(d);feed.scrollTop=feed.scrollHeight;return d;}
 async function sync(){try{const r=await fetch("/api/status");if(r.ok){const j=await r.json();if(j.model)mdl.textContent=j.model;if(j.status)stat.textContent=j.status;}}catch(e){}}
-sync();setInterval(sync,2000);
+let booted=false;async function boot(){try{const r=await fetch("/api/status");if(r.ok){const j=await r.json();if(j.model)mdl.textContent=j.model;if(j.status)stat.textContent=j.status;if(!booted&&j.initial_prompt){booted=true;inp.value=j.initial_prompt;document.getElementById("frm").requestSubmit();}}}catch(e){}}boot();setInterval(boot,2000);
 document.getElementById("frm").onsubmit=async e=>{e.preventDefault();const q=inp.value.trim();if(!q)return;inp.value="";addMsg("user",q);stat.textContent="THINKING";
 try{const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:q})});const j=await r.json();if(j.tools)j.tools.forEach(t=>addMsg("tool",t));addMsg("assistant",j.reply||j.error||"(done)");}catch(err){addMsg("assistant","Error: "+err);}stat.textContent="READY";};
 </script></body></html>

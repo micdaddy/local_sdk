@@ -378,7 +378,7 @@ function Start-Router {
             $ahk = Join-Path ([Environment]::GetFolderPath('Startup')) 'SnapPowerShellAgentTop.ahk'
             if (Test-Path $ahk) { Start-Process $ahk; Start-Sleep -Milliseconds 300 }
         }
-                Next-MonitorBg | Out-Null; _Launch-PortraitWt -Title 'Engine-Monitor' -WorkDir $sdkDir -Command $monCmd -ProfileName 'Engine-Monitor'
+                Start-Process -FilePath $pyExe -WorkingDirectory $sdkDir -ArgumentList @($monPy, '--port', '8091') -WindowStyle Hidden
     }
 }
 
@@ -400,9 +400,10 @@ function qwen {
     Start-Router
 
     $workDir = _Find-LocalSdk; if (-not $workDir) { $workDir = (Get-Location).Path }
-    $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($PromptArgs -join ' ')))
-    $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; `$msg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('$b64')); & '$pyExe' -m local_sdk agent -m qwen3.5-9b --edit `$msg"
-    _Close-OldAgent; _Launch-PortraitWt -Title "Aider-Agent" -WorkDir $workDir -Command $cmd
+    $promptTxt = ($PromptArgs -join ' ')
+    _Close-OldAgent
+    $env:PYTHONPATH = $workDir
+    Start-Process -FilePath $pyExe -WorkingDirectory $workDir -ArgumentList @('-m', 'local_sdk', 'agent', '--gui', '-m', 'qwen3.5-9b', '--port', '8092', $promptTxt) -WindowStyle Hidden
 }
 
 function gemma {

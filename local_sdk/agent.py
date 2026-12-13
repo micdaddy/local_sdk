@@ -493,7 +493,7 @@ def run_agent_gui(
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
     html_path = Path(__file__).resolve().parent / "agent_32.html"
-    state = {"model": model, "status": "READY"}
+    state = {"model": model, "status": "READY", "initial_prompt": initial_prompt}
     reg = build_workspace_registry(root, allow_edit=allow_edit)
     client = Client(timeout=900.0)
 
@@ -548,7 +548,8 @@ def run_agent_gui(
         ]
         brave = next((b for b in cands if os.path.exists(b)), shutil.which("brave"))
         if brave:
-            subprocess.Popen([brave, f"--app={url}", "--window-size=1080,960"])
+            ud = os.path.join(os.environ.get("TEMP", "."), "brave-hud-agent")
+            subprocess.Popen([brave, f"--user-data-dir={ud}", "--new-window", "--no-first-run", f"--app={url}"])
     try:
         while True:
             time.sleep(1)
