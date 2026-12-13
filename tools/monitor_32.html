@@ -24,7 +24,7 @@ async function pollFrame(){
 }
 setInterval(pollFrame,70);pollFrame();
 function drawBar(x,y,w,h,pct,c1,c2,lbl,val){
-  ctx.fillStyle="rgba(0,0,0,0.76)";ctx.strokeStyle="rgba(161,161,170,0.34)";ctx.lineWidth=1;
+  ctx.fillStyle="rgba(0,0,0,0.62)";ctx.strokeStyle="rgba(161,161,170,0.34)";ctx.lineWidth=1;
   ctx.beginPath();ctx.roundRect(x,y,w,h,8);ctx.fill();ctx.stroke();
   ctx.fillStyle="#a1a1aa";ctx.font="700 10px Segoe UI,sans-serif";ctx.textAlign="left";ctx.fillText(lbl,x+10,y+15);
   ctx.fillStyle="#fafafa";ctx.textAlign="right";ctx.fillText(val,x+w-10,y+15);
@@ -37,9 +37,7 @@ function loop(now){
   if(gl){gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);}
   ctx.clearRect(0,0,W,H);
   if(bgImg.complete&&bgImg.naturalWidth){
-    ctx.save();ctx.globalAlpha=0.42+0.05*Math.sin(now*0.0012);ctx.imageSmoothingEnabled=true;ctx.drawImage(bgImg,0,0,W,H);ctx.restore();
-    const vg=ctx.createLinearGradient(0,0,0,H*0.32);vg.addColorStop(0,"rgba(0,0,0,0.78)");vg.addColorStop(1,"rgba(0,0,0,0)");
-    ctx.fillStyle=vg;ctx.fillRect(0,0,W,H*0.32);
+    ctx.save();ctx.globalAlpha=0.88;ctx.imageSmoothingEnabled=true;ctx.drawImage(bgImg,0,0,W,H);ctx.restore();
   }
   const pad=10,cols=W<760?2:3,cw=(W-pad*(cols+1))/cols,ch=38;
   const bars=[
