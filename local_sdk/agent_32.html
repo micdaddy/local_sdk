@@ -3,14 +3,14 @@
 *{box-sizing:border-box}html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#000000;color:#f1f5f9;font-family:"Segoe UI",system-ui,sans-serif}
 canvas#gl{position:fixed;inset:0;width:100%;height:100%;z-index:0}
 .shell{position:relative;z-index:1;display:flex;flex-direction:column;height:100vh;padding:12px;gap:10px}
-.hdr{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-radius:12px;background:rgba(0,0,0,.72);border:1px solid rgba(148,163,184,.28);backdrop-filter:blur(14px)}
+.hdr{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-radius:12px;background:rgba(0,0,0,.55);border:1px solid rgba(148,163,184,.25)}
 .badge{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(56,189,248,.18);color:#38bdf8;border:1px solid rgba(56,189,248,.4)}
-.feed{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:rgba(0,0,0,.62);border:1px solid rgba(148,163,184,.22);backdrop-filter:blur(12px)}
-.msg{padding:9px 12px;border-radius:10px;font-size:13px;line-height:1.45;white-space:pre-wrap;word-break:break-word}
+.feed{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:transparent;border:1px solid rgba(148,163,184,.18)}
+.msg{padding:9px 12px;border-radius:10px;font-size:13px;line-height:1.45;white-space:pre-wrap;word-break:break-word;text-shadow:0 1px 3px #000}
 .msg.user{align-self:flex-end;max-width:85%;background:rgba(59,130,246,.26);border:1px solid rgba(96,165,250,.45)}
 .msg.assistant{align-self:flex-start;max-width:92%;background:rgba(12,12,14,.78);border:1px solid rgba(148,163,184,.25)}
 .msg.tool{font-family:Consolas,monospace;font-size:11.5px;color:#34d399;background:rgba(6,78,59,.32);border:1px solid rgba(52,211,153,.3)}
-.bar{display:flex;gap:8px;padding:8px;border-radius:12px;background:rgba(0,0,0,.78);border:1px solid rgba(148,163,184,.3)}
+.bar{display:flex;gap:8px;padding:8px;border-radius:12px;background:rgba(0,0,0,.62);border:1px solid rgba(148,163,184,.28)}
 input{flex:1;background:transparent;border:none;outline:none;color:#f8fafc;font-size:13px;padding:4px 6px}
 button{background:linear-gradient(135deg,#38bdf8,#6366f1);color:#000000;font-weight:700;border:none;border-radius:8px;padding:7px 14px;cursor:pointer}
 </style></head><body><canvas id="gl"></canvas><div class="shell">
@@ -24,7 +24,7 @@ addEventListener("resize",rs);rs();
 let bg=new Image();function pollBg(){const nxt=new Image();nxt.onload=()=>{bg=nxt;};nxt.src="/bg?t="+Date.now();}pollBg();setInterval(pollBg,25000);
 const ctx2=document.createElement("canvas");ctx2.style.cssText="position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none";document.body.insertBefore(ctx2,c.nextSibling);const x2=ctx2.getContext("2d");
 function rs2(){const d=Math.min(devicePixelRatio||1,3);ctx2.width=innerWidth*d;ctx2.height=innerHeight*d;x2.setTransform(d,0,0,d,0,0);}addEventListener("resize",rs2);rs2();
-(function loop(t){if(gl){gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);}x2.clearRect(0,0,innerWidth,innerHeight);if(bg.complete&&bg.naturalWidth){x2.save();x2.globalAlpha=0.26+0.04*Math.sin(t*0.001);x2.drawImage(bg,0,0,innerWidth,innerHeight);x2.restore();}x2.strokeStyle="rgba(56,189,248,0.06)";x2.lineWidth=1;const step=36,off=(t*0.015)%step;for(let y=off;y<innerHeight;y+=step){x2.beginPath();x2.moveTo(0,y);x2.lineTo(innerWidth,y);x2.stroke();}requestAnimationFrame(loop);})(0);
+(function loop(t){if(gl){gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);}x2.clearRect(0,0,innerWidth,innerHeight);if(bg.complete&&bg.naturalWidth){x2.save();x2.globalAlpha=0.88;x2.drawImage(bg,0,0,innerWidth,innerHeight);x2.restore();}x2.strokeStyle="rgba(56,189,248,0.06)";x2.lineWidth=1;const step=36,off=(t*0.015)%step;for(let y=off;y<innerHeight;y+=step){x2.beginPath();x2.moveTo(0,y);x2.lineTo(innerWidth,y);x2.stroke();}requestAnimationFrame(loop);})(0);
 const feed=document.getElementById("feed"),inp=document.getElementById("inp"),stat=document.getElementById("stat"),mdl=document.getElementById("mdl");
 function addMsg(cls,txt){const d=document.createElement("div");d.className="msg "+cls;d.textContent=txt;feed.appendChild(d);feed.scrollTop=feed.scrollHeight;return d;}
 async function sync(){try{const r=await fetch("/api/status");if(r.ok){const j=await r.json();if(j.model)mdl.textContent=j.model;if(j.status)stat.textContent=j.status;}}catch(e){}}
