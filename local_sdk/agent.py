@@ -472,3 +472,84 @@ def run_workspace_agent(
             sys.stdout.flush()
     finally:
         eq.stop()
+
+
+def run_agent_gui(
+    initial_prompt: str = "",
+    *,
+    model: str = "qwen4",
+    root: Optional[Path] = None,
+    port: int = 8092,
+    allow_edit: bool = True,
+    no_browser: bool = False,
+) -> None:
+    """Serve the 32-bit RGBA + WebGL2 Aider-Agent HUD and launch Brave --app."""
+    import json
+    import os
+    import shutil
+    import subprocess
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    html_path = Path(__file__).resolve().parent / "agent_32.html"
+    state = {"model": model, "status": "READY"}
+    reg = build_workspace_registry(root, allow_edit=allow_edit)
+    client = Client(timeout=900.0)
+
+    def _send(h: BaseHTTPRequestHandler, code: int, ctype: str, body: bytes) -> None:
+        h.send_response(code)
+        h.send_header("Content-Type", ctype)
+        h.end_headers()
+        h.wfile.write(body)
+
+    class AgentHandler(BaseHTTPRequestHandler):
+        def log_message(self, *a: object) -> None:
+            pass
+
+        def do_GET(self) -> None:
+            p = self.path.split("?")[0]
+            if p == "/":
+                _send(self, 200, "text/html; charset=utf-8", html_path.read_bytes())
+            elif p == "/api/status":
+                _send(self, 200, "application/json", json.dumps(state).encode())
+            else:
+                _send(self, 404, "text/plain", b"not found")
+
+        def do_POST(self) -> None:
+            if self.path.split("?")[0] != "/api/chat":
+                _send(self, 404, "text/plain", b"not found")
+                return
+            ln = int(self.headers.get("Content-Length", "0"))
+            payload = json.loads(self.rfile.read(ln).decode("utf-8") or "{}")
+            prompt = str(payload.get("prompt", "")).strip()
+            state["status"] = "THINKING"
+            tools_used, chunks = [], []
+            try:
+                for ev in stream_tool_loop(client, prompt, reg, model=model, max_steps=30):
+                    if ev.type == "tool_call":
+                        fn = ev.call["function"]
+                        tools_used.append(f"{fn['name']}({fn['arguments']})")
+                    elif ev.type == "content":
+                        chunks.append(ev.delta)
+                out = {"reply": "".join(chunks).strip(), "tools": tools_used}
+            except Exception as exc:
+                out = {"error": str(exc), "tools": tools_used}
+            state["status"] = "READY"
+            _send(self, 200, "application/json", json.dumps(out).encode())
+
+    srv = ThreadingHTTPServer(("127.0.0.1", port), AgentHandler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{port}"
+    if not no_browser:
+        cands = [
+            r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+            r"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe",
+        ]
+        brave = next((b for b in cands if os.path.exists(b)), shutil.which("brave"))
+        if brave:
+            subprocess.Popen([brave, f"--app={url}", "--window-size=1080,960"])
+    try:
+        while True:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        srv.shutdown()

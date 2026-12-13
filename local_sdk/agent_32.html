@@ -1,0 +1,31 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Aider-Agent</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#070b14;color:#f1f5f9;font-family:"Segoe UI",system-ui,sans-serif}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+.shell{position:relative;z-index:1;display:flex;flex-direction:column;height:100vh;padding:12px;gap:10px}
+.hdr{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-radius:12px;background:rgba(15,23,42,.72);border:1px solid rgba(148,163,184,.28);backdrop-filter:blur(14px)}
+.badge{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(56,189,248,.18);color:#38bdf8;border:1px solid rgba(56,189,248,.4)}
+.feed{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:rgba(15,23,42,.62);border:1px solid rgba(148,163,184,.22);backdrop-filter:blur(12px)}
+.msg{padding:9px 12px;border-radius:10px;font-size:13px;line-height:1.45;white-space:pre-wrap;word-break:break-word}
+.msg.user{align-self:flex-end;max-width:85%;background:rgba(59,130,246,.26);border:1px solid rgba(96,165,250,.45)}
+.msg.assistant{align-self:flex-start;max-width:92%;background:rgba(30,41,59,.78);border:1px solid rgba(148,163,184,.25)}
+.msg.tool{font-family:Consolas,monospace;font-size:11.5px;color:#34d399;background:rgba(6,78,59,.32);border:1px solid rgba(52,211,153,.3)}
+.bar{display:flex;gap:8px;padding:8px;border-radius:12px;background:rgba(15,23,42,.78);border:1px solid rgba(148,163,184,.3)}
+input{flex:1;background:transparent;border:none;outline:none;color:#f8fafc;font-size:13px;padding:4px 6px}
+button{background:linear-gradient(135deg,#38bdf8,#6366f1);color:#0f172a;font-weight:700;border:none;border-radius:8px;padding:7px 14px;cursor:pointer}
+</style></head><body><canvas id="gl"></canvas><div class="shell">
+<div class="hdr"><div><strong>Aider-Agent</strong> <span style="color:#94a3b8;font-size:12px">LOCAL_AI_SDK</span></div><div style="display:flex;gap:8px;align-items:center"><span id="mdl" class="badge">qwen3.5</span><span id="stat" class="badge" style="color:#34d399;border-color:rgba(52,211,153,.4)">READY</span></div></div>
+<div id="feed" class="feed"><div class="msg assistant">Aider-Agent 32-bit RGBA + WebGL2 HUD online. Ready for local repo tasks.</div></div>
+<form id="frm" class="bar"><input id="inp" placeholder="Ask Aider-Agent or enter a coding task..." autocomplete="off"/><button type="submit">Send</button></form>
+</div><script>
+const c=document.getElementById("gl"),gl=c.getContext("webgl2",{alpha:true,antialias:true});
+function rs(){const d=Math.min(devicePixelRatio||1,3);c.width=innerWidth*d;c.height=innerHeight*d;if(gl)gl.viewport(0,0,c.width,c.height);}
+addEventListener("resize",rs);rs();
+(function loop(t){if(gl){const p=0.04+0.015*Math.sin(t*0.0015);gl.clearColor(p,0.06,0.14,1);gl.clear(gl.COLOR_BUFFER_BIT);}requestAnimationFrame(loop);})(0);
+const feed=document.getElementById("feed"),inp=document.getElementById("inp"),stat=document.getElementById("stat"),mdl=document.getElementById("mdl");
+function addMsg(cls,txt){const d=document.createElement("div");d.className="msg "+cls;d.textContent=txt;feed.appendChild(d);feed.scrollTop=feed.scrollHeight;return d;}
+async function sync(){try{const r=await fetch("/api/status");if(r.ok){const j=await r.json();if(j.model)mdl.textContent=j.model;if(j.status)stat.textContent=j.status;}}catch(e){}}
+sync();setInterval(sync,2000);
+document.getElementById("frm").onsubmit=async e=>{e.preventDefault();const q=inp.value.trim();if(!q)return;inp.value="";addMsg("user",q);stat.textContent="THINKING";
+try{const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:q})});const j=await r.json();if(j.tools)j.tools.forEach(t=>addMsg("tool",t));addMsg("assistant",j.reply||j.error||"(done)");}catch(err){addMsg("assistant","Error: "+err);}stat.textContent="READY";};
+</script></body></html>

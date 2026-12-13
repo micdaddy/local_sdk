@@ -28,6 +28,105 @@ from local_sdk.orchestrator import (
 )
 
 
+def _find_comfyui_python() -> Path:
+    """Find ComfyUI's Python interpreter dynamically.
+
+    Searches in this order:
+    1. COMFYUI_PYTHON environment variable (if set)
+    2. ComfyUI/venv/Scripts/python.exe (Windows) or ComfyUI/venv/bin/python (POSIX)
+       across all mounted drive roots (C:, D:, /, etc.)
+    3. ComfyUI/Scripts/python.exe (Windows) or ComfyUI/bin/python (POSIX)
+    4. ComfyUI/venv/bin/python (POSIX) or ComfyUI/venv/Scripts/python.exe (Windows)
+    5. Path.home()/local_sdk/scripts/python (fallback)
+
+    Returns the path to the Python executable or an empty Path if not found.
+    """
+    import sys
+
+    env_path = os.environ.get("COMFYUI_PYTHON")
+    if env_path:
+        return Path(env_path)
+
+    # Define platform-specific path patterns
+    if sys.platform.startswith("win"):
+        win_patterns = [
+            "ComfyUI/venv/Scripts/python.exe",
+            "ComfyUI/Scripts/python.exe",
+            "ComfyUI/venv/bin/python.exe",
+            "ComfyUI/bin/python.exe",
+        ]
+    else:
+        posix_patterns = [
+            "ComfyUI/venv/bin/python",
+            "ComfyUI/Scripts/python",
+            "ComfyUI/venv/Scripts/python",
+            "ComfyUI/bin/python",
+        ]
+
+        # On POSIX, also check common venv locations
+        if sys.platform == "darwin":
+            # macOS - check common venv locations
+            home = Path.home()
+            for pattern in posix_patterns:
+                for root in ["/", home]:
+                    for pattern_variant in [
+                        f"{root}/{pattern}",
+                        f"{root}/opt/homebrew/{pattern}",
+                    ]:
+                        p = Path(pattern_variant)
+                        if p.exists():
+                            return p
+
+        for root in ["/", Path.home()]:
+            for pattern in posix_patterns:
+                p = Path(root / pattern)
+                if p.exists():
+                    return p
+
+    # Windows-specific drive search
+    if sys.platform.startswith("win"):
+        import ntpath
+
+        for root_dir in [
+            "C:",
+            "D:",
+            "E:",
+            "F:",
+            "G:",
+            "H:",
+            "I:",
+            "J:",
+            "K:",
+            "L:",
+            "M:",
+            "N:",
+            "O:",
+            "P:",
+            "Q:",
+            "R:",
+            "S:",
+            "T:",
+            "U:",
+            "V:",
+            "W:",
+            "X:",
+            "Y:",
+            "Z:",
+        ]:
+            for pattern in win_patterns:
+                ntpath.normpath(root_dir + "/" + pattern)
+                p = Path(root_dir) / pattern
+                if p.exists():
+                    return p
+
+    # Final fallback: Path.home()/local_sdk/scripts/python
+    fallback = Path.home() / "local_sdk" / "scripts" / "python"
+    if fallback.exists():
+        return fallback
+
+    return Path()
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m local_sdk",
@@ -46,22 +145,24 @@ def _build_parser() -> argparse.ArgumentParser:
     sub.add_parser("models", help="List live server models and local registry entries.")
 
     say_p = sub.add_parser("say", help="Synthesize speech from text (zero-shot voice cloning).")
-    say_p.add_argument("speaker_pos", nargs="?", default=None,
-                       help="Positional speaker name (use with --text).")
-    say_p.add_argument("text_pos", nargs="?", default=None,
-                       help="Positional text to synthesize (use with --speaker).")
-    say_p.add_argument("-m", "--speaker", default=None,
-                       help="Speaker name (use with --text).")
+    say_p.add_argument(
+        "speaker_pos", nargs="?", default=None, help="Positional speaker name (use with --text)."
+    )
+    say_p.add_argument(
+        "text_pos",
+        nargs="?",
+        default=None,
+        help="Positional text to synthesize (use with --speaker).",
+    )
+    say_p.add_argument("-m", "--speaker", default=None, help="Speaker name (use with --text).")
     say_p.add_argument(
         "-t",
         "--text",
         default=None,
         help="Direct text to synthesize (use with --speaker).",
     )
-    say_p.add_argument("-s", "--script", default=None,
-                       help="Path to a script file.")
-    say_p.add_argument("-o", "--out", default="tmp/dialogue.wav",
-                       help="Output WAV file path.")
+    say_p.add_argument("-s", "--script", default=None, help="Path to a script file.")
+    say_p.add_argument("-o", "--out", default="tmp/dialogue.wav", help="Output WAV file path.")
     say_p.add_argument(
         "-e",
         "--exaggeration",
@@ -69,8 +170,7 @@ def _build_parser() -> argparse.ArgumentParser:
         default=0.75,
         help="Exaggeration factor (default 0.75).",
     )
-    say_p.add_argument("-p", "--play", action="store_true",
-                       help="Play the result after synthesis.")
+    say_p.add_argument("-p", "--play", action="store_true", help="Play the result after synthesis.")
 
     chat_p = sub.add_parser("chat", help="Send a prompt and stream the response.")
     chat_p.add_argument("prompt", help="User prompt to send.")
@@ -155,6 +255,8 @@ def _build_parser() -> argparse.ArgumentParser:
     agent_p.add_argument("prompt", nargs="*", help="Task or question for the agent.")
     agent_p.add_argument("-m", "--model", default="qwen4", help="Model name or alias.")
     agent_p.add_argument("--show-reasoning", action="store_true", help="Print thinking tokens.")
+    agent_p.add_argument("--gui", action="store_true", help="Launch Brave WebGL2/RGBA HUD.")
+    agent_p.add_argument("--port", type=int, default=8092, help="Port for --gui HUD server.")
     agent_p.add_argument(
         "--edit", action="store_true", help="Allow writing workspace files and running checks."
     )
@@ -349,11 +451,15 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     try:
         if args.command == "say":
-
             spk = args.speaker_pos or args.speaker
             txt = args.text_pos or args.text
+            comfy_python = _find_comfyui_python()
+            if not comfy_python:
+                print(f"Warning: ComfyUI Python not found at {comfy_python}, using current Python")
+                comfy_python = Path(sys.executable)
+
             cmd = [
-                r"E:\_ENGINES\ComfyUI\venv\Scripts\python.exe",
+                str(comfy_python),
                 "-m",
                 "local_sdk.dialogue",
                 "--out",
