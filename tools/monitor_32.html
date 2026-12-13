@@ -17,12 +17,15 @@ async function pollFrame(){
     if(r.ok){
       const m=r.headers.get("X-Meta");if(m)meta=JSON.parse(m);
       const buf=new Uint8ClampedArray(await r.arrayBuffer());
-      if(offC.width!==meta.w||offC.height!==meta.h){offC.width=meta.w;offC.height=meta.h;}
-      offCtx.putImageData(new ImageData(buf,meta.w,meta.h),0,0);
+      if(buf.length===meta.w*meta.h*4){
+        if(offC.width!==meta.w||offC.height!==meta.h){offC.width=meta.w;offC.height=meta.h;}
+        offCtx.putImageData(new ImageData(buf,meta.w,meta.h),0,0);
+      }
     }
   }catch(e){}
+  setTimeout(pollFrame,75);
 }
-setInterval(pollFrame,70);pollFrame();
+pollFrame();
 function drawBar(x,y,w,h,pct,c1,c2,lbl,val){
   ctx.fillStyle="rgba(0,0,0,0.62)";ctx.strokeStyle="rgba(161,161,170,0.34)";ctx.lineWidth=1;
   ctx.beginPath();ctx.roundRect(x,y,w,h,8);ctx.fill();ctx.stroke();

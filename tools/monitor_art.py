@@ -744,13 +744,19 @@ def arena_rows(
     return out, lbl, (p_wins, c_wins), cameo_name, assist_on
 
 
-
 _ANSI_PAIR = _re.compile(
     r"\x1b\[38;2;(\d+);(\d+);(\d+)(?:;48;2;(\d+);(\d+);(\d+))?m([\u2580\u2584])|\x1b\[0m( )"
 )
 
 
-def arena_rgba(tick: int, active: bool, evo_stage: int = 0, cols: int = 96, art_rows: int = 24):
+def arena_rgba(
+    tick: int,
+    active: bool,
+    evo_stage: int = 0,
+    cols: int = 96,
+    art_rows: int = 24,
+    sprites_only: bool = True,
+):
     rows, lbl, wins, cameo, assist = arena_rows(
         tick, active, evo_stage=evo_stage, cols=cols, art_rows=art_rows
     )
@@ -775,6 +781,11 @@ def arena_rgba(tick: int, active: bool, evo_stage: int = 0, cols: int = 96, art_
                 top_c, bot_c = (rt, gt, bt, 255), (0, 0, 0, 0)
             else:
                 top_c, bot_c = (0, 0, 0, 0), (rt, gt, bt, 255)
+            if sprites_only and ry < len(rows) - 3:
+                if (top_c[0], top_c[1], top_c[2]) in bg_cols and top_c[3] > 0:
+                    top_c = (0, 0, 0, 0)
+                if (bot_c[0], bot_c[1], bot_c[2]) in bg_cols and bot_c[3] > 0:
+                    bot_c = (0, 0, 0, 0)
             i0 = ((ry * 2) * w + x) * 4
             i1 = ((ry * 2 + 1) * w + x) * 4
             buf[i0 : i0 + 4] = bytes(top_c)
