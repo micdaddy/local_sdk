@@ -201,6 +201,23 @@ textarea{width:100%;background:#0d1117;color:var(--text);border:1px solid var(--
 #top-bar{border-radius:0!important;border-left:none!important;border-right:none!important;border-top:none!important;flex-wrap:wrap;height:auto;min-height:46px;padding:8px 16px}
 .g-fill{background:linear-gradient(90deg,#1c80ff,#00e0f8,#2af8ba)!important}
 button.on{background:linear-gradient(135deg,rgba(28,128,255,0.35),rgba(0,224,248,0.25))!important;border-color:#38daff!important;color:#eef8ff!important}
+
+:root{--bg:#121826;--panel:rgba(24,33,52,0.84);--border:rgba(110,168,255,0.24);--text:#f0f6fc;--dim:#9fb1c8;--accent:#58b4ff}
+body{background-color:#121826!important;color:#f0f6fc!important}
+#top-bar h1{font-size:13px!important;letter-spacing:.04em;opacity:.9}
+#kpi-pill-bar{margin-left:auto;justify-content:center}
+#runner-section{padding:16px!important;gap:10px!important}
+#runner-section .row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#kpi-section .stats,#stream-section .stats{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:10px;text-align:center}
+.stat{background:rgba(16,23,38,0.78)!important;border:1px solid rgba(110,168,255,0.22)!important;border-radius:8px!important;padding:10px 8px!important}
+.stat .v{font-size:18px!important;font-weight:700;color:#66c2ff!important}
+#recent-section,#catalog-section,#kpi-section{padding:14px!important;margin-top:12px!important}
+@media(max-width:768px){
+  .main-grid{padding:10px!important;gap:12px!important}
+  #runner-section .row{flex-direction:column;align-items:stretch}
+  #runner-section input,#runner-section select{width:100%!important;max-width:none!important}
+  #kpi-pill-bar{margin-left:0;width:100%;justify-content:space-between}
+}
 </style>
 </head>
 <body>
@@ -237,8 +254,10 @@ button.on{background:linear-gradient(135deg,rgba(28,128,255,0.35),rgba(0,224,248
     <table id="steps"><thead><tr><th>step</th><th>worker</th><th>model</th><th>ms</th><th>tok/s</th><th>prompt</th><th>compl</th><th>total</th><th>tools</th></tr></thead><tbody></tbody></table>
     <div id="events" style="margin-top:10px;flex:1;min-height:240px;background:rgba(6,10,18,0.86);border:1px solid rgba(88,166,255,0.22);border-radius:8px;padding:10px;overflow-y:auto;font-family:var(--mono);font-size:12px"></div>
     <div id="diff-container" style="margin-top:10px"></div>
-    <h3 style="margin:12px 0 6px;font-size:12px;color:var(--dim)">Live Router (:8080) Activity</h3>
-    <pre id="router-logs" style="margin:0;padding:8px;background:#0d1117;border:1px solid var(--border);border-radius:6px;font:11px var(--mono);max-height:130px;overflow:auto;color:var(--dim)"></pre>
+    <details style="margin-top:10px;padding:8px 10px;background:rgba(18,24,38,0.72);border:1px solid rgba(110,168,255,0.22);border-radius:8px">
+      <summary style="cursor:pointer;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);font-weight:600">Live Router (:8080) Activity Logs</summary>
+      <pre id="router-logs" style="margin:8px 0 0;padding:8px;background:rgba(12,17,28,0.9);border:1px solid rgba(110,168,255,0.18);border-radius:6px;font:11px var(--mono);max-height:120px;overflow:auto;color:#b6c6dc"></pre>
+    </details>
     <button id="clear-scope-btn" style="float:right;background:#21262d;color:var(--dim);border:1px solid var(--red);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:11px">Clear Scope</button>
   </div>
   <div id="rail" class="rail" style="grid-column:1;grid-row:1">
