@@ -101,7 +101,7 @@ function drawAnimSpr(name,fallback,cx,cy,gY,sz,flipX,vy,hit,spin,now,pose){
 }
 
 const PARADE_CAST=["pikachu","mario","sonic","link","kirby","megaman","cloud","samus","dk","luigi","peach","fox","yoshi","charmander","charizard","raichu"];
-const ALLY_POOL=[["MARIO","mario"],["SONIC","sonic"],["LINK","link"],["SAMUS","samus"],["KIRBY","kirby"],["DK","dk"],["MEGAMAN","megaman"],["CLOUD","cloud"],["LUIGI","luigi"],["PEACH","peach"],["FOX","fox"],["YOSHI","yoshi"]];
+const ALLY_POOL=[["MARIO","mario_atk"],["SONIC","sonic_atk"],["LINK","link_atk"],["SAMUS","samus_atk"],["KIRBY","kirby_atk"],["DK","dk_atk"],["MEGAMAN","megaman_atk"],["CLOUD","cloud_atk"],["LUIGI","luigi_atk"],["PEACH","peach_atk"],["FOX","fox_atk"],["YOSHI","yoshi_atk"]];
 let projs=[],sparks=[],allies=[],koBanners=[],t0=performance.now(),nextBeat=0,beat=0,nextAlly=0,allyCursor=0,koCount=0,paradeX=0;
 let F={L:{x:0,y:0,vx:0,vy:0,hit:0,hp:100,ko:0},R:{x:0,y:0,vx:0,vy:0,hit:0,hp:100,ko:0}};
 function bolt(x1,y1,x2,y2,col){ctx.save();ctx.strokeStyle=col;ctx.shadowColor=col;ctx.shadowBlur=12;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x1,y1);for(let i=1;i<7;i++){const f=i/7;ctx.lineTo(x1+(x2-x1)*f+(Math.random()-0.5)*16,y1+(y2-y1)*f+(Math.random()-0.5)*16);}ctx.lineTo(x2,y2);ctx.stroke();ctx.restore();}
