@@ -93,11 +93,18 @@ function loop(now){
     const cx=-40+(W*0.12+40)*walkIn*walkOut,cStep=Math.sin(now*0.014);
     const isShrek=cam.name==="PEACH"&&cPhase>0.45;
     drawSpr(isShrek?"SHREK":"C_"+cam.name,isShrek?SP.shrek:cam.grid,cx,groundY+4-Math.abs(cStep)*4,Math.max(3,px-1),false,cStep*0.07,1);
-    if(now-lastShot>1150){
-      lastShot=now;const rTurn=Math.floor(now/1150)%2===0;
-      if(rTurn)projs.push({kind:"fire",x:rx-px*9,y:groundY-px*8,vx:-290,vy:-12,r:10,ang:0});
-      else projs.push({kind:"bolt",x:lx+px*9,y:groundY-px*8,vx:310,vy:0,r:8,ang:0});
-      if(walkIn>0.95&&Math.random()<0.65)projs.push({kind:"cameo",x:cx+px*6,y:groundY-px*5,vx:260,vy:-95,r:7,ang:0});
+    const heatRate=Math.max(0.45,Math.min(2.6,(st.temp||45)/45));
+    if(Math.random()<dt*2.4*heatRate){
+      projs.push({kind:"heatsink",x:rx+(Math.random()-0.3)*px*10,y:groundY-px*11,vx:(Math.random()-0.6)*48,vy:-65-Math.random()*55*heatRate,r:6+Math.random()*4,ang:Math.random()*6,life:1.35});
+    }
+    if(now-lastShot>950){
+      lastShot=now;const rTurn=Math.floor(now/950)%2===0;
+      if(rTurn){
+        projs.push({kind:"fire",x:rx-px*10,y:groundY-px*8,vx:-260,vy:-28,r:12,ang:0});
+      }else{
+        projs.push({kind:"bolt",x:lx+px*10,y:groundY-px*8,vx:280,vy:0,r:8,ang:0});
+      }
+      if(walkIn>0.95&&Math.random()<0.7)projs.push({kind:"cameo",x:cx+px*6,y:groundY-px*5,vx:250,vy:-105,r:7,ang:0});
     }
     if(ducks.length<3&&Math.random()<dt*0.55)ducks.push({x:Math.random()<0.5?-40:W+40,y:H*(0.35+Math.random()*0.18),vx:(Math.random()<0.5?1:-1)*145,vy:0,state:"fly",t:0});
     ducks.forEach(d=>{
@@ -113,10 +120,17 @@ function loop(now){
   }
   projs.forEach(p=>{
     p.x+=p.vx*dt;p.y+=p.vy*dt;p.ang+=dt*14;
+    if(p.kind==="heatsink"){
+      p.life-=dt;p.r=Math.max(2,p.r-dt*2.4);
+      fireball(p.x,p.y,p.r,p.ang);
+      if(Math.random()<0.55)sparks.push({x:p.x,y:p.y,vx:(Math.random()-0.5)*35,vy:-30-Math.random()*25,r:2.8,a:0.85,col:"#fde047"});
+      if(p.life<=0)p.dead=true;
+      return;
+    }
     if(p.kind==="cameo"){p.vy+=260*dt;if(p.y>H*0.88){p.y=H*0.88;p.vy=-130;}}
     if(p.kind==="fire"||p.kind==="aa_fire"||p.kind==="cameo"){
       fireball(p.x,p.y,p.r,p.ang);
-      if(Math.random()<0.65)sparks.push({x:p.x,y:p.y,vx:(Math.random()-0.5)*55,vy:-25-Math.random()*35,r:3.5,a:0.9,col:"#fb923c"});
+      if(Math.random()<0.8)sparks.push({x:p.x+10,y:p.y+(Math.random()-0.5)*8,vx:40+Math.random()*45,vy:(Math.random()-0.5)*45,r:4,a:0.95,col:"#fb923c"});
     }else{bolt(p.x-26,p.y,p.x+16,p.y,"#38bdf8");bolt(p.x-18,p.y-4,p.x+12,p.y+4,"#fde047");}
     ducks.forEach(d=>{if(d.state==="fly"&&Math.hypot(p.x-d.x,p.y-d.y)<34){d.state="shot";p.dead=true;for(let k=0;k<12;k++)sparks.push({x:d.x,y:d.y,vx:(Math.random()-0.5)*160,vy:(Math.random()-0.5)*160,r:4,a:1,col:"#fde047"});}});
     if((p.kind==="fire"&&p.x<W*0.38)||(p.kind==="bolt"&&p.x>W*0.67)){p.dead=true;for(let k=0;k<10;k++)sparks.push({x:p.x,y:p.y,vx:(Math.random()-0.5)*150,vy:(Math.random()-0.5)*150,r:4,a:1,col:p.kind==="fire"?"#f97316":"#38bdf8"});}
