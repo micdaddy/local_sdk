@@ -230,7 +230,6 @@ def _build_forest(w: int, h: int, tick: int) -> list[list[str]]:
     ]
     sky_h = max(12, h - 22)
     for idx in range(2):
-        crng = random.Random(7919 + idx * 104729)
         shp = cloud_shapes[idx % len(cloud_shapes)]
         spd_div = 4 + idx * 2
         x_off = int(idx * (w * 0.54)) + 4
