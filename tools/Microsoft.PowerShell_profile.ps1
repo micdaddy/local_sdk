@@ -185,6 +185,7 @@ function _Find-SdkPython {
     if (-not $p) { $p = (Get-Command python -ErrorAction SilentlyContinue).Source }
     return $p
 }
+Add-Type @"
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

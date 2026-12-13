@@ -260,23 +260,37 @@ class ThinkingEqualizer:
         self._energy = min(1.0, self._energy + 0.28)
         self.label = mode
 
+    def _dock_layout(self) -> tuple[int, int]:
+        sz = shutil.get_terminal_size((80, 24))
+        cols, rows = max(40, sz.columns), max(12, sz.lines)
+        dock_top = max(5, rows - 7)
+        return cols, dock_top
+
+    def _dock_top(self) -> int:
+        return max(5, max(12, shutil.get_terminal_size((80, 24)).lines) - 7)
+
     def start(self) -> ThinkingEqualizer:
         global _ACTIVE
         with self._lock:
             _ACTIVE = self
             if sys.stdout.isatty() and (self._thread is None or not self._thread.is_alive()):
                 self._start, self._drawn, self._running = time.perf_counter(), 0, True
+                dt = self._dock_top()
+                sys.stdout.write(f"\x1b[?25l\x1b[1;{dt - 1}r\x1b[{dt - 1};1H")
+                sys.stdout.flush()
                 self._stop.clear()
                 self._thread = threading.Thread(target=self._run, daemon=True)
                 self._thread.start()
         return self
 
     def _clear(self) -> None:
-        if self._drawn > 0:
-            sys.stdout.write("\r\x1b[2K" + ("\x1b[1A\r\x1b[2K" * (self._drawn - 1)) + "\x1b[?25h")
-            self._drawn = 0
+        if sys.stdout.isatty() and self._drawn > 0:
+            dt = self._dock_top()
+            clr = "".join(f"\x1b[{dt + k};1H\x1b[2K" for k in range(8))
+            sys.stdout.write(f"\x1b[s{clr}\x1b[u\x1b[r\x1b[?25h")
         else:
             sys.stdout.write("\x1b[?25h")
+        self._drawn = 0
 
     def stop(self) -> None:
         global _ACTIVE
@@ -293,10 +307,8 @@ class ThinkingEqualizer:
             _save_est(self.label, el)
             if sys.stdout.isatty():
                 with self._lock:
-                    sys.stdout.write(
-                        "\r\x1b[2K" + ("\x1b[1A\r\x1b[2K" * max(0, self._drawn - 1)) + "\x1b[?25h"
-                    )
-                    self._drawn = 0
+                    dt = self._dock_top()
+                    clr = "".join(f"\x1b[{dt + k};1H\x1b[2K" for k in range(8))
                     tps = min(999.9, self._tokens / el)
                     st = (
                         f"S{self._cur_step}/{self._max_steps}"
@@ -304,15 +316,13 @@ class ThinkingEqualizer:
                         else "STEP"
                     )
                     trail = (
-                        f"\x1b[38;2;29;233;182m  \u2713\x1b[0m "
-                        f"\x1b[1;38;2;0;229;255m{self.label:<8}\x1b[0m "
-                        f"\x1b[90m|\x1b[0m "
-                        f"\x1b[37m{st:<6}\x1b[0m "
-                        f"\x1b[90m|\x1b[0m "
+                        f"\x1b[38;2;29;233;182m  \u2713\x1b[0m \x1b[1;38;2;0;229;255m{self.label:<8}\x1b[0m "
+                        f"\x1b[90m|\x1b[0m \x1b[37m{st:<6}\x1b[0m \x1b[90m|\x1b[0m "
                         f"\x1b[38;2;255;213;79m+{self._tokens:>4} tok\x1b[0m "
-                        f"\x1b[90m(total: {_SESSION_TOKENS:>5}) | {el:4.1f}s | {tps:5.1f} t/s\x1b[0m\n"  # noqa: E501
+                        f"\x1b[90m(total: {_SESSION_TOKENS:>5}) | {el:4.1f}s | {tps:5.1f} t/s\x1b[0m\n"
                     )
-                    sys.stdout.write(trail)
+                    sys.stdout.write(f"{clr}\x1b[1;{dt - 1}r\x1b[{dt - 1};1H{trail}\x1b[r\x1b[?25h")
+                    self._drawn = 0
                     sys.stdout.flush()
 
     def _step(self, t: float) -> str:
@@ -386,10 +396,8 @@ class ThinkingEqualizer:
                     rows[r_idx].append(f"{col}{HALF if sub == 1 else FULL}\x1b[0m")
                 elif lo < spk <= lo + 2:
                     rows[r_idx].append(f"\x1b[38;2;255;250;205m{CAP}\x1b[0m")
-                elif r_idx == 0:
-                    rows[r_idx].append(f"\x1b[38;2;40;55;75m{DOT}\x1b[0m")
                 else:
-                    rows[r_idx].append(" ")
+                    rows[r_idx].append(f"\x1b[38;2;40;55;75m{DOT}\x1b[0m")
         hdr = (
             f"  \x1b[1;38;2;0;229;255m{self.label:<8}\x1b[0m "
             f"\x1b[38;2;255;213;79m{pct:2d}%\x1b[0m "
@@ -410,8 +418,12 @@ class ThinkingEqualizer:
             with self._lock:
                 if self._stop.is_set() or not self._running:
                     break
-                prefix = "\x1b[?25l\r\x1b[6A" if self._drawn == 7 else "\x1b[?25l\r"
-                sys.stdout.write(prefix + fr)
-                self._drawn = 7
+                cols = max(40, shutil.get_terminal_size((80, 24)).columns)
+                dt = self._dock_top()
+                rule = f"\x1b[38;2;55;75;105m  {'\u2500' * max(20, cols - 4)}\x1b[0m"
+                lines = [rule] + fr.split("\n")
+                dock = "".join(f"\x1b[{dt + k};1H\x1b[2K{ln}" for k, ln in enumerate(lines[:8]))
+                sys.stdout.write(f"\x1b[?25l\x1b[s{dock}\x1b[u")
+                self._drawn = 8
                 sys.stdout.flush()
             self._stop.wait(self.interval)
