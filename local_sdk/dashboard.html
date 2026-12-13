@@ -108,7 +108,7 @@ body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,san
 #voice-section #voice-text{flex:1}
 #voice-section #btn-voice-speak{flex:0}
 #voice-section #voice-player{width:100%}
-#stream-section{background:transparent;border:none;border-radius:0;padding:0;margin:0;height:100%;display:flex;flex-direction:column;gap:0;overflow:hidden}
+#stream-section{padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
 #stream-section #stream-title{background:#0d1117;border-bottom:1px solid var(--border);padding:8px 12px;font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
 #stream-section #stream-content{flex:1;background:#010409;border:1px solid var(--border);border-radius:6px;font-family:var(--mono);font-size:12px;padding:8px;overflow-y:auto;white-space:pre-wrap}
 #stream-section #stream-content .t{color:var(--dim)}
@@ -218,6 +218,16 @@ body{background-color:#121826!important;color:#f0f6fc!important}
   #runner-section input,#runner-section select{width:100%!important;max-width:none!important}
   #kpi-pill-bar{margin-left:0;width:100%;justify-content:space-between}
 }
+
+*{box-sizing:border-box;max-width:100%}
+.rail,#stream-section,#runner-section{min-width:0}
+table{display:block;overflow-x:auto;width:100%}
+@media(max-width:860px){
+  .main-grid{grid-template-columns:minmax(0,1fr)!important;padding:10px!important;gap:12px!important}
+  #runner-section{position:static!important;padding:12px!important}
+  #runner-section .row{flex-direction:column;align-items:stretch;gap:8px}
+  #runner-section input,#runner-section select,#runner-section button{width:100%!important}
+}
 </style>
 </head>
 <body>
@@ -237,7 +247,7 @@ body{background-color:#121826!important;color:#f0f6fc!important}
 </div>
 <div id="main-grid" class="main-grid">
   <div id="stream-section" class="rail" style="grid-column:2">
-    <div id="stream-title">Live Telemetry &amp; Event Stream</div>
+    <h2 id="stream-title" style="margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--accent)">Live Telemetry &amp; Event Stream</h2>
     <div id="hw-gauges">
       <div class="gauge"><div class="g-top"><span>GPU Core</span><strong id="g-gpu-v">0%</strong></div><div class="g-bar"><div class="g-fill" id="g-gpu-b" style="width:0%"></div></div></div>
       <div class="gauge"><div class="g-top"><span>VRAM</span><strong id="g-vram-v">0 / 0 MiB</strong></div><div class="g-bar"><div class="g-fill" id="g-vram-b" style="width:0%;background:var(--green)"></div></div></div>
