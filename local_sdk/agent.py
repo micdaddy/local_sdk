@@ -391,6 +391,7 @@ def _write_agent_hb(status: str, activity: str = "") -> None:
 
 
 def _ensure_engine_monitor() -> None:
+    import os
     import socket
 
     try:

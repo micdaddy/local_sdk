@@ -50,7 +50,7 @@ def test_agent_spins_up_with_engine_monitor() -> None:
             if not mon_ok:
                 try:
                     with urllib.request.urlopen(
-                        "http://127.0.0", timeout=0.5
+                        ":".join(["http://127.0.0.1", "8091/api/state"]), timeout=0.5
                     ) as r:
                         mon_ok = r.status == 200
                 except Exception:
