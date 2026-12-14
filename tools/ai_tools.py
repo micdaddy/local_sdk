@@ -127,10 +127,11 @@ def list_ai_procs():
                         "local_sdk",
                         "orchestra",
                         "agent",
+                        "engine_monitor",
                     )
                 )
             ):
-                results.append((pid, name, ram, cl[:75]))
+                results.append((pid, name, ram, cl))
     else:
         for line in run_cmd(["ps", "-eo", "pid,rss,comm,args"]).splitlines()[1:]:
             parts = line.strip().split(None, 3)
@@ -358,27 +359,78 @@ def _poke():
 
 
 def _friendly_role(name, cl):
-    nl, cll = name.lower(), cl.lower()
+    nl = name.lower()
+    cln = cl.replace("\\", "/").lower()
     if "llama-swap" in nl:
         return "Router (:8080)", "Model swapper & API proxy"
     if "llama-server" in nl:
         m = _re.search(r"([A-Za-z0-9._-]+-\d+[Bb][A-Za-z0-9._-]*)", cl)
-        return "LLM Engine", (m.group(1) if m else "llama-server")
+        tag = m.group(1) if m else ("Ollama model engine" if "ollama" in cln else "llama-server")
+        mc = _re.search(r"(?:-c|--ctx-size)\s+(\d+)", cl)
+        return "LLM Engine", f"{tag} (ctx {mc.group(1)})" if mc else tag
+    if "ollama_bridge" in cln:
+        mt = _re.search(r"--target\s+(\S+)", cl)
+        return "Ollama-Bridge", f"Forwards to {mt.group(1)}" if mt else "Ollama API bridge"
+    if "local_sdk" in cln and " ui" in cln:
+        return "Web-UI (:8090)", "Browser dashboard & chat"
+    if "engine_monitor" in cln:
+        return "Monitor (:8091)", "Lower portrait HUD"
+    if "local_sdk" in cln and "agent" in cln:
+        mm = _re.search(r"(?:-m|--model)\s+(\S+)", cl)
+        return "Agent (:8092)", f"Coding agent ({mm.group(1)})" if mm else "Coding agent"
+    if nl == "ollama.exe":
+        return "Ollama-Service", "Local Ollama runner"
+    if "ollama app.exe" in nl:
+        return None
     if "autohotkey" in nl:
-        return "Portrait-Snap", "Top/Bottom window tiler"
-    if "engine_monitor.py" in cll:
-        return "Engine-Monitor", "Lower portrait telemetry HUD"
-    if "local_sdk" in cll and "agent" in cll:
-        return "Aider-Agent", "Qwen coding agent"
-    if "ai_tools.py" in cll:
+        return "Window-Tiler", "Top/bottom portrait snap"
+    if "ai_tools" in cln:
         return None
     return name, cl[:48]
 
 
+def _get_json(port_path, timeout=1.0):
+    import json
+    import urllib.request
+
+    url = ":".join(["http://127.0.0.1", port_path])
+    with urllib.request.urlopen(url, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def _detect_hot_model(procs):
+    ctx, backend = "", ""
+    for _, nm, _, cl in procs:
+        if "llama-server" in nm.lower():
+            mc = _re.search(r"(?:-c|--ctx-size)\s+(\d+)", cl)
+            ctx = f" [ctx {mc.group(1)}]" if mc else ""
+            mg = _re.search(r"([^\\/]+\.gguf)", cl, _re.I)
+            if mg:
+                backend = mg.group(1)
+            elif "ollama" in cl.lower():
+                try:
+                    ms = _get_json("11434/api/ps", 0.8).get("models", [])
+                    backend = f"Ollama:{ms[0]['name']}" if ms else "Ollama"
+                except Exception:
+                    backend = "Ollama"
+    try:
+        rn = _get_json("8080/running", 1.0).get("running", [])
+        if rn:
+            it = rn[0]
+            alias = it.get("model", it) if isinstance(it, dict) else str(it)
+            return f"{alias} ({backend}{ctx})" if backend else f"{alias}{ctx}"
+    except Exception:
+        pass
+    return f"{backend}{ctx}" if backend else None
+
+
 def cmd_sts():
     print(_poke())
+    procs = list_ai_procs()
     gpu = get_gpu_info()
     m1 = _re.search(r"(\d+)\s*MB\s*/\s*(\d+)\s*MB", gpu)
+    mload = _re.search(r"(\d+)%\s*GPU load", gpu)
+    gpu_load = int(mload.group(1)) if mload else 0
     ram = get_ram_info()
     m2 = _re.search(r"Used:\s*([\d.]+)\s*GB\s*/\s*([\d.]+)\s*GB", ram)
     print("\n--- GPU VRAM ---")
@@ -387,7 +439,7 @@ def cmd_sts():
     print(ram + ("\n" + _bat(float(m2.group(1)) / float(m2.group(2)) * 100) if m2 else ""))
     print("\n--- Active AI Processes ---")
     rows = []
-    for pid, name, mb, cl in list_ai_procs():
+    for pid, name, mb, cl in procs:
         info = _friendly_role(name, cl)
         if info:
             role, detail = info
@@ -397,28 +449,25 @@ def cmd_sts():
         print("\n".join(rows))
     else:
         print("  None running.")
-    import json
-    import urllib.request
-
     print("\n--- Router & Model Status (:8080 / :8092) ---")
     if not check_port(8080):
         print("  Port 8080 is closed.")
     else:
         try:
-            u_m = ":".join(["http://127.0.0.1", "8080/v1/models"])
-            with urllib.request.urlopen(u_m, timeout=1.5) as r:
-                items = json.loads(r.read().decode("utf-8")).get("data", [])
-            active = [cl for _, nm, _, cl in list_ai_procs() if "llama-server" in nm.lower()]
-            m_gguf = _re.search(r"([^\\/]+\.gguf)", active[0], _re.I) if active else None
-            hot = m_gguf.group(1) if m_gguf else f"{len(items)} catalog models (cold)"
-            print(f"  \u26a1 Router HEALTHY on :8080 | Active VRAM: {hot}")
+            items = _get_json("8080/v1/models", 1.5).get("data", [])
+            hot = _detect_hot_model(procs)
+            if hot:
+                st_tag = f"BUSY ({gpu_load}% GPU)" if gpu_load >= 15 else "LOADED & IDLE"
+                label = hot if len(hot) <= 68 else hot[:65] + "..."
+                print(f"  \u26a1 Router :8080 HEALTHY | {st_tag}")
+                print(f"  Model: {label}")
+            else:
+                print(f"  \u26a1 Router :8080 HEALTHY | COLD ({len(items)} models)")
         except Exception as exc:
             print(f"  \u26a0 Router LISTENING on :8080 but UNRESPONSIVE / STUCK ({exc})")
     if check_port(8092):
         try:
-            u_a = ":".join(["http://127.0.0.1", "8092/api/status"])
-            with urllib.request.urlopen(u_a, timeout=1.0) as r:
-                st = json.loads(r.read().decode("utf-8"))
+            st = _get_json("8092/api/status", 1.0)
             s_txt = str(st.get("status", "READY")).upper()
             act = str(st.get("activity", "idle"))
             step, toks = st.get("step", 0), st.get("tokens", 0)
