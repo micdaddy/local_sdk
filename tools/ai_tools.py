@@ -376,7 +376,7 @@ def _friendly_role(name, cl):
     if "engine_monitor" in cln:
         return "Monitor (:8091)", "Lower portrait HUD"
     if "local_sdk" in cln and "agent" in cln:
-        mm = _re.search(r"(?:-m|--model)\s+(\S+)", cl)
+        mm = _re.search(r"\bagent\b.*?(?:-m|--model)\s+(\S+)", cl)
         return "Agent (:8092)", f"Coding agent ({mm.group(1)})" if mm else "Coding agent"
     if nl == "ollama.exe":
         return "Ollama-Service", "Local Ollama runner"
