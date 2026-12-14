@@ -758,15 +758,9 @@ def arena_rgba(
     sprites_only: bool = True,
 ):
     rows, lbl, wins, cameo, assist = arena_rows(
-        tick, active, evo_stage=evo_stage, cols=cols, art_rows=art_rows
+        tick % 4096, active, evo_stage=evo_stage, cols=cols, art_rows=art_rows
     )
     bg_cols = {
-        (18, 68, 34),
-        (32, 108, 52),
-        (64, 152, 62),
-        (110, 72, 42),
-        (146, 100, 62),
-        (178, 132, 86),
         (48, 128, 252),
     }
     w = max(64, cols - 4)

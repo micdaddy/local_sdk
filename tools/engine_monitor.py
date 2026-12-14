@@ -40,6 +40,8 @@ STATE = {
     "prog": 0.0,
     "xp": 0,
     "flow": "IDLE :8080",
+    "agent": "none",
+    "last_tok_ts": 0.0,
     "model": "none",
     "logs": [],
 }
@@ -112,13 +114,20 @@ def _gpu_worker() -> None:
                 with LOCK:
                     STATE["working"] = busy
                     if busy:
-                        label = f"{st}: {act_txt}" if act_txt else st
-                        STATE["flow"] = f"AGENT {label} (:8092)"
-                        entry = f"[AGENT] {label}"
+                        label = f"{act_txt}" if act_txt else st
+                        STATE["agent"] = f"Aider-Agent (:8092) ? {label}"
+                        STATE["flow"] = f"Aider-Agent: {label}"
+                        entry = f"[Aider-Agent] {label}"
                         if not LOGS or LOGS[-1] != entry:
                             LOGS.append(entry)
                             STATE["xp"] += 1
                             STATE["logs"] = list(LOGS)
+                    else:
+                        STATE["agent"] = "Aider-Agent (:8092) ? READY"
+                        if time.time() - float(STATE.get("last_tok_ts", 0.0)) > 2.5:
+                            STATE["tok_s"] = 0.0
+                            STATE["prog"] = 0.0
+                            STATE["flow"] = f"8080 -> {STATE.get('model', 'ready')}" 
         except Exception:
             with LOCK:
                 STATE["working"] = False
@@ -144,6 +153,7 @@ def _sse_worker() -> None:
                                 LOGS.append("[DONE] Prompt 1.00")
                         elif m := RE_TPS.search(ln):
                             t = float(m.group(1))
+                            STATE["last_tok_ts"] = time.time()
                             STATE["tok_s"], STATE["xp"], STATE["peak"] = (
                                 t,
                                 STATE["xp"] + 1,
@@ -178,7 +188,8 @@ class Handler(BaseHTTPRequestHandler):
             _send(self, 200, "application/json", body)
         elif path == "/api/frame":
             with LOCK:
-                act = bool(STATE.get("working") or STATE.get("tok_s", 0) > 0.5)
+                recent = (time.time() - float(STATE.get("last_tok_ts", 0.0))) <= 2.5
+                act = bool(STATE.get("working") or recent)
                 evo = min(2, int(STATE.get("xp", 0)) // 4)
             w, h, raw, meta = arena_rgba(
                 int(time.time() * 14), act, evo_stage=evo, cols=96, art_rows=24
@@ -186,6 +197,7 @@ class Handler(BaseHTTPRequestHandler):
             h_b = json.dumps(meta).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(len(raw)))
             self.send_header("X-Meta", h_b.decode("utf-8"))
             self.end_headers()
             self.wfile.write(raw)

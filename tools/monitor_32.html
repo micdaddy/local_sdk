@@ -4,14 +4,15 @@
 const glC=document.getElementById("gl"),hudC=document.getElementById("hud");
 const gl=glC.getContext("webgl2",{alpha:true,antialias:true}),ctx=hudC.getContext("2d",{alpha:true});
 const offC=document.createElement("canvas"),offCtx=offC.getContext("2d");
-let W=0,H=0,DPR=1,bgImg=new Image(),bgVer=0,meta={label:"PIKACHU vs CHARMANDER",wins:[0,0],cameo:"MARIO",w:92,h:48};
-let st={gpu_util:0,vram_pct:0,vram_gb:"0.0/8.0GB",temp:0,power:0,tok_s:0,peak:60,prog:0,xp:0,flow:"IDLE :8080",model:"none",logs:[]};
+let W=0,H=0,DPR=1,bgImg=new Image(),bgVer=0,meta={label:"PIKACHU vs CHARMANDER",wins:[0,0],cameo:"",w:92,h:48};
+let st={gpu_util:0,vram_pct:0,vram_gb:"0.0/8.0GB",temp:0,power:0,tok_s:0,peak:60,prog:0,xp:0,working:false,agent:"IDLE",flow:"IDLE :8080",model:"none",logs:[]},busyS=false,busyF=false;
 function resize(){DPR=Math.min(devicePixelRatio||1,3);W=innerWidth;H=innerHeight;[glC,hudC].forEach(c=>{c.width=W*DPR;c.height=H*DPR;c.style.width=W+"px";c.style.height=H+"px";});if(gl)gl.viewport(0,0,W*DPR,H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);ctx.imageSmoothingEnabled=false;}
 addEventListener("resize",resize);resize();
 function pollBg(){const nxt=new Image();nxt.onload=()=>{bgImg=nxt;};nxt.src="/bg?t="+(++bgVer);}pollBg();setInterval(pollBg,25000);
-async function pollState(){try{const r=await fetch("/api/state");if(r.ok)st=Object.assign(st,await r.json());}catch(e){}}
+async function pollState(){if(busyS)return;busyS=true;try{const r=await fetch("/api/state");if(r.ok)st=Object.assign(st,await r.json());}catch(e){}finally{busyS=false;}}
 pollState();setInterval(pollState,700);
 async function pollFrame(){
+  if(busyF)return;busyF=true;
   try{
     const r=await fetch("/api/frame");
     if(r.ok){
@@ -20,7 +21,7 @@ async function pollFrame(){
       if(offC.width!==meta.w||offC.height!==meta.h){offC.width=meta.w;offC.height=meta.h;}
       offCtx.putImageData(new ImageData(buf,meta.w,meta.h),0,0);
     }
-  }catch(e){}
+  }catch(e){}finally{busyF=false;}
 }
 setInterval(pollFrame,70);pollFrame();
 function drawBar(x,y,w,h,pct,c1,c2,lbl,val){
@@ -47,8 +48,8 @@ function loop(now){
     ["VRAM",st.vram_pct/100,"#a855f7","#ec4899",st.vram_gb+" ("+st.vram_pct+"%)"],
     ["PROGRESS",st.prog,"#10b981","#34d399",Math.round(st.prog*100)+"% | XP "+st.xp],
     ["SPEED / PEAK",Math.min(1,st.tok_s/Math.max(1,st.peak)),"#f59e0b","#facc15",st.tok_s.toFixed(1)+" / "+st.peak.toFixed(0)+" t/s"],
-    ["MODEL FLOW",st.model!=="none"?1:0.2,"#06b6d4","#10b981",String(st.flow).slice(0,26)],
-    ["ARENA ("+meta.wins[0]+"-"+meta.wins[1]+")",((st.xp%4)+1)/4,"#f43f5e","#fb923c",meta.label+" + "+meta.cameo]
+    [st.working?"ACTIVE AGENT":"AGENT / ENGINE",st.working?1:0.25,st.working?"#f59e0b":"#06b6d4",st.working?"#facc15":"#10b981",String(st.working?st.agent:st.flow).slice(0,38)],
+    [(st.working?"BATTLE ":"FRENS ")+"("+meta.wins[0]+"-"+meta.wins[1]+")",st.working?1:((st.xp%4)+1)/4,st.working?"#f59e0b":"#10b981",st.working?"#facc15":"#38bdf8",meta.label]
   ];
   bars.forEach((b,i)=>{const cx=pad+(i%cols)*(cw+pad),cy=pad+Math.floor(i/cols)*(ch+8);drawBar(cx,cy,cw,ch,b[1],b[2],b[3],b[0],b[4]);});
   const topY=pad+Math.ceil(bars.length/cols)*(ch+8)+6;
