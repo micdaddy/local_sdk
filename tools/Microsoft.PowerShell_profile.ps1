@@ -168,7 +168,7 @@ function aider {
     $workDir = _Find-LocalSdk; if (-not $workDir) { $workDir = (Get-Location).Path }
     $allArgs = $extra + $args
     $escapedArgs = ($allArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ", "
-    $scriptBlock = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > $null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; & '$venvPy' -m aider @($escapedArgs)"
+    $scriptBlock = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 | Out-Null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; & '$venvPy' -m aider @($escapedArgs)"
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($scriptBlock))
 
     _Close-OldAgent; _Launch-PortraitWt -Title "Aider-Agent" -WorkDir $workDir -Command $scriptBlock
@@ -326,7 +326,7 @@ function aider {
     $workDir = _Find-LocalSdk; if (-not $workDir) { $workDir = (Get-Location).Path }
     $allArgs = $extra + $args
     $escapedArgs = ($allArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ", "
-    $scriptBlock = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 > $null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; & '$venvPy' -m aider @($escapedArgs)"
+    $scriptBlock = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 | Out-Null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; & '$venvPy' -m aider @($escapedArgs)"
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($scriptBlock))
 
     _Close-OldAgent; _Launch-PortraitWt -Title "Aider-Agent" -WorkDir $workDir -Command $scriptBlock
@@ -373,7 +373,7 @@ function Start-Router {
         $pyExe  = _Find-SdkPython
         $sdkDir = _Find-LocalSdk
         $monPy  = Join-Path $sdkDir 'tools\engine_monitor.py'
-        $monCmd = "`$Host.UI.RawUI.WindowTitle='Engine-Monitor'; chcp 65001 > `$null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; & '$pyExe' '$monPy'"
+        $monCmd = "`$Host.UI.RawUI.WindowTitle='Engine-Monitor'; chcp 65001 | Out-Null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; & '$pyExe' '$monPy'"
         if (-not (Get-Process -Name 'AutoHotkey*' -EA 0)) {
             $ahk = Join-Path ([Environment]::GetFolderPath('Startup')) 'SnapPowerShellAgentTop.ahk'
             if (Test-Path $ahk) { Start-Process $ahk; Start-Sleep -Milliseconds 300 }
