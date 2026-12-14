@@ -25,7 +25,11 @@ def read_clipboard() -> str:
         if sys.platform == "darwin":
             res = subprocess.run(["pbpaste"], capture_output=True, text=True, timeout=5)
             return res.stdout
-        for cmd in (["wl-paste", "-n"], ["xclip", "-o", "-selection", "clipboard"], ["xsel", "-ob"]):
+        for cmd in (
+            ["wl-paste", "-n"],
+            ["xclip", "-o", "-selection", "clipboard"],
+            ["xsel", "-ob"],
+        ):
             if shutil.which(cmd[0]):
                 res = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
                 return res.stdout
@@ -42,7 +46,12 @@ def write_clipboard(text: str) -> str:
     try:
         if os.name == "nt":
             res = subprocess.run(
-                ["powershell.exe", "-NoProfile", "-Command", "Set-Clipboard -Value ([Console]::In.ReadToEnd())"],
+                [
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-Command",
+                    "Set-Clipboard -Value ([Console]::In.ReadToEnd())",
+                ],
                 input=text,
                 capture_output=True,
                 text=True,
