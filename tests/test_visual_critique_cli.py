@@ -1,7 +1,12 @@
+﻿import sys
 from pathlib import Path
 from unittest.mock import patch
 
-from tools.visual_critique import DEFAULT_CRITIQUE_PROMPT, CritiqueReport, main
+ROOT = str(Path(__file__).resolve().parents[1])
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from tools.visual_critique import DEFAULT_CRITIQUE_PROMPT, CritiqueReport, main  # noqa: E402
 
 
 def test_main_resolves_relative_out_prefix() -> None:
