@@ -343,12 +343,12 @@ function qwen {
 
     Start-Router
 
-    $workDir = _Find-LocalSdk; if (-not $workDir) { $workDir = (Get-Location).Path }
+    $workDir = (Get-Location).Path
     $promptTxt = ($PromptArgs -join ' ')
     _Close-OldAgent
-    $agArgs = @('-m', 'local_sdk', 'agent', '--gui', '-m', 'qwen3.5-9b', '--port', '8092')
+    $agArgs = @('-m', 'local_sdk', 'agent', '--gui', '-m', 'qwen4', '--port', '8092')
     if (-not [string]::IsNullOrWhiteSpace($promptTxt)) { $agArgs += $promptTxt }
-    Start-Process -FilePath $pyExe -WorkingDirectory $workDir -ArgumentList $agArgs -WindowStyle Hidden
+    Start-Process -FilePath $pyExe -WorkingDirectory $workDir -ArgumentList $agArgs -WindowStyle Hidden; Start-Sleep -Milliseconds 600; Start-Process 'brave' '--app=http://127.0.0.1:8092'
 }
 
 function gemma {
@@ -366,11 +366,11 @@ function gemma {
 
     Start-Router
 
-    $workDir = _Find-LocalSdk; if (-not $workDir) { $workDir = (Get-Location).Path }
+    $workDir = (Get-Location).Path
     _Close-OldAgent
     $agArgs = @('-m', 'local_sdk', 'agent', '--gui', '-m', 'gemma4', '--port', '8092')
     if (-not [string]::IsNullOrWhiteSpace($argStr)) { $agArgs += $argStr }
-    Start-Process -FilePath $pyExe -WorkingDirectory $workDir -ArgumentList $agArgs -WindowStyle Hidden
+    Start-Process -FilePath $pyExe -WorkingDirectory $workDir -ArgumentList $agArgs -WindowStyle Hidden; Start-Sleep -Milliseconds 600; Start-Process 'brave' '--app=http://127.0.0.1:8092'
 }
 
 function refine {
@@ -390,7 +390,7 @@ function refine {
 
     Start-Router
 
-    $workDir = _Find-LocalSdk; if (-not $workDir) { $workDir = (Get-Location).Path }
+    $workDir = (Get-Location).Path
     $url = if ($RefineArgs -and $RefineArgs[0] -match '^https?://') { $RefineArgs[0] } else { 'http://127.0.0.1:8090' }
     $goal = if ($RefineArgs -and $RefineArgs[0] -match '^https?://') { ($RefineArgs | Select-Object -Skip 1) -join ' ' } else { $RefineArgs -join ' ' }
     $env:REFINE_URL = $url

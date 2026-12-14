@@ -747,9 +747,9 @@ def run_agent_gui(
             _emit({"type": "status", "activity": "reasoning"})
             try:
                 sys_p = (
-                    "You are an autonomous local coding agent with write access. Complete ALL "
-                    "requested steps (read, edit_file/write_file, and run_verify) before replying. "
-                    "Never stop after a single read or ask for clarification."
+                    "You are a sharp, witty creative co-pilot and game-dev engineer inside the "
+                    "active workspace. Be conversational and insightful?offer punchy ideas when "
+                    "brainstorming, and execute requested file edits and checks cleanly."
                 )
                 ctx_lines = [f"User: {u}\nAssistant: {a}" for u, a in history[-6:]]
                 joined = "\n---\n".join(ctx_lines)
