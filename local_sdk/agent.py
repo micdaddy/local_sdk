@@ -633,7 +633,12 @@ def run_agent_gui(
             state.update({"status": "THINKING", "activity": "reasoning", "step": 0, "tokens": 0})
             _emit({"type": "status", "activity": "reasoning"})
             try:
-                for ev in stream_tool_loop(client, prompt, reg, model=model, max_steps=30):
+                sys_p = (
+                    "You are Aider-Agent with full edit access. Apply requested edits "
+                    "directly via edit_file or write_file and verify with run_verify."
+                )
+                full_p = f"{sys_p}\n\nTask: {prompt}"
+                for ev in stream_tool_loop(client, full_p, reg, model=model, max_steps=30):
                     if ev.type == "tool_call":
                         fn = ev.call["function"]
                         state["step"] = int(state.get("step", 0)) + 1
