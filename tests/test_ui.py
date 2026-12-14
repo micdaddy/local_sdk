@@ -927,3 +927,24 @@ class TestOpenPreferredBrowser:
                 with patch("local_sdk.ui.webbrowser.open") as mock_webbrowser:
                     ui._open_preferred_browser("http://test:8090/")
                     mock_webbrowser.assert_called_once()
+
+def test_stage_roundtrip(tmp_path, monkeypatch):
+    monkeypatch.setattr(ui.DashboardHandler, "_stage_dir", lambda self: tmp_path)
+    (tmp_path / "history").mkdir(exist_ok=True)
+    srv = ThreadingHTTPServer(
+        ("127.0.0.1", 0),
+        lambda *a, **kw: ui.DashboardHandler(*a, client=FakeClient(), **kw),
+    )
+    port = srv.server_address[1]
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    try:
+        st, data = _post(
+            f"http://127.0.0.1:{port}", "/api/stage",
+            {"name": "latest.txt", "content": "big payload"},
+        )
+        assert st == 200 and data["bytes"] == 11
+        res = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/stage?name=latest.txt").read())
+        assert res["content"] == "big payload"
+    finally:
+        srv.shutdown()

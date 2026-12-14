@@ -834,7 +834,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
         ui_pid = os.getpid()
         root = str(Path(__file__).resolve().parent.parent)
-        self._send_json({"ok": True, "message": "Restarting Aider-Agent (:8092) & Engine-Monitor (:8091)"})
+        msg = "Restarting Aider-Agent (:8092) & Engine-Monitor (:8091)"
+        self._send_json({"ok": True, "message": msg})
 
         def _worker() -> None:
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(
@@ -842,10 +843,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
             )
             kill_cmd = (
                 f"Get-CimInstance Win32_Process -EA 0 | "
-                f"Where-Object {{ $_.ProcessId -ne {ui_pid} -and $_.CommandLine -notmatch 'local_sdk\s+ui' -and "
+                f"Where-Object {{ $_.ProcessId -ne {ui_pid} -and "
+                r"$_.CommandLine -notmatch 'local_sdk\s+ui' -and "
                 "($_.Name -eq 'aider.exe' -or "
-                "($_.Name -eq 'brave.exe' -and $_.CommandLine -match 'brave-hud-(monitor|agent)') -or "
-                "($_.Name -like 'python*' -and $_.CommandLine -match '(engine_monitor\.py|local_sdk\s+agent\s+--gui)')) } | "
+                "($_.Name -eq 'brave.exe' -and "
+                "$_.CommandLine -match 'brave-hud-(monitor|agent)') -or "
+                "($_.Name -like 'python*' -and "
+                r"$_.CommandLine -match '(engine_monitor\.py|local_sdk\s+agent\s+--gui)')) } | "
                 "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -EA 0 }"
             )
             subprocess.run(
@@ -868,7 +872,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 )
             time.sleep(0.25)
             subprocess.Popen(
-                [sys.executable, "-m", "local_sdk", "agent", "--gui", "-m", "qwen3.5-9b", "--port", "8092"],
+                [
+                    sys.executable, "-m", "local_sdk", "agent",
+                    "--gui", "-m", "qwen3.5-9b", "--port", "8092",
+                ],
                 cwd=root,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
@@ -1045,7 +1052,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
         name = Path(raw_name).name or "latest.txt"
         target = self._stage_dir() / name
         content = target.read_text(encoding="utf-8") if target.exists() else ""
-        self._send_json({"ok": True, "name": name, "content": content, "bytes": len(content.encode("utf-8"))})
+        raw_len = len(content.encode("utf-8"))
+        self._send_json({"ok": True, "name": name, "content": content, "bytes": raw_len})
 
     def _handle_stage_post(self) -> None:
         import datetime
