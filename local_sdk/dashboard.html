@@ -130,6 +130,8 @@ button:hover:not(:disabled){border-color:var(--border-hi)}button:disabled{opacit
       <div class="row" style="margin-top:8px">
         <button id="btn-run">Run</button>
         <button id="btn-stop" disabled>Stop</button>
+        <button id="btn-load-stage" type="button" title="Load _staging/latest.txt into prompt">Load Staged</button>
+        <button id="btn-save-stage" type="button" title="Save latest output to _staging/output.txt">Save Output</button>
         <button id="btn-restart-agents" type="button" title="Close existing agent/monitor windows and relaunch top/bottom portrait windows" style="border-color:rgba(250,204,21,0.55);color:#fde047">Restart Agents</button>
       </div>
     </div>
@@ -192,6 +194,26 @@ button:hover:not(:disabled){border-color:var(--border-hi)}button:disabled{opacit
     </div>
   </div>
 </div>
+<script>
+(()=>{const pr=$("prompt");
+$("btn-load-stage")?.addEventListener("click",async()=>{
+  const r=await(await fetch("/api/stage?name=latest.txt")).json();
+  if(r.ok){pr.value=r.content;log("info","Loaded "+r.bytes+"B from "+r.name);}
+});
+$("btn-save-stage")?.addEventListener("click",async()=>{
+  const out=($("log")?.innerText||pr.value||"").trim();
+  const r=await(await fetch("/api/stage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:"output.txt",content:out})})).json();
+  if(r.ok)log("info","Saved "+r.bytes+"B to "+r.name);
+});
+pr?.addEventListener("dragover",e=>{e.preventDefault();pr.style.borderColor="#58d5ff";});
+pr?.addEventListener("dragleave",()=>{pr.style.borderColor="";});
+pr?.addEventListener("drop",async e=>{
+  e.preventDefault();pr.style.borderColor="";
+  const f=e.dataTransfer?.files?.[0];if(!f)return;
+  pr.value=await f.text();log("info","Dropped "+f.name+" ("+pr.value.length+" chars)");
+});
+})();
+</script>
 </body>
 <script>
 const $=id=>document.getElementById(id);
