@@ -55,7 +55,7 @@ addEventListener("resize",rsEq);rsEq();
     eqX.save();eqX.translate(w-8,h-2-hop);eqX.scale(-1,1);
     eqX.drawImage(csp.im,fi*csp.fw,0,csp.fw,csp.fh,0,-dh,dw,dh);eqX.restore();
   }
-  const x0=56,x1=w-132,nb=eqBins.length,bw=Math.max(3,Math.floor((x1-x0)/nb)-2);
+  const x0=56,x1=w-146,nb=eqBins.length,bw=Math.max(3,Math.floor((x1-x0)/nb)-2);
   for(let i=0;i<nb;i++){
     const wave=0.5+0.5*Math.sin(t*(busy?0.014:0.004)+i*0.55)*Math.cos(t*0.007-i*0.3);
     const tgt=Math.min(1,(busy?0.22:0.06)+eqEnergy*wave*(1-Math.abs(i-nb*0.42)/(nb*0.85)));
@@ -65,9 +65,11 @@ addEventListener("resize",rsEq);rsEq();
     eqX.fillStyle=g;eqX.fillRect(bx,by,bw,bh);
     eqX.fillStyle="#ffffff";eqX.fillRect(bx,h-4-Math.round(eqPeaks[i]*(h-10))-2,bw,2);
   }
-  eqX.fillStyle="#cbd5e1";eqX.font="700 10px Consolas,monospace";eqX.textAlign="right";
-  eqX.fillText(stage.toUpperCase()+"/"+cStage.slice(0,4).toUpperCase(),w-56,16);
-  eqX.fillStyle="#38bdf8";eqX.fillText("STP "+eqStep+" ? "+eqToks+"t",w-56,34);
+  eqX.textAlign="right";
+  eqX.fillStyle="#94a3b8";eqX.font="600 10px 'Segoe UI',system-ui,sans-serif";
+  eqX.fillText("Step "+eqStep,w-58,21);
+  eqX.fillStyle="#38bdf8";eqX.font="700 11px 'Segoe UI',system-ui,sans-serif";
+  eqX.fillText(eqToks+" tok",w-58,39);
   requestAnimationFrame(eqLoop);
 })(0);
 
