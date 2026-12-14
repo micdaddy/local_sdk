@@ -666,7 +666,11 @@ def run_agent_gui(
                 for ev in stream_tool_loop(
                     client, full_p, reg, model=model, system=sys_p, max_steps=30
                 ):
-                    if ev.type == "tool_call":
+                    if ev.type == "reasoning":
+                        state["activity"] = "thinking"
+                        state["tokens"] = int(state.get("tokens", 0)) + 1
+                        _emit({"type": "reasoning", "delta": ev.delta})
+                    elif ev.type == "tool_call":
                         fn = ev.call["function"]
                         state["step"] = int(state.get("step", 0)) + 1
                         state["activity"] = f"tool: {fn['name']}"
