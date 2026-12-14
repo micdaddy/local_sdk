@@ -11,12 +11,12 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events
 .msg.assistant{align-self:flex-start;max-width:92%;background:rgba(12,12,14,.78);border:1px solid rgba(148,163,184,.25)}
 .msg.tool{font-family:Consolas,monospace;font-size:11.5px;color:#34d399;background:rgba(6,78,59,.32);border:1px solid rgba(52,211,153,.3)}
 .bar{display:flex;gap:8px;padding:8px;border-radius:12px;background:rgba(0,0,0,.62);border:1px solid rgba(148,163,184,.28)}
-input{flex:1;background:transparent;border:none;outline:none;color:#f8fafc;font-size:13px;padding:4px 6px}
+textarea#inp{flex:1;background:transparent;border:none;outline:none;color:#f8fafc;font-family:inherit;font-size:13px;padding:4px 6px;resize:none;min-height:26px;max-height:140px;line-height:1.4}
 button{background:linear-gradient(135deg,#38bdf8,#6366f1);color:#000000;font-weight:700;border:none;border-radius:8px;padding:7px 14px;cursor:pointer}
 </style></head><body><canvas id="gl"></canvas><div class="shell">
-<div class="hdr"><div><strong>Aider-Agent</strong> <span style="color:#94a3b8;font-size:12px">LOCAL_AI_SDK</span></div><div style="display:flex;gap:8px;align-items:center"><button id="cp-all" type="button" class="cp-btn" style="float:none;font-size:11px;padding:3px 9px">Copy Chat</button><span id="mdl" class="badge">qwen3.5</span><span id="stat" class="badge" style="color:#34d399;border-color:rgba(52,211,153,.4)">READY</span></div></div>
+<div class="hdr"><div><strong>Aider-Agent</strong> <span style="color:#94a3b8;font-size:12px">LOCAL_AI_SDK</span></div><div style="display:flex;gap:8px;align-items:center"><button id="cp-last" type="button" class="cp-btn" style="float:none;font-size:11px;padding:3px 9px">Copy Last</button><button id="cp-all" type="button" class="cp-btn" style="float:none;font-size:11px;padding:3px 9px">Copy Chat</button><span id="mdl" class="badge">qwen3.5</span><span id="stat" class="badge" style="color:#34d399;border-color:rgba(52,211,153,.4)">READY</span></div></div>
 <div id="feed" class="feed"><div class="msg assistant">Aider-Agent 32-bit RGBA + WebGL2 HUD online. Ready for local repo tasks.</div></div>
-<form id="frm" class="bar"><input id="inp" placeholder="Ask Aider-Agent or enter a coding task..." autocomplete="off"/><button type="submit">Send</button></form>
+<form id="frm" class="bar"><textarea id="inp" rows="1" placeholder="Ask Aider-Agent or paste code/logs (Enter=Send, Shift+Enter=Newline)..."></textarea><button id="paste-btn" type="button" class="cp-btn" style="float:none;padding:7px 10px;font-size:11px">Paste</button><button id="paste-run" type="button" class="cp-btn" style="float:none;padding:7px 10px;font-size:11px;border-color:rgba(56,189,248,.5);color:#7dd3fc">Paste &amp; Run</button><button type="submit">Send</button></form>
 </div><script>
 const c=document.getElementById("gl"),gl=c.getContext("webgl2",{alpha:true,antialias:true});
 function rs(){const d=Math.min(devicePixelRatio||1,3);c.width=innerWidth*d;c.height=innerHeight*d;if(gl)gl.viewport(0,0,c.width,c.height);}
@@ -33,6 +33,33 @@ async function copyStr(s,btn){
   }
   if(btn){const old=btn.textContent;btn.textContent="Copied!";setTimeout(()=>btn.textContent=old,1100);}
 }
+document.getElementById("cp-last").onclick=function(){
+  const msgs=[...feed.querySelectorAll(".msg.assistant .msg-body")];
+  if(msgs.length)copyStr(msgs[msgs.length-1].textContent,this);
+};
+async function pasteIntoInp(autoSend){
+  try{
+    const clip=await navigator.clipboard.readText();
+    if(clip){
+      inp.focus();
+      const s=inp.selectionStart??inp.value.length,e=inp.selectionEnd??inp.value.length;
+      inp.value=inp.value.slice(0,s)+clip+inp.value.slice(e);
+      inp.selectionStart=inp.selectionEnd=s+clip.length;
+      inp.dispatchEvent(new Event("input"));
+      if(autoSend&&inp.value.trim())document.getElementById("frm").requestSubmit();
+    }
+  }catch(err){inp.focus();}
+}
+document.getElementById("paste-btn").onclick=()=>pasteIntoInp(false);
+document.getElementById("paste-run").onclick=()=>pasteIntoInp(true);
+inp.addEventListener("input",()=>{inp.style.height="auto";inp.style.height=Math.min(140,inp.scrollHeight)+"px";});
+inp.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();document.getElementById("frm").requestSubmit();}});
+document.addEventListener("paste",e=>{if(document.activeElement!==inp){inp.focus();}});
+feed.addEventListener("dragover",e=>e.preventDefault());
+feed.addEventListener("drop",async e=>{
+  e.preventDefault();const f=e.dataTransfer?.files?.[0];
+  if(f){const t=await f.text();inp.value+=(inp.value?"\n":"")+t;inp.dispatchEvent(new Event("input"));inp.focus();}
+});
 document.getElementById("cp-all").onclick=function(){
   const all=[...feed.querySelectorAll(".msg-body")].map(n=>n.textContent).join("\n\n");
   copyStr(all,this);
@@ -43,7 +70,7 @@ document.addEventListener("keydown",e=>{
     const sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);
   }else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="c"){
     const sel=window.getSelection();
-    if(sel&&sel.toString().trim()){e.preventDefault();copyStr(sel.toString());}
+    if(sel&&sel.toString().trim()){e.preventDefault();copyStr(sel.toString());}else if(document.activeElement!==inp){const msgs=[...feed.querySelectorAll(".msg.assistant .msg-body")];if(msgs.length){e.preventDefault();copyStr(msgs[msgs.length-1].textContent,document.getElementById("cp-last"));}}
   }
 });
 function addMsg(cls,txt){
@@ -55,6 +82,6 @@ function addMsg(cls,txt){
 }
 async function sync(){try{const r=await fetch("/api/status");if(r.ok){const j=await r.json();if(j.model)mdl.textContent=j.model;if(j.status)stat.textContent=j.status;}}catch(e){}}
 let booted=false;async function boot(){try{const r=await fetch("/api/status");if(r.ok){const j=await r.json();if(j.model)mdl.textContent=j.model;if(j.status)stat.textContent=j.status;if(!booted&&j.initial_prompt){booted=true;inp.value=j.initial_prompt;document.getElementById("frm").requestSubmit();}}}catch(e){}}boot();setInterval(boot,2000);
-document.getElementById("frm").onsubmit=async e=>{e.preventDefault();const q=inp.value.trim();if(!q)return;inp.value="";addMsg("user",q);stat.textContent="THINKING";
+document.getElementById("frm").onsubmit=async e=>{e.preventDefault();const q=inp.value.trim();if(!q)return;inp.value="";inp.style.height="auto";addMsg("user",q);stat.textContent="THINKING";
 try{const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:q})});const j=await r.json();if(j.tools)j.tools.forEach(t=>addMsg("tool",t));addMsg("assistant",j.reply||j.error||"(done)");}catch(err){addMsg("assistant","Error: "+err);}stat.textContent="READY";};
 </script></body></html>

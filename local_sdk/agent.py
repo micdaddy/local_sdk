@@ -347,6 +347,9 @@ def build_workspace_registry(
     from local_sdk.voice import build_voice_tool
 
     tools.append(build_voice_tool())
+    from local_sdk.clipboard import build_clipboard_tools
+
+    tools.extend(build_clipboard_tools())
     if index_path is not None:
         from local_sdk.index import LocalIndex
 
