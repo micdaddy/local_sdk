@@ -742,7 +742,7 @@ def run_agent_gui(
     srv = ThreadingHTTPServer(("127.0.0.1", port), AgentHandler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{port}"
-    if not no_browser:
+    if not no_browser and os.environ.get("LOCAL_SDK_NO_BROWSER") != "1":
         cands = [
             r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
             r"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe",

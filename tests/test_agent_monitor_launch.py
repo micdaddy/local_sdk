@@ -24,7 +24,6 @@ def test_agent_spins_up_with_engine_monitor() -> None:
             "local_sdk",
             "agent",
             "--gui",
-            "--no-browser",
             "--port",
             str(ag_port),
         ],
