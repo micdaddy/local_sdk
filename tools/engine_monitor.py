@@ -172,6 +172,16 @@ def _gpu_worker() -> None:
                 with LOCK:
                     STATE["working"] = busy
                     if busy:
+                        tps = float(data.get("tps", 0.0) or 0.0)
+                        if tps > 0:
+                            STATE["tok_s"] = tps
+                            STATE["peak"] = max(float(STATE.get("peak", 60.0)), tps)
+                            STATE["last_tok_ts"] = time.time()
+                            spd_ln = f"[SPEED] {tps:5.1f} tok/s"
+                            if not LOGS or not LOGS[-1].startswith("[SPEED]"):
+                                LOGS.append(spd_ln)
+                            else:
+                                LOGS[-1] = spd_ln
                         label = _pretty_activity(act_txt or st)
                         STATE["agent"] = f"Aider-Agent (:8092) - {label}"
                         STATE["flow"] = label
