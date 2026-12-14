@@ -1,12 +1,12 @@
 <!doctype html><html><head><meta charset="utf-8"><title>Aider-Agent</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#000000;color:#f1f5f9;font-family:"Segoe UI",system-ui,sans-serif}
-canvas#gl{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
 .shell{position:relative;z-index:1;display:flex;flex-direction:column;height:100vh;padding:12px;gap:10px}
 .hdr{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-radius:12px;background:rgba(0,0,0,.55);border:1px solid rgba(148,163,184,.25)}
 .badge{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(56,189,248,.18);color:#38bdf8;border:1px solid rgba(56,189,248,.4)}
-.feed{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:transparent;border:1px solid rgba(148,163,184,.18)}
-.msg{padding:9px 12px;border-radius:10px;font-size:13px;line-height:1.45;white-space:pre-wrap;word-break:break-word;text-shadow:0 1px 3px #000}
+.feed{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:transparent;border:1px solid rgba(148,163,184,.18);user-select:text;-webkit-user-select:text;cursor:text}
+.msg{position:relative;padding:9px 12px;border-radius:10px;font-size:13px;line-height:1.45;white-space:pre-wrap;word-break:break-word;text-shadow:0 1px 3px #000;user-select:text;-webkit-user-select:text;cursor:text}.cp-btn{float:right;margin-left:8px;padding:2px 7px;font-size:10px;border-radius:6px;background:rgba(30,41,59,.85);color:#cbd5e1;border:1px solid rgba(148,163,184,.35);cursor:pointer}.cp-btn:hover{color:#fff;border-color:#38bdf8}
 .msg.user{align-self:flex-end;max-width:85%;background:rgba(59,130,246,.26);border:1px solid rgba(96,165,250,.45)}
 .msg.assistant{align-self:flex-start;max-width:92%;background:rgba(12,12,14,.78);border:1px solid rgba(148,163,184,.25)}
 .msg.tool{font-family:Consolas,monospace;font-size:11.5px;color:#34d399;background:rgba(6,78,59,.32);border:1px solid rgba(52,211,153,.3)}
@@ -14,7 +14,7 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;z-index:0}
 input{flex:1;background:transparent;border:none;outline:none;color:#f8fafc;font-size:13px;padding:4px 6px}
 button{background:linear-gradient(135deg,#38bdf8,#6366f1);color:#000000;font-weight:700;border:none;border-radius:8px;padding:7px 14px;cursor:pointer}
 </style></head><body><canvas id="gl"></canvas><div class="shell">
-<div class="hdr"><div><strong>Aider-Agent</strong> <span style="color:#94a3b8;font-size:12px">LOCAL_AI_SDK</span></div><div style="display:flex;gap:8px;align-items:center"><span id="mdl" class="badge">qwen3.5</span><span id="stat" class="badge" style="color:#34d399;border-color:rgba(52,211,153,.4)">READY</span></div></div>
+<div class="hdr"><div><strong>Aider-Agent</strong> <span style="color:#94a3b8;font-size:12px">LOCAL_AI_SDK</span></div><div style="display:flex;gap:8px;align-items:center"><button id="cp-all" type="button" class="cp-btn" style="float:none;font-size:11px;padding:3px 9px">Copy Chat</button><span id="mdl" class="badge">qwen3.5</span><span id="stat" class="badge" style="color:#34d399;border-color:rgba(52,211,153,.4)">READY</span></div></div>
 <div id="feed" class="feed"><div class="msg assistant">Aider-Agent 32-bit RGBA + WebGL2 HUD online. Ready for local repo tasks.</div></div>
 <form id="frm" class="bar"><input id="inp" placeholder="Ask Aider-Agent or enter a coding task..." autocomplete="off"/><button type="submit">Send</button></form>
 </div><script>
@@ -26,7 +26,33 @@ const ctx2=document.createElement("canvas");ctx2.style.cssText="position:fixed;i
 function rs2(){const d=Math.min(devicePixelRatio||1,3);ctx2.width=innerWidth*d;ctx2.height=innerHeight*d;x2.setTransform(d,0,0,d,0,0);}addEventListener("resize",rs2);rs2();
 (function loop(t){if(gl){gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);}x2.clearRect(0,0,innerWidth,innerHeight);if(bg.complete&&bg.naturalWidth){x2.save();x2.globalAlpha=0.88;x2.drawImage(bg,0,0,innerWidth,innerHeight);x2.restore();}x2.strokeStyle="rgba(56,189,248,0.06)";x2.lineWidth=1;const step=36,off=(t*0.015)%step;for(let y=off;y<innerHeight;y+=step){x2.beginPath();x2.moveTo(0,y);x2.lineTo(innerWidth,y);x2.stroke();}requestAnimationFrame(loop);})(0);
 const feed=document.getElementById("feed"),inp=document.getElementById("inp"),stat=document.getElementById("stat"),mdl=document.getElementById("mdl");
-function addMsg(cls,txt){const d=document.createElement("div");d.className="msg "+cls;d.textContent=txt;feed.appendChild(d);feed.scrollTop=feed.scrollHeight;return d;}
+async function copyStr(s,btn){
+  try{await navigator.clipboard.writeText(s);}catch(e){
+    const ta=document.createElement("textarea");ta.value=s;ta.style.position="fixed";ta.style.opacity="0";
+    document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();
+  }
+  if(btn){const old=btn.textContent;btn.textContent="Copied!";setTimeout(()=>btn.textContent=old,1100);}
+}
+document.getElementById("cp-all").onclick=function(){
+  const all=[...feed.querySelectorAll(".msg-body")].map(n=>n.textContent).join("\n\n");
+  copyStr(all,this);
+};
+document.addEventListener("keydown",e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="a"&&document.activeElement!==inp){
+    e.preventDefault();const r=document.createRange();r.selectNodeContents(feed);
+    const sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);
+  }else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="c"){
+    const sel=window.getSelection();
+    if(sel&&sel.toString().trim()){e.preventDefault();copyStr(sel.toString());}
+  }
+});
+function addMsg(cls,txt){
+  const d=document.createElement("div");d.className="msg "+cls;
+  const b=document.createElement("button");b.type="button";b.className="cp-btn";b.textContent="Copy";
+  b.onclick=()=>copyStr(txt,b);
+  const sp=document.createElement("span");sp.className="msg-body";sp.textContent=txt;
+  d.appendChild(b);d.appendChild(sp);feed.appendChild(d);feed.scrollTop=feed.scrollHeight;return d;
+}
 async function sync(){try{const r=await fetch("/api/status");if(r.ok){const j=await r.json();if(j.model)mdl.textContent=j.model;if(j.status)stat.textContent=j.status;}}catch(e){}}
 let booted=false;async function boot(){try{const r=await fetch("/api/status");if(r.ok){const j=await r.json();if(j.model)mdl.textContent=j.model;if(j.status)stat.textContent=j.status;if(!booted&&j.initial_prompt){booted=true;inp.value=j.initial_prompt;document.getElementById("frm").requestSubmit();}}}catch(e){}}boot();setInterval(boot,2000);
 document.getElementById("frm").onsubmit=async e=>{e.preventDefault();const q=inp.value.trim();if(!q)return;inp.value="";addMsg("user",q);stat.textContent="THINKING";
