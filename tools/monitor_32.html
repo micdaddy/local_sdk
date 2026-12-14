@@ -106,19 +106,25 @@ function loop(now){
   drawScenery(now,isBattle);
   const stg=Math.min(2,st.tok_s>45?2:(st.tok_s>15?1:(koCount%3)));
   const L_SPR=["pichu","pikachu","raichu"][stg],R_SPR=["charmander","charmeleon","charizard"][stg];
-  const modeLbl=isBattle?(["PICHU","PIKACHU","RAICHU"][stg]+" vs "+["CHARMANDER","CHARMELEON","CHARIZARD"][stg]+" | KOs: "+koCount):"PIKA PARADE (ALL FRIENDS)";
-  const pad=10,cols=W<760?2:3,cw=(W-pad*(cols+1))/cols,ch=38;
+  const pad=10,hdrH=28;
+  const mdlTxt=st.model==="none"?"COLD (:8080)":String(st.model).slice(0,24);
+  const modeLbl=isBattle?(["PICHU","PIKACHU","RAICHU"][stg]+" vs "+["CHARMANDER","CHARMELEON","CHARIZARD"][stg]+" ? KOs "+koCount):"IDLE PARADE";
+  ctx.fillStyle="rgba(15,23,42,0.78)";ctx.strokeStyle="rgba(148,163,184,0.32)";ctx.lineWidth=1;
+  ctx.beginPath();ctx.roundRect(pad,pad,W-pad*2,hdrH,8);ctx.fill();ctx.stroke();
+  ctx.textAlign="left";ctx.fillStyle="#38bdf8";ctx.font="700 11px 'Segoe UI',system-ui,sans-serif";
+  ctx.fillText("MODEL: "+mdlTxt,pad+10,pad+18);
+  ctx.textAlign="right";ctx.fillStyle=isBattle?"#fb7185":"#34d399";ctx.font="700 11px 'Segoe UI',system-ui,sans-serif";
+  ctx.fillText(modeLbl,W-pad-10,pad+18);
+
+  const yBars=pad+hdrH+8,cols=3,cw=(W-pad*(cols+1))/cols,ch=34;
   const bars=[
-    ["GPU CORE",st.gpu_util/100,"#38bdf8","#22d3ee",st.gpu_util+"% | "+st.temp+"C | "+st.power.toFixed(0)+"W"],
-    ["VRAM",st.vram_pct/100,"#a855f7","#ec4899",st.vram_gb+" ("+st.vram_pct+"%)"],
-    ["PROGRESS",st.prog,"#10b981","#34d399",Math.round(st.prog*100)+"% | XP "+st.xp],
-    ["SPEED / PEAK",Math.min(1,st.tok_s/Math.max(1,st.peak)),"#f59e0b","#facc15",st.tok_s.toFixed(1)+" / "+st.peak.toFixed(0)+" t/s"],
-    ["MODEL",st.model!=="none"?1:0.2,"#06b6d4","#10b981",String(st.model==="none"?"COLD (:8080)":st.model).slice(0,28)],
-    ["ARENA MODE",isBattle?1:0.45,isBattle?"#f43f5e":"#22c55e",isBattle?"#fb923c":"#34d399",modeLbl]
+    ["GPU",st.gpu_util/100,"#38bdf8","#22d3ee",st.gpu_util+"% ? "+st.temp+"?C"],
+    ["VRAM",st.vram_pct/100,"#a855f7","#ec4899",st.vram_gb.split("/")[0]+"/"+st.vram_gb.split("/")[1]],
+    ["SPEED",Math.min(1,st.tok_s/Math.max(1,st.peak)),"#f59e0b","#facc15",st.tok_s.toFixed(1)+" t/s"]
   ];
-  bars.forEach((b,i)=>{const cx=pad+(i%cols)*(cw+pad),cy=pad+Math.floor(i/cols)*(ch+8);drawBar(cx,cy,cw,ch,b[1],b[2],b[3],b[0],b[4]);});
-  const topY=pad+Math.ceil(bars.length/cols)*(ch+8)+6;
-  if(st.logs&&st.logs.length){ctx.fillStyle="#fde047";ctx.font="600 11px Consolas,monospace";ctx.textAlign="left";ctx.fillText(st.logs.slice(-2).join("   |   "),pad+4,topY+8);}
+  bars.forEach((b,i)=>{const cx=pad+i*(cw+pad);drawBar(cx,yBars,cw,ch,b[1],b[2],b[3],b[0],b[4]);});
+  const topY=yBars+ch+8;
+  if(isBattle&&st.logs&&st.logs.length){ctx.fillStyle="#fde047";ctx.font="600 10.5px Consolas,monospace";ctx.textAlign="left";ctx.fillText(String(st.logs[st.logs.length-1]).slice(0,Math.floor((W-28)/6.5)),pad+4,topY+8);}
 
   const sz=Math.max(92,Math.min(140,Math.floor(W/7.2))),groundY=H*0.84;
   if(!isBattle){
