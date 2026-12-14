@@ -397,12 +397,35 @@ def cmd_sts():
         print("\n".join(rows))
     else:
         print("  None running.")
-    print("\n--- Port 8080 Status ---")
-    print(
-        "  \u26a1 Router LISTENING on :8080\n"
-        if check_port(8080)
-        else "  Port 8080 is closed.\n"
-    )
+    import json
+    import urllib.request
+
+    print("\n--- Router & Model Status (:8080 / :8092) ---")
+    if not check_port(8080):
+        print("  Port 8080 is closed.")
+    else:
+        try:
+            u_m = ":".join(["http://127.0.0.1", "8080/v1/models"])
+            with urllib.request.urlopen(u_m, timeout=1.5) as r:
+                items = json.loads(r.read().decode("utf-8")).get("data", [])
+            active = [cl for _, nm, _, cl in list_ai_procs() if "llama-server" in nm.lower()]
+            m_gguf = _re.search(r"([^\\/]+\.gguf)", active[0], _re.I) if active else None
+            hot = m_gguf.group(1) if m_gguf else f"{len(items)} catalog models (cold)"
+            print(f"  \u26a1 Router HEALTHY on :8080 | Active VRAM: {hot}")
+        except Exception as exc:
+            print(f"  \u26a0 Router LISTENING on :8080 but UNRESPONSIVE / STUCK ({exc})")
+    if check_port(8092):
+        try:
+            u_a = ":".join(["http://127.0.0.1", "8092/api/status"])
+            with urllib.request.urlopen(u_a, timeout=1.0) as r:
+                st = json.loads(r.read().decode("utf-8"))
+            s_txt = str(st.get("status", "READY")).upper()
+            act = str(st.get("activity", "idle"))
+            step, toks = st.get("step", 0), st.get("tokens", 0)
+            print(f"  Aider-Agent (:8092): {s_txt} ({act}, step {step}, {toks} tok)")
+        except Exception:
+            print("  Aider-Agent (:8092): LISTENING (status timeout)")
+    print()
 
 
 if __name__ == "__main__":
