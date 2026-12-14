@@ -92,12 +92,20 @@ def resolve_node_env(webdev_root: Path) -> tuple[str, dict[str, str]]:
     return node_bin, env
 
 
+MOBILE_DEVICES: dict[str, tuple[int, int]] = {
+    "iphone-14": (390, 844),
+    "pixel-8": (412, 915),
+    "ipad-mini": (744, 1133),
+}
+
+
 def capture_screenshots(
     url: str,
     out_prefix: str | Path | None = None,
     *,
     webdev_root: str | Path | None = None,
     use_brave: bool = False,
+    device: str = "iphone-14",
     timeout: int = 45,
 ) -> ScreenshotResult:
     """Capture desktop (1440x900) and mobile (390x844) PNGs via Playwright."""
@@ -111,6 +119,8 @@ def capture_screenshots(
         prefix = Path(out_prefix)
         prefix.parent.mkdir(parents=True, exist_ok=True)
     cmd = [node_bin, str(script), url, str(prefix)]
+    if device:
+        cmd.extend(["--device", device])
     if use_brave or env.get("BRAVE_PATH"):
         cmd.append("--brave")
     proc = subprocess.run(
@@ -157,11 +167,12 @@ def critique_ui(
     out_prefix: str | Path | None = None,
     webdev_root: str | Path | None = None,
     use_brave: bool = False,
+    device: str = "iphone-14",
     client: Any = None,
 ) -> VisualCritiqueResult:
     """Screenshot a URL and run Gemma-4 vision critique over requested viewports."""
     shots = capture_screenshots(
-        url, out_prefix=out_prefix, webdev_root=webdev_root, use_brave=use_brave
+        url, out_prefix=out_prefix, webdev_root=webdev_root, use_brave=use_brave, device=device
     )
     sdk_client = client if client is not None else Client()
     active_model = resolve_vision_model(sdk_client, model)
@@ -171,7 +182,10 @@ def critique_ui(
         res = sdk_client.vision(f"[Desktop 1440x900] {prompt}", shots.desktop, model=active_model)
         desktop_notes = res.content
     if "mobile" in viewports:
-        res = sdk_client.vision(f"[Mobile 390x844] {prompt}", shots.mobile, model=active_model)
+        w, h = MOBILE_DEVICES.get(device, (390, 844))
+        res = sdk_client.vision(
+            f"[Mobile {device} {w}x{h} touch] {prompt}", shots.mobile, model=active_model
+        )
         mobile_notes = res.content
     return VisualCritiqueResult(
         url=url,
@@ -195,6 +209,7 @@ def build_visual_critique_tool(
         url: str,
         focus: str = "",
         viewport: str = "both",
+        device: str = "iphone-14",
     ) -> str:
         """Capture desktop/mobile Playwright screenshots of a URL and critique UI with Gemma 4.
 
@@ -211,6 +226,7 @@ def build_visual_critique_tool(
             model=model,
             viewports=vps,
             webdev_root=webdev_root,
+            device=device,
             client=client,
         )
         return json.dumps(asdict(report), indent=2)
@@ -224,11 +240,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--prompt", default=DEFAULT_CRITIQUE_PROMPT, help="Critique prompt")
     parser.add_argument("--model", default="gemma4", help="Vision model alias/name")
     parser.add_argument("--viewport", choices=("both", "desktop", "mobile"), default="both")
+    parser.add_argument("--device", choices=tuple(MOBILE_DEVICES), default="iphone-14")
     parser.add_argument("--out-prefix", default=None, help="Output PNG path prefix")
     parser.add_argument("--brave", action="store_true", help="Use Brave via BRAVE_PATH")
     parser.add_argument("--json", action="store_true", dest="as_json", help="Emit JSON output")
     args = parser.parse_args(argv)
-    if getattr(args, 'out_prefix', None):
+    if getattr(args, "out_prefix", None):
         args.out_prefix = str(Path(args.out_prefix).resolve())
 
     vps = ("desktop", "mobile") if args.viewport == "both" else (args.viewport,)
@@ -239,6 +256,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         viewports=vps,
         out_prefix=args.out_prefix,
         use_brave=args.brave,
+        device=args.device,
     )
     if args.as_json:
         print(json.dumps(asdict(report), indent=2))

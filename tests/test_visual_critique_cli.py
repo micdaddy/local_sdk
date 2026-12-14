@@ -1,4 +1,4 @@
-﻿import sys
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -23,4 +23,5 @@ def test_main_resolves_relative_out_prefix() -> None:
         viewports=("desktop", "mobile"),
         out_prefix=str(Path("tmp/rel_test").resolve()),
         use_brave=False,
+        device="iphone-14",
     )

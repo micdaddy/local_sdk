@@ -93,3 +93,23 @@ def test_critique_ui_and_tool_wrapper(tmp_path: Path) -> None:
     assert calls[0][2] == "gemma4"
     assert "d.png" in data["desktop_critique"]
     assert "m.png" in data["mobile_critique"]
+
+
+def test_capture_screenshots_passes_device_preset(tmp_path: Path) -> None:
+    root = _make_fake_webdev(tmp_path)
+    prefix = tmp_path / "shots" / "pixel"
+    fake_stdout = json.dumps(
+        {
+            "engine": "chromium",
+            "device": "pixel-8",
+            "desktop": f"{prefix}-desktop.png",
+            "mobile": f"{prefix}-mobile.png",
+        }
+    )
+    fake_proc = SimpleNamespace(stdout=f"{fake_stdout}\n", returncode=0)
+    with patch("subprocess.run", return_value=fake_proc) as mock_run:
+        vc.capture_screenshots(
+            "http://127.0.0.1:8090", out_prefix=prefix, webdev_root=root, device="pixel-8"
+        )
+    cmd = mock_run.call_args[0][0]
+    assert "--device" in cmd and "pixel-8" in cmd
