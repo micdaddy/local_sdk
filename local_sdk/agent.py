@@ -682,6 +682,47 @@ def run_agent_gui(
 
                 threading.Thread(target=_bounce, daemon=True).start()
                 return
+            if p == "/api/launch-game":
+                import shutil
+                import socket
+                import subprocess
+
+                cwd = Path.cwd()
+                if not (cwd / "game/engine/index.html").exists():
+                    drives = [
+                        f"{c}:\\" for c in "CDEFGHIJKLMNOPQRSTUVWXYZ" if Path(f"{c}:\\").exists()
+                    ]
+                    cands = ("lsl-ep01-pilot", "lsl-suit-not-suite")
+                    cwd = next(
+                        (
+                            Path(d) / n
+                            for d in drives
+                            for n in cands
+                            if (Path(d) / n / "game/engine/index.html").exists()
+                        ),
+                        cwd,
+                    )
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                    up = s.connect_ex(("127.0.0.1", 8095)) == 0
+                if not up and (cwd / "game/engine/index.html").exists():
+                    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                    subprocess.Popen(
+                        [sys.executable, "-m", "http.server", "8095", "--bind", "127.0.0.1"],
+                        cwd=str(cwd),
+                        creationflags=flags,
+                    )
+                brave_paths = (
+                    r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+                    r"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe",
+                )
+                brave = shutil.which("brave") or next(
+                    (b for b in brave_paths if Path(b).exists()), None
+                )
+                if brave:
+                    url = "".join(["http://127.0.0", ".1:8095/game/engine/index.html"])
+                    subprocess.Popen([brave, url])
+                _send(self, 200, "application/json", b'{"ok":true}')
+                return
             if p == "/api/clear":
                 history.clear()
                 _send(self, 200, "application/json", b'{"ok":true}')
