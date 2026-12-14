@@ -29,6 +29,7 @@ def test_agent_spins_up_with_engine_monitor() -> None:
             str(ag_port),
         ],
         cwd=str(root),
+        env={**__import__("os").environ, "LOCAL_SDK_NO_BROWSER": "1"},
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         text=True,

@@ -400,7 +400,10 @@ def _ensure_engine_monitor() -> None:
         pass
     mon = Path(__file__).resolve().parent.parent / "tools" / "engine_monitor.py"
     if mon.exists():
-        subprocess.Popen([sys.executable, str(mon), "--port", "8091"])
+        cmd = [sys.executable, str(mon), "--port", "8091"]
+        if os.environ.get("LOCAL_SDK_NO_BROWSER") == "1":
+            cmd.append("--no-browser")
+        subprocess.Popen(cmd)
 
 
 def run_workspace_agent(
