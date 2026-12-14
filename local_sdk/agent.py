@@ -377,6 +377,19 @@ def build_workspace_registry(
     return ToolRegistry(tools)
 
 
+def _write_agent_hb(status: str, activity: str = "") -> None:
+    import json
+    import os
+
+    try:
+        hb = Path.home() / ".local_sdk" / "agent_state.json"
+        hb.parent.mkdir(parents=True, exist_ok=True)
+        payload = {"pid": os.getpid(), "status": status, "activity": activity, "ts": time.time()}
+        hb.write_text(json.dumps(payload), encoding="utf-8")
+    except Exception:
+        pass
+
+
 def run_workspace_agent(
     prompt: str,
     *,
@@ -409,6 +422,7 @@ def run_workspace_agent(
     reset_session_tokens()
     run_t0 = time.perf_counter()
     _eq_step = 1
+    _write_agent_hb("WORKING", "reasoning")
     eq = ThinkingEqualizer("THINKING", step=_eq_step, max_steps=max_steps).start()
     final_chunks: list[str] = []
     try:
@@ -416,6 +430,7 @@ def run_workspace_agent(
             client, prompt, reg, model=model, max_steps=max_steps, system=sys_prompt
         ):
             if event.type == "reasoning":
+                _write_agent_hb("WORKING", "thinking")
                 eq.pulse(max(1, len(event.delta) // 4), mode="THINKING")
                 if show_reasoning:
                     eq.stop()
@@ -423,10 +438,12 @@ def run_workspace_agent(
             elif event.type == "tool_call":
                 eq.stop()
                 fn = event.call["function"]
+                _write_agent_hb("WORKING", f"tool: {fn['name']}")
                 print(f"\n[{model} -> {fn['name']}({fn['arguments']})]", flush=True)
                 _eq_step = min(max_steps, _eq_step + 1)
                 eq = ThinkingEqualizer("TOOL", step=_eq_step, max_steps=max_steps).start()
             elif event.type == "content":
+                _write_agent_hb("WORKING", "streaming")
                 eq.pulse(max(1, len(event.delta) // 4), mode="REPLY")
                 final_chunks.append(event.delta)
         eq.stop()
@@ -474,6 +491,7 @@ def run_workspace_agent(
                 sys.stdout.write(f"\x1b[{start_r + idx_r};1H\x1b[2K{r_str}\n")
             sys.stdout.flush()
     finally:
+        _write_agent_hb("READY", "idle")
         eq.stop()
 
 
@@ -652,6 +670,7 @@ def run_agent_gui(
                 self.wfile.flush()
 
             state.update({"status": "THINKING", "activity": "reasoning", "step": 0, "tokens": 0})
+            _write_agent_hb("WORKING", "reasoning")
             _emit({"type": "status", "activity": "reasoning"})
             try:
                 sys_p = (
@@ -685,6 +704,7 @@ def run_agent_gui(
             except Exception as exc:
                 _emit({"type": "error", "error": str(exc)})
             state.update({"status": "READY", "activity": "idle"})
+            _write_agent_hb("READY", "idle")
 
     srv = ThreadingHTTPServer(("127.0.0.1", port), AgentHandler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()

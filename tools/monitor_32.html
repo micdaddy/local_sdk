@@ -129,18 +129,39 @@ function loop(now){
   const sz=Math.max(92,Math.min(140,Math.floor(W/7.2))),groundY=H*0.84;
   if(!isBattle){
     projs=[];
-    const t=now*0.001,cast=["pikachu","charmander","mario","luigi","peach","yoshi","kirby","sonic","link"];
-    const span=W+160,base=(t*58)%span;
-    if(Math.random()<0.18)sparks.push({x:W*(0.12+Math.random()*0.76),y:groundY-sz*0.65,vx:(Math.random()-0.5)*28,vy:-35-Math.random()*35,c:["#fde047","#f472b6","#38bdf8","#34d399","#c084fc"][Math.floor(Math.random()*5)],life:1.1,max:1.1,sym:["?","?","?","?"][Math.floor(Math.random()*4)]});
-    cast.forEach((sp,i)=>{
-      const px=((base+i*(span/cast.length))%span)-80;
-      const wave=Math.sin(t*5.2-i*0.85),hop=Math.max(0,wave);
-      const py=groundY-Math.pow(hop,1.5)*sz*0.42;
-      const flipSpin=((Math.floor(t*0.75)+i)%6===0&&hop>0.65)?(hop-0.65)*18:0;
-      const actMode=(Math.floor(t*0.5)+i)%4;
-      drawAnimSpr(sp,"pikachu",px,py,groundY,sz*0.88,true,-hop*180,0,flipSpin,now+i*320,{phase:i*1.3,vx:95,atk:0,dance:actMode===1?1:0,eat:actMode===2?1:0});
+    const t=now*0.001,beat=t*3.2;
+    const crew=[
+      {sp:"mario",x:0.10,dir:true,act:"flip"},
+      {sp:"luigi",x:0.19,dir:true,act:"hop"},
+      {sp:"peach",x:0.28,dir:true,act:"sway"},
+      {sp:"pikachu",x:0.43,dir:true,act:"hi5L"},
+      {sp:"charmander",x:0.55,dir:false,act:"hi5R"},
+      {sp:"yoshi",x:0.67,dir:false,act:"hop"},
+      {sp:"kirby",x:0.76,dir:false,act:"flip"},
+      {sp:"sonic",x:0.84,dir:false,act:"dash"},
+      {sp:"link",x:0.91,dir:false,act:"sway"}
+    ];
+    crew.forEach((c,i)=>{
+      let px=W*c.x,py=groundY,flip=c.dir,vy=0,spin=0,vx=0;
+      const b=Math.max(0,Math.sin(beat-i*0.55));
+      if(c.act==="hi5L"||c.act==="hi5R"){
+        const sgn=c.act==="hi5L"?1:-1,jump=Math.max(0,Math.sin(t*2.1));
+        px+=sgn*jump*sz*0.22;py-=Math.pow(jump,1.3)*sz*0.42;vy=-jump*220;
+        if(jump>0.98&&Math.random()<0.25)burst(W*0.49,groundY-sz*0.45,"#fde047",8);
+      }else if(c.act==="flip"){
+        const cyc=(t*0.65+i*0.37)%1;
+        if(cyc<0.32){const u=cyc/0.32,arc=Math.sin(u*Math.PI);py-=arc*sz*0.58;vy=(u<0.5?-240:240);spin=(flip?1:-1)*u*Math.PI*2;}
+        else{py-=b*sz*0.14;vy=-b*90;}
+      }else if(c.act==="dash"){
+        const w=Math.sin(t*2.6);px+=w*sz*0.24;flip=w>0;vx=Math.cos(t*2.6)*130;py-=b*sz*0.16;
+      }else if(c.act==="hop"){
+        py-=Math.pow(b,1.4)*sz*0.28;vy=-b*160;flip=Math.sin(t*1.1+i)>0;
+      }else{
+        px+=Math.sin(t*2.4+i)*sz*0.07;py-=b*sz*0.15;flip=Math.sin(t*1.4+i)>0;
+      }
+      drawAnimSpr(c.sp,"pikachu",px,py,groundY,sz*0.86,flip,vy,0,spin,now+i*240,{phase:i*1.1,vx,atk:0});
     });
-    for(let i=sparks.length-1;i>=0;i--){const s=sparks[i];s.x+=s.vx*dt;s.y+=s.vy*dt;s.life-=dt;if(s.life<=0){sparks.splice(i,1);continue;}ctx.globalAlpha=Math.max(0,s.life/s.max);ctx.fillStyle=s.c;ctx.font="900 15px 'Segoe UI',sans-serif";ctx.fillText(s.sym,s.x,s.y);ctx.globalAlpha=1;}
+    for(let i=sparks.length-1;i>=0;i--){const sp=sparks[i];sp.x+=sp.vx*dt;sp.y+=sp.vy*dt;sp.vy+=180*dt;sp.a-=dt*1.4;if(sp.a<=0){sparks.splice(i,1);continue;}ctx.globalAlpha=Math.max(0,sp.a);ctx.fillStyle=sp.col;ctx.beginPath();ctx.arc(sp.x,sp.y,sp.r,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;}
     requestAnimationFrame(loop);return;
   }
   if(!F.L.x){F.L.x=W*0.36;F.L.y=groundY;F.R.x=W*0.70;F.R.y=groundY;}

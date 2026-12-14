@@ -14,6 +14,7 @@ import time
 import urllib.request
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
@@ -69,6 +70,51 @@ SPRITES_JSON = json.dumps(
         "shrek": PRINCESS_SHREK,
     }
 ).encode("utf-8")
+
+
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+
+        h = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)
+        if not h:
+            return False
+        ctypes.windll.kernel32.CloseHandle(h)
+        return True
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def _read_cli_agent_hb() -> tuple[bool, str]:
+    try:
+        hb = Path.home() / ".local_sdk" / "agent_state.json"
+        if not hb.exists():
+            return False, ""
+        d = json.loads(hb.read_text(encoding="utf-8"))
+        st = str(d.get("status", "READY")).upper()
+        fresh = (time.time() - float(d.get("ts", 0.0))) <= 30.0
+        if st not in ("READY", "IDLE", "") and fresh and _pid_alive(int(d.get("pid", 0))):
+            return True, str(d.get("activity", st))
+    except Exception:
+        pass
+    if os.name == "nt":
+        try:
+            out = subprocess.check_output(
+                ["tasklist", "/FI", "IMAGENAME eq python.exe", "/V", "/FO", "CSV"],
+                timeout=1.5,
+                stderr=subprocess.DEVNULL,
+                text=True,
+            )
+            if "Aider-Agent" in out:
+                return True, "Aider-Agent"
+        except Exception:
+            pass
+    return False, ""
 
 
 def _pretty_activity(raw: str) -> str:
@@ -143,12 +189,15 @@ def _gpu_worker() -> None:
                             STATE["prog"] = 0.0
                             STATE["flow"] = f"8080 -> {STATE.get('model', 'ready')}"
         except Exception:
+            hb_busy, hb_act = _read_cli_agent_hb()
             with LOCK:
-                recent = (time.time() - float(STATE.get("last_tok_ts", 0.0))) <= 3.5
-                gpu_busy = (
-                    STATE.get("model", "none") != "none" and int(STATE.get("gpu_util", 0)) >= 35
-                )
-                STATE["working"] = bool(recent or gpu_busy)
+                STATE["working"] = hb_busy
+                if hb_busy:
+                    lbl = _pretty_activity(hb_act or "WORKING")
+                    STATE["agent"] = f"Agent (CLI) - {lbl}"
+                    STATE["flow"] = lbl
+                else:
+                    STATE["agent"] = "Aider-Agent - READY"
         time.sleep(0.5)
 
 
