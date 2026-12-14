@@ -12,10 +12,10 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events
 .msg.tool{font-family:Consolas,monospace;font-size:11.5px;color:#34d399;background:rgba(6,78,59,.32);border:1px solid rgba(52,211,153,.3)}
 .msg.think{align-self:flex-start;max-width:94%;font-size:12.5px;line-height:1.45;color:#fde68a;background:rgba(30,27,75,.52);border:1px solid rgba(251,191,36,.32)}
 .bar{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;padding:8px;border-radius:12px;background:rgba(6,10,18,.84);backdrop-filter:blur(8px);border:1px solid rgba(148,163,184,.32)}
-textarea#inp{flex:1 1 100%;width:100%;background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.22);border-radius:8px;outline:none;color:#f8fafc;font-family:inherit;font-size:14px;padding:7px 9px;resize:none;min-height:46px;max-height:150px;line-height:1.4}
+textarea#inp{flex:1 1 100%;width:100%;background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.22);border-radius:8px;outline:none;color:#f8fafc;font-family:inherit;font-size:14px;padding:7px 9px;resize:none;min-height:54px;max-height:150px;line-height:1.4}
 button{background:linear-gradient(135deg,#38bdf8,#6366f1);color:#000000;font-weight:700;border:none;border-radius:8px;padding:7px 14px;cursor:pointer}
 </style></head><body><canvas id="gl"></canvas><div class="shell">
-<div class="hdr" style="flex-direction:column;align-items:stretch;gap:6px"><div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center"><div><strong>Aider-Agent</strong> <span style="color:#94a3b8;font-size:12px">LOCAL_AI_SDK</span></div><div style="display:flex;gap:6px;align-items:center"><button id="cp-last" type="button" class="cp-btn" style="float:none;font-size:11px;padding:3px 9px">Copy Last</button><button id="cp-all" type="button" class="cp-btn" style="float:none;font-size:11px;padding:3px 9px">Copy Chat</button><button id="rst-agents" type="button" class="cp-btn" title="Restart Aider-Agent (:8092) & Engine-Monitor (:8091)" style="float:none;font-size:11px;padding:3px 9px;border-color:rgba(250,204,21,.55);color:#fde047">Restart</button><span id="mdl" class="badge">qwen3.5</span><span id="stat" class="badge" style="color:#34d399;border-color:rgba(52,211,153,.4)">READY</span></div></div><canvas id="top-eq" style="width:100%;height:46px;display:block;border-radius:8px;background:rgba(2,6,14,.72);border:1px solid rgba(56,189,248,.22)"></canvas></div>
+<div class="hdr" style="flex-direction:column;align-items:stretch;gap:6px"><div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center"><div><strong>Aider-Agent</strong> <span style="color:#94a3b8;font-size:12px">LOCAL_AI_SDK</span></div><div style="display:flex;gap:6px;align-items:center"><button id="cp-last" type="button" class="cp-btn" style="float:none;font-size:11px;padding:3px 9px">Copy Last</button><button id="cp-all" type="button" class="cp-btn" style="float:none;font-size:11px;padding:3px 9px">Copy Chat</button><button id="rst-agents" type="button" class="cp-btn" title="Restart Aider-Agent (:8092) & Engine-Monitor (:8091)" style="float:none;font-size:11px;padding:3px 9px;border-color:rgba(250,204,21,.55);color:#fde047">Restart</button><span id="mdl" class="badge">qwen3.5</span><span id="stat" class="badge" style="color:#34d399;border-color:rgba(52,211,153,.4)">READY</span></div></div><canvas id="top-eq" style="width:100%;height:54px;display:block;border-radius:8px;background:rgba(2,6,14,.72);border:1px solid rgba(56,189,248,.22)"></canvas></div>
 <div id="feed" class="feed"><div class="msg assistant">Aider-Agent 32-bit RGBA + WebGL2 HUD online. Ready for local repo tasks.</div></div>
 <form id="frm" class="bar"><textarea id="inp" rows="2" placeholder="Ask Aider-Agent or paste code/logs (Enter=Send, Shift+Enter=Newline)..."></textarea><button id="paste-btn" type="button" class="cp-btn" style="float:none;padding:7px 10px;font-size:11px">Paste</button><button id="paste-run" type="button" class="cp-btn" style="float:none;padding:7px 10px;font-size:11px;border-color:rgba(56,189,248,.5);color:#7dd3fc">Paste &amp; Run</button><button type="submit">Send</button></form>
 </div><script>
@@ -27,15 +27,16 @@ const ctx2=document.createElement("canvas");ctx2.style.cssText="position:fixed;i
 function rs2(){const d=Math.min(devicePixelRatio||1,3);ctx2.width=innerWidth*d;ctx2.height=innerHeight*d;x2.setTransform(d,0,0,d,0,0);}addEventListener("resize",rs2);rs2();
 (function loop(t){if(gl){gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);}x2.clearRect(0,0,innerWidth,innerHeight);if(bg.complete&&bg.naturalWidth){x2.save();x2.globalAlpha=0.88;x2.drawImage(bg,0,0,innerWidth,innerHeight);x2.restore();}x2.strokeStyle="rgba(56,189,248,0.06)";x2.lineWidth=1;const step=36,off=(t*0.015)%step;for(let y=off;y<innerHeight;y+=step){x2.beginPath();x2.moveTo(0,y);x2.lineTo(innerWidth,y);x2.stroke();}requestAnimationFrame(loop);})(0);
 
+const feed=document.getElementById("feed"),inp=document.getElementById("inp"),stat=document.getElementById("stat"),mdl=document.getElementById("mdl");
 const eqC=document.getElementById("top-eq"),eqX=eqC.getContext("2d");
 const eqSprites={pichu:{im:new Image(),fw:44,fh:49,n:59},pikachu:{im:new Image(),fw:50,fh:46,n:58},raichu:{im:new Image(),fw:74,fh:73,n:85}};
 eqSprites.pichu.im.src="/sprite/pichu_strip.png";eqSprites.pikachu.im.src="/sprite/pikachu_strip.png";eqSprites.raichu.im.src="/sprite/raichu_strip.png";
 let eqEnergy=0.15,eqToks=0,eqStep=0,eqBins=new Float32Array(26),eqPeaks=new Float32Array(26);
 function pulseEq(v,tokInc=0){eqEnergy=Math.min(1,Math.max(eqEnergy,v));if(tokInc)eqToks+=tokInc;}
-function rsEq(){const d=Math.min(devicePixelRatio||1,3),w=eqC.clientWidth||360,h=46;eqC.width=w*d;eqC.height=h*d;eqX.setTransform(d,0,0,d,0,0);}
+function rsEq(){const d=Math.min(devicePixelRatio||1,3),w=eqC.clientWidth||360,h=54;eqC.width=w*d;eqC.height=h*d;eqX.setTransform(d,0,0,d,0,0);}
 addEventListener("resize",rsEq);rsEq();
 (function eqLoop(t){
-  const w=eqC.clientWidth||360,h=46,busy=stat.textContent!=="READY";
+  const w=eqC.clientWidth||360,h=54,busy=stat.textContent!=="READY";
   eqEnergy=Math.max(busy?0.35:0.08,eqEnergy*0.92);
   eqX.clearRect(0,0,w,h);
   const stage=eqToks>220?"raichu":(eqToks>40||eqStep>=2?"pikachu":"pichu"),sp=eqSprites[stage];
@@ -60,7 +61,6 @@ addEventListener("resize",rsEq);rsEq();
   requestAnimationFrame(eqLoop);
 })(0);
 
-const feed=document.getElementById("feed"),inp=document.getElementById("inp"),stat=document.getElementById("stat"),mdl=document.getElementById("mdl");
 async function copyStr(s,btn){
   try{await navigator.clipboard.writeText(s);}catch(e){
     const ta=document.createElement("textarea");ta.value=s;ta.style.position="fixed";ta.style.opacity="0";
