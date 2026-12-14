@@ -228,6 +228,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--brave", action="store_true", help="Use Brave via BRAVE_PATH")
     parser.add_argument("--json", action="store_true", dest="as_json", help="Emit JSON output")
     args = parser.parse_args(argv)
+    if getattr(args, 'out_prefix', None):
+        args.out_prefix = str(Path(args.out_prefix).resolve())
 
     vps = ("desktop", "mobile") if args.viewport == "both" else (args.viewport,)
     report = critique_ui(
