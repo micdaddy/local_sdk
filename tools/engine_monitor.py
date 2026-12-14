@@ -71,6 +71,13 @@ SPRITES_JSON = json.dumps(
 ).encode("utf-8")
 
 
+def _pretty_activity(raw: str) -> str:
+    clean = re.sub(r"\s+", " ", str(raw or "")).strip()
+    if not clean:
+        return "WORKING"
+    return clean[:42] + ("..." if len(clean) > 42 else "")
+
+
 def _gpu_worker() -> None:
     cmd = [
         "nvidia-smi",
@@ -137,7 +144,11 @@ def _gpu_worker() -> None:
                             STATE["flow"] = f"8080 -> {STATE.get('model', 'ready')}"
         except Exception:
             with LOCK:
-                STATE["working"] = False
+                recent = (time.time() - float(STATE.get("last_tok_ts", 0.0))) <= 3.5
+                gpu_busy = (
+                    STATE.get("model", "none") != "none" and int(STATE.get("gpu_util", 0)) >= 35
+                )
+                STATE["working"] = bool(recent or gpu_busy)
         time.sleep(0.5)
 
 

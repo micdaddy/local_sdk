@@ -94,3 +94,4 @@ Every UI, web dashboard, terminal HUD, or sprite/shader change **must** pass vis
 - **Stack Role:** `local_sdk` and `Start-Router` (`:8080`) act as the AI orchestration and inference backend; pair them with **Visual Studio Code** as the workbench.
 - **Preferred Frameworks:** Favor **React Native (Expo)**, **Flutter**, or **Progressive Web Apps (PWAs)** for fast iteration and single-codebase mobile delivery.
 - **VRAM & Compute Preservation:** Avoid running heavy Android emulators alongside local LLMs. Test on a **physical phone** (USB/Wi-Fi QR reload) or a mobile-sized **Brave** viewport to keep GPU VRAM free for inference.
+- **PowerShell Inline Python**: Always pipe multi-line Python snippets via stdin (`@' ... '@ | & $py -`) instead of `-c "..."` so PowerShell 5.1 never strips internal triple-quotes.
