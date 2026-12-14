@@ -749,6 +749,36 @@ _ANSI_PAIR = _re.compile(
 )
 
 
+def _scale2x_rgba(w: int, h: int, src: bytearray) -> tuple[int, int, bytearray]:
+    w2, h2 = w * 2, h * 2
+    dst = bytearray(w2 * h2 * 4)
+
+    def px(x: int, y: int) -> tuple[int, int, int, int]:
+        x = 0 if x < 0 else (w - 1 if x >= w else x)
+        y = 0 if y < 0 else (h - 1 if y >= h else y)
+        i = (y * w + x) * 4
+        return (src[i], src[i + 1], src[i + 2], src[i + 3])
+
+    for y in range(h):
+        for x in range(w):
+            p = px(x, y)
+            a, b, c, d = px(x, y - 1), px(x + 1, y), px(x - 1, y), px(x, y + 1)
+            e0 = c if (c == a and c != d and a != b) else p
+            e1 = b if (a == b and a != c and b != d) else p
+            e2 = c if (d == c and d != b and c != a) else p
+            e3 = b if (b == d and b != a and d != c) else p
+            for ox, oy, col in ((0, 0, e0), (1, 0, e1), (0, 1, e2), (1, 1, e3)):
+                r, g, bl, al = col
+                if al > 0:
+                    shade = 1.05 if oy == 0 else 0.94
+                    r = min(255, int(r * shade))
+                    g = min(255, int(g * shade))
+                    bl = min(255, int(bl * shade))
+                di = ((y * 2 + oy) * w2 + (x * 2 + ox)) * 4
+                dst[di : di + 4] = bytes((r, g, bl, al))
+    return w2, h2, dst
+
+
 def arena_rgba(
     tick: int,
     active: bool,
@@ -760,9 +790,7 @@ def arena_rgba(
     rows, lbl, wins, cameo, assist = arena_rows(
         tick % 4096, active, evo_stage=evo_stage, cols=cols, art_rows=art_rows
     )
-    bg_cols = {
-        (48, 128, 252),
-    }
+    bg_cols = {(48, 128, 252)}
     w = max(64, cols - 4)
     h = len(rows) * 2
     buf = bytearray(w * h * 4)
@@ -784,15 +812,31 @@ def arena_rgba(
                 top_c, bot_c = (rt, gt, bt, 255), (0, 0, 0, 0)
             else:
                 top_c, bot_c = (0, 0, 0, 0), (rt, gt, bt, 255)
-            if sprites_only and ry < len(rows) - 3:
-                if (top_c[0], top_c[1], top_c[2]) in bg_cols and top_c[3] > 0:
-                    top_c = (0, 0, 0, 0)
-                if (bot_c[0], bot_c[1], bot_c[2]) in bg_cols and bot_c[3] > 0:
-                    bot_c = (0, 0, 0, 0)
+            for idx_y, col in ((0, top_c), (1, bot_c)):
+                r, g, b, a = col
+                if a > 0:
+                    if sprites_only and ry < len(rows) - 3 and (r, g, b) in bg_cols:
+                        col = (0, 0, 0, 0)
+                    elif max(r, g, b) < 95 and (r, g, b) != (0, 0, 0) and ry < len(rows) - 4:
+                        # Convert dark pre-multiplied bloom halo into true 32-bit translucent glow
+                        peak = max(1, max(r, g, b))
+                        sc = 255.0 / peak
+                        col = (
+                            min(255, int(r * sc)),
+                            min(255, int(g * sc)),
+                            min(255, int(b * sc)),
+                            min(150, int(peak * 1.4)),
+                        )
+                if idx_y == 0:
+                    top_c = col
+                else:
+                    bot_c = col
             i0 = ((ry * 2) * w + x) * 4
             i1 = ((ry * 2 + 1) * w + x) * 4
             buf[i0 : i0 + 4] = bytes(top_c)
             buf[i1 : i1 + 4] = bytes(bot_c)
             x += 1
-    meta = {"label": lbl, "wins": list(wins), "cameo": cameo, "assist": assist, "w": w, "h": h}
-    return w, h, bytes(buf), meta
+    w1, h1, buf1 = _scale2x_rgba(w, h, buf)
+    w2, h2, buf2 = _scale2x_rgba(w1, h1, buf1)
+    meta = {"label": lbl, "wins": list(wins), "cameo": cameo, "assist": assist, "w": w2, "h": h2}
+    return w2, h2, bytes(buf2), meta
