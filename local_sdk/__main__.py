@@ -419,6 +419,63 @@ def _build_orchestrator(client: Client, args: argparse.Namespace) -> PlannerWork
     return PlannerWorkerOrchestrator(client, workers, planner_model=args.planner_model)
 
 
+def _port_open(port: int) -> bool:
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.2)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def _ensure_agent_stack(port: int = 8092, launch_gui: bool = True) -> None:
+    if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("LOCAL_SDK_NO_AUTOSTART"):
+        return
+    import shutil
+    import subprocess
+
+    sdk_root = Path(__file__).resolve().parents[1]
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    if not _port_open(8080):
+        drives = [f"{c}:\\" for c in "CDEFGHIJKLMNOPQRSTUVWXYZ" if Path(f"{c}:\\").exists()]
+        swap_rels = (
+            "_ENGINES/llama-swap/llama-swap.exe",
+            "_ENGINES/llama.cpp/llama-swap.exe",
+            "_TOOLS/llama-swap/llama-swap.exe",
+        )
+        swap = next(
+            (Path(d) / r for d in drives for r in swap_rels if (Path(d) / r).exists()), None
+        )
+        cfg_rel = "_MODELS/llm/llama-swap-orchestra.yaml"
+        cfg = next((Path(d) / cfg_rel for d in drives if (Path(d) / cfg_rel).exists()), None)
+        if swap and cfg:
+            subprocess.Popen(
+                [str(swap), "--config", str(cfg), "--listen", "127.0.0.1:8080"],
+                creationflags=flags,
+            )
+            time.sleep(0.6)
+    mon_py = sdk_root / "tools/engine_monitor.py"
+    if not _port_open(8091) and mon_py.exists():
+        subprocess.Popen(
+            [sys.executable, str(mon_py), "--port", "8091"],
+            cwd=str(sdk_root),
+            creationflags=flags,
+        )
+    if launch_gui and not _port_open(port):
+        subprocess.Popen(
+            [sys.executable, "-m", "local_sdk", "agent", "--gui", "--port", str(port)],
+            cwd=os.getcwd(),
+            creationflags=flags,
+        )
+        time.sleep(0.6)
+        brave_paths = (
+            r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+            r"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe",
+        )
+        brave = shutil.which("brave") or next((b for b in brave_paths if Path(b).exists()), None)
+        if brave:
+            subprocess.Popen([brave, f"--app=http://127.0.0.1:{port}"])
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     """Run the ``local_sdk`` CLI and return a process exit code."""
     args = _build_parser().parse_args(argv)
@@ -693,6 +750,10 @@ def main(argv: Optional[List[str]] = None) -> int:
                 return 1
 
         if args.command == "agent":
+            _ensure_agent_stack(
+                port=getattr(args, "port", 8092),
+                launch_gui=not getattr(args, "gui", False),
+            )
             if getattr(args, "gui", False):
                 from .agent import run_agent_gui
 
