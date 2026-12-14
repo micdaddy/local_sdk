@@ -1,62 +1,187 @@
 <!doctype html><html><head><meta charset="utf-8"><title>Engine-Monitor</title>
-<style>html,body{margin:0;padding:0;overflow:hidden;background:#000000;}canvas{position:fixed;inset:0;display:block;image-rendering:pixelated;}</style>
-</head><body><canvas id="gl"></canvas><canvas id="hud"></canvas><script>
-const glC=document.getElementById("gl"),hudC=document.getElementById("hud");
-const gl=glC.getContext("webgl2",{alpha:true,antialias:true}),ctx=hudC.getContext("2d",{alpha:true});
-const offC=document.createElement("canvas"),offCtx=offC.getContext("2d");
-let W=0,H=0,DPR=1,bgImg=new Image(),bgVer=0,meta={label:"PIKACHU vs CHARMANDER",wins:[0,0],cameo:"",w:92,h:48};
-let st={gpu_util:0,vram_pct:0,vram_gb:"0.0/8.0GB",temp:0,power:0,tok_s:0,peak:60,prog:0,xp:0,working:false,agent:"IDLE",flow:"IDLE :8080",model:"none",logs:[]},busyS=false,busyF=false;
-function resize(){DPR=Math.min(devicePixelRatio||1,3);W=innerWidth;H=innerHeight;[glC,hudC].forEach(c=>{c.width=W*DPR;c.height=H*DPR;c.style.width=W+"px";c.style.height=H+"px";});if(gl)gl.viewport(0,0,W*DPR,H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);ctx.imageSmoothingEnabled=false;}
+<style>html,body{margin:0;padding:0;overflow:hidden;background:#0f172a;}canvas{position:fixed;inset:0;display:block;}</style>
+</head><body><canvas id="hud"></canvas><script>
+const C=document.getElementById("hud"),ctx=C.getContext("2d");
+let W=0,H=0,DPR=1,bgImg=new Image(),bgVer=0,IMGS=new Map(),STRIPS=new Map(),MANI={};
+let st={working:false,gpu_util:0,vram_pct:0,vram_gb:"0.0/8.0GB",temp:0,power:0,tok_s:0,peak:60,prog:0,xp:0,flow:"IDLE :8080",model:"none",logs:[]};
+function resize(){DPR=Math.min(devicePixelRatio||1,3);W=innerWidth;H=innerHeight;C.width=W*DPR;C.height=H*DPR;C.style.width=W+"px";C.style.height=H+"px";ctx.setTransform(DPR,0,0,DPR,0,0);}
 addEventListener("resize",resize);resize();
-function pollBg(){const nxt=new Image();nxt.onload=()=>{bgImg=nxt;};nxt.src="/bg?t="+(++bgVer);}pollBg();setInterval(pollBg,25000);
-async function pollState(){if(busyS)return;busyS=true;try{const r=await fetch("/api/state");if(r.ok)st=Object.assign(st,await r.json());}catch(e){}finally{busyS=false;}}
-pollState();setInterval(pollState,700);
-async function pollFrame(){
-  if(busyF)return;busyF=true;
-  try{
-    const r=await fetch("/api/frame");
-    if(r.ok){
-      const m=r.headers.get("X-Meta");if(m)meta=JSON.parse(m);
-      const buf=new Uint8ClampedArray(await r.arrayBuffer());
-      if(offC.width!==meta.w||offC.height!==meta.h){offC.width=meta.w;offC.height=meta.h;}
-      offCtx.putImageData(new ImageData(buf,meta.w,meta.h),0,0);
-    }
-  }catch(e){}finally{busyF=false;}
+function pollBg(){const n=new Image();n.onload=()=>{bgImg=n;};n.src="/bg?t="+(++bgVer);}pollBg();setInterval(pollBg,25000);
+async function pollState(){try{const r=await fetch("/api/state");if(r.ok)st=Object.assign(st,await r.json());}catch(e){}}
+pollState();setInterval(pollState,600);
+function spr(name){if(IMGS.has(name))return IMGS.get(name);const im=new Image();im.src="/sprite/"+name+".png";IMGS.set(name,im);return im;}
+MANI={
+  pichu:{file:"pichu_strip.png",frames:59,fw:44,fh:49},
+  pikachu:{file:"pikachu_strip.png",frames:58,fw:50,fh:46},
+  raichu:{file:"raichu_strip.png",frames:85,fw:74,fh:73},
+  charmander:{file:"charmander_strip.png",frames:55,fw:41,fh:42},
+  charmeleon:{file:"charmeleon_strip.png",frames:45,fw:69,fh:56},
+  charizard:{file:"charizard_strip.png",frames:72,fw:87,fh:89},
+  lucario:{file:"lucario_strip.png",frames:108,fw:47,fh:63},
+  greninja:{file:"greninja_strip.png",frames:12,fw:91,fh:72},
+  mewtwo:{file:"mewtwo_strip.png",frames:69,fw:90,fh:69},
+  blastoise:{file:"blastoise_strip.png",frames:124,fw:70,fh:66},
+  venusaur:{file:"venusaur_strip.png",frames:100,fw:86,fh:71},
+  gengar:{file:"gengar_strip.png",frames:42,fw:74,fh:63},
+  snorlax:{file:"snorlax_strip.png",frames:90,fw:74,fh:75},
+  jigglypuff:{file:"jigglypuff_strip.png",frames:61,fw:47,fh:46}
+};
+Object.keys(MANI).forEach(k=>{const im=new Image();im.src="/sprite/"+MANI[k].file;STRIPS.set(k,im);});
+["pichu","pikachu","raichu","charmander","charmeleon","charizard","mario","luigi","link","samus","kirby","dk","sonic","megaman","cloud","peach","fox","yoshi","lucario","greninja","mewtwo","blastoise","venusaur","gengar","snorlax","jigglypuff"].forEach(spr);
+function drawScenery(now,isBattle){
+  ctx.fillStyle="#0f172a";ctx.fillRect(0,0,W,H);
+  if(bgImg.complete&&bgImg.naturalWidth>0){ctx.drawImage(bgImg,0,0,W,H);}
 }
-setInterval(pollFrame,70);pollFrame();
 function drawBar(x,y,w,h,pct,c1,c2,lbl,val){
-  ctx.fillStyle="rgba(0,0,0,0.76)";ctx.strokeStyle="rgba(161,161,170,0.34)";ctx.lineWidth=1;
+  ctx.fillStyle="rgba(15,23,42,0.72)";ctx.strokeStyle="rgba(226,232,240,0.32)";ctx.lineWidth=1;
   ctx.beginPath();ctx.roundRect(x,y,w,h,8);ctx.fill();ctx.stroke();
-  ctx.fillStyle="#a1a1aa";ctx.font="700 10px Segoe UI,sans-serif";ctx.textAlign="left";ctx.fillText(lbl,x+10,y+15);
-  ctx.fillStyle="#fafafa";ctx.textAlign="right";ctx.fillText(val,x+w-10,y+15);
+  ctx.fillStyle="#cbd5e1";ctx.font="700 10px Segoe UI,sans-serif";ctx.textAlign="left";ctx.fillText(lbl,x+10,y+15);
+  ctx.fillStyle="#ffffff";ctx.textAlign="right";ctx.fillText(val,x+w-10,y+15);
   const bx=x+10,by=y+22,bw=w-20,bh=10,cl=Math.max(0,Math.min(1,pct));
-  ctx.fillStyle="rgba(24,24,27,0.9)";ctx.fillRect(bx,by,bw,bh);
+  ctx.fillStyle="rgba(15,23,42,0.9)";ctx.fillRect(bx,by,bw,bh);
   const g=ctx.createLinearGradient(bx,by,bx+bw,by);g.addColorStop(0,c1);g.addColorStop(1,c2);
   ctx.fillStyle=g;ctx.fillRect(bx,by,Math.round(bw*cl),bh);
 }
-function loop(now){
-  if(gl){gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);}
-  ctx.clearRect(0,0,W,H);
-  if(bgImg.complete&&bgImg.naturalWidth){
-    const iw=bgImg.naturalWidth,ih=bgImg.naturalHeight,sc=Math.max(W/iw,H/ih),dw=iw*sc,dh=ih*sc;
-    ctx.save();ctx.globalAlpha=1;ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
-    ctx.drawImage(bgImg,(W-dw)/2,(H-dh)/2,dw,dh);ctx.restore();
+function drawAnimSpr(name,fallback,cx,cy,gY,sz,flipX,vy,hit,spin,now,pose){
+  pose=pose||{};
+  const meta=MANI[name],stIm=meta?STRIPS.get(name):null;
+  const air=Math.max(0,gY-cy),ph=pose.phase||0,vx=pose.vx||0,atk=pose.atk||0;
+  // Smooth 60fps sub-pixel breathing & velocity squash-stretch ? zero body slicing, zero side-to-side wobble!
+  const breath=1+Math.sin(now*0.003+ph)*0.012;
+  const sx=vy<-60?0.92:(air<2&&Math.abs(vy)>20?1.08:breath);
+  const sy=2-sx;
+  const lean=spin?spin:(Math.max(-0.14,Math.min(0.14,vx*0.00045))+(atk*(flipX?0.12:-0.12)));
+  const hr=Math.max(0.38,1-air/240);
+  ctx.save();ctx.fillStyle="rgba(0,0,0,0.42)";ctx.beginPath();ctx.ellipse(cx,gY+sz*0.42,sz*0.30*hr*sx,5*hr,0,0,Math.PI*2);ctx.fill();ctx.restore();
+  ctx.save();
+  ctx.translate(cx,cy+sz*0.42);
+  if(spin){ctx.translate(0,-sz*0.46);ctx.rotate(spin);ctx.translate(0,sz*0.46);}
+  else if(Math.abs(lean)>0.002){ctx.rotate(lean);}
+  ctx.scale((flipX?-1:1)*sx,sy);
+  ctx.imageSmoothingEnabled=true;
+  ctx.imageSmoothingQuality="high";
+  if(stIm&&stIm.complete&&stIm.naturalWidth&&meta){
+    const fi=Math.floor(now/95)%meta.frames;
+    const sc=Math.min((sz*1.12)/Math.max(1,meta.fw),(sz*1.12)/Math.max(1,meta.fh));
+    const dw=meta.fw*sc,dh=meta.fh*sc;
+    ctx.drawImage(stIm,fi*meta.fw,0,meta.fw,meta.fh,-dw/2,-dh,dw,dh);
+  }else{
+    let im=spr(name);if(!im.complete||!im.naturalWidth)im=spr(fallback);
+    if(im.complete&&im.naturalWidth){
+      const sc=Math.min((sz*1.08)/Math.max(1,im.naturalWidth),(sz*1.08)/Math.max(1,im.naturalHeight));
+      const dw=im.naturalWidth*sc,dh=im.naturalHeight*sc;
+      ctx.drawImage(im,-dw/2,-dh,dw,dh);
+    }
   }
+  if(hit>0){ctx.globalCompositeOperation="lighter";ctx.fillStyle="rgba(255,245,190,"+Math.min(0.65,hit)+")";ctx.beginPath();ctx.arc(0,-sz*0.45,sz*0.42,0,Math.PI*2);ctx.fill();}
+  ctx.restore();
+}
+
+const PARADE_CAST=["pikachu","mario","sonic","link","kirby","megaman","cloud","samus","dk","luigi","peach","fox","yoshi","charmander","charizard","raichu"];
+const ALLY_POOL=[["MARIO","mario_atk"],["SONIC","sonic_atk"],["LINK","link_atk"],["SAMUS","samus_atk"],["KIRBY","kirby_atk"],["DK","dk_atk"],["MEGAMAN","megaman_atk"],["CLOUD","cloud_atk"],["LUIGI","luigi_atk"],["PEACH","peach_atk"],["FOX","fox_atk"],["YOSHI","yoshi_atk"]];
+let projs=[],sparks=[],allies=[],koBanners=[],t0=performance.now(),nextBeat=0,beat=0,nextAlly=0,allyCursor=0,koCount=0,paradeX=0;
+let F={L:{x:0,y:0,vx:0,vy:0,hit:0,hp:100,ko:0},R:{x:0,y:0,vx:0,vy:0,hit:0,hp:100,ko:0}};
+function bolt(x1,y1,x2,y2,col){ctx.save();ctx.strokeStyle=col;ctx.shadowColor=col;ctx.shadowBlur=12;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x1,y1);for(let i=1;i<7;i++){const f=i/7;ctx.lineTo(x1+(x2-x1)*f+(Math.random()-0.5)*16,y1+(y2-y1)*f+(Math.random()-0.5)*16);}ctx.lineTo(x2,y2);ctx.stroke();ctx.restore();}
+function orb(x,y,r,ang,trail,cA,cB){
+  if(trail&&trail.length>1)for(let i=0;i<trail.length;i++){const pt=trail[i],f=(i+1)/trail.length;ctx.fillStyle=cB;ctx.globalAlpha=0.36*f;ctx.beginPath();ctx.arc(pt.x,pt.y,r*f*0.95,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;}
+  ctx.save();ctx.translate(x,y);ctx.rotate(ang);const g=ctx.createRadialGradient(0,0,r*0.15,0,0,r*1.85);
+  g.addColorStop(0,"#ffffff");g.addColorStop(0.38,cA);g.addColorStop(0.75,cB);g.addColorStop(1,"rgba(0,0,0,0)");
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,r*1.85,0,Math.PI*2);ctx.fill();ctx.restore();
+}
+function burst(x,y,col,n=14){for(let k=0;k<n;k++)sparks.push({x,y,vx:(Math.random()-0.5)*230,vy:(Math.random()-0.5)*230,r:4,a:1,col,ring:0});}
+function triggerKO(target,side,sz){
+  target.ko=1.15;target.vy=-460;target.vx=(side==="R"?260:-260);koCount++;
+  koBanners.push({x:target.x,y:target.y-sz*0.5,a:1.2,txt:"KO!"});
+  for(let k=0;k<28;k++){const a=(k/28)*Math.PI*2,spd=110+Math.random()*240;sparks.push({x:target.x,y:target.y-sz*0.2,vx:Math.cos(a)*spd,vy:Math.sin(a)*spd,r:5,a:1,col:k%2?"#fde047":"#f43f5e",ring:k===0?10:0});}
+}
+function drawHp(cx,topY,hp,col,lbl){
+  const w=92,h=9,x=cx-w/2;
+  ctx.fillStyle="rgba(15,23,42,0.82)";ctx.fillRect(x-1,topY-1,w+2,h+2);
+  ctx.fillStyle=col;ctx.fillRect(x,topY,Math.max(0,Math.round(w*(hp/100))),h);
+  ctx.fillStyle="#ffffff";ctx.font="800 10px Segoe UI,sans-serif";ctx.textAlign="center";ctx.fillText(lbl,cx,topY-4);
+}
+function loop(now){
+  const dt=Math.min((now-t0)/1000,0.05);t0=now;
+  const isBattle=Boolean(st.working||st.tok_s>0.5);
+  drawScenery(now,isBattle);
+  const stg=Math.min(2,st.tok_s>45?2:(st.tok_s>15?1:(koCount%3)));
+  const L_SPR=["pichu","pikachu","raichu"][stg],R_SPR=["charmander","charmeleon","charizard"][stg];
+  const modeLbl=isBattle?(["PICHU","PIKACHU","RAICHU"][stg]+" vs "+["CHARMANDER","CHARMELEON","CHARIZARD"][stg]+" | KOs: "+koCount):"PIKA PARADE (ALL FRIENDS)";
   const pad=10,cols=W<760?2:3,cw=(W-pad*(cols+1))/cols,ch=38;
   const bars=[
     ["GPU CORE",st.gpu_util/100,"#38bdf8","#22d3ee",st.gpu_util+"% | "+st.temp+"C | "+st.power.toFixed(0)+"W"],
     ["VRAM",st.vram_pct/100,"#a855f7","#ec4899",st.vram_gb+" ("+st.vram_pct+"%)"],
     ["PROGRESS",st.prog,"#10b981","#34d399",Math.round(st.prog*100)+"% | XP "+st.xp],
     ["SPEED / PEAK",Math.min(1,st.tok_s/Math.max(1,st.peak)),"#f59e0b","#facc15",st.tok_s.toFixed(1)+" / "+st.peak.toFixed(0)+" t/s"],
-    [st.working?"ACTIVE AGENT":"AGENT / ENGINE",st.working?1:0.25,st.working?"#f59e0b":"#06b6d4",st.working?"#facc15":"#10b981",String(st.working?st.agent:st.flow).slice(0,38)],
-    [(st.working?"BATTLE ":"FRENS ")+"("+meta.wins[0]+"-"+meta.wins[1]+")",st.working?1:((st.xp%4)+1)/4,st.working?"#f59e0b":"#10b981",st.working?"#facc15":"#38bdf8",meta.label]
+    ["MODEL FLOW",st.model!=="none"?1:0.2,"#06b6d4","#10b981",String(st.flow).slice(0,26)],
+    ["ARENA MODE",isBattle?1:0.45,isBattle?"#f43f5e":"#22c55e",isBattle?"#fb923c":"#34d399",modeLbl]
   ];
   bars.forEach((b,i)=>{const cx=pad+(i%cols)*(cw+pad),cy=pad+Math.floor(i/cols)*(ch+8);drawBar(cx,cy,cw,ch,b[1],b[2],b[3],b[0],b[4]);});
   const topY=pad+Math.ceil(bars.length/cols)*(ch+8)+6;
-  if(st.logs&&st.logs.length){ctx.fillStyle="#34d399";ctx.font="600 11px Consolas,monospace";ctx.textAlign="left";ctx.fillText(st.logs.slice(-2).join("   |   "),pad+4,topY+8);}
-  const arenaY=topY+(st.logs&&st.logs.length?16:2),arenaH=Math.max(120,H-arenaY-pad);
-  ctx.imageSmoothingEnabled=false;
-  if(offC.width>0)ctx.drawImage(offC,pad,arenaY,W-pad*2,arenaH);
+  if(st.logs&&st.logs.length){ctx.fillStyle="#fde047";ctx.font="600 11px Consolas,monospace";ctx.textAlign="left";ctx.fillText(st.logs.slice(-2).join("   |   "),pad+4,topY+8);}
+
+  const sz=Math.max(92,Math.min(140,Math.floor(W/7.2))),groundY=H*0.84;
+  if(!isBattle){
+    projs=[];sparks=[];
+    const hangout=[
+      {sp:"mario",x:W*0.12,y:groundY,flip:true},
+      {sp:"luigi",x:W*0.21,y:groundY,flip:false},
+      {sp:"peach",x:W*0.30,y:groundY,flip:true},
+      {sp:"pikachu",x:W*0.43+Math.sin(now*0.0007)*12,y:groundY,flip:true},
+      {sp:"charmander",x:W*0.54-Math.sin(now*0.0007)*12,y:groundY,flip:false},
+      {sp:"yoshi",x:W*0.65,y:groundY,flip:false},
+      {sp:"kirby",x:W*0.74,y:groundY,flip:false},
+      {sp:"sonic",x:W*0.82,y:groundY,flip:false},
+      {sp:"link",x:W*0.87,y:groundY,flip:false}
+    ];
+    hangout.forEach((h,i)=>{
+      drawAnimSpr(h.sp,"pikachu",h.x,h.y,groundY,sz*0.86,h.flip,0,0,0,now+i*400,{phase:i*1.7,vx:0,atk:0,dance:0,eat:0});
+    });
+    requestAnimationFrame(loop);return;
+  }
+  if(!F.L.x){F.L.x=W*0.36;F.L.y=groundY;F.R.x=W*0.70;F.R.y=groundY;}
+  if(now>=nextAlly){nextAlly=now+4000;if(allies.length<2){const[name,sp]=ALLY_POOL[allyCursor%ALLY_POOL.length];allyCursor++;allies.push({name,sp,slot:allies.length,x:-60,y:groundY,vx:0,vy:0,age:0,cd:0.65});}}
+  if(now>=nextBeat&&F.L.ko<=0&&F.R.ko<=0){
+    nextBeat=now+680;beat++;const m=beat%5;
+    if(m===0){F.L.vx=270;F.L.vy=-250;projs.push({kind:"bolt",x:F.L.x+sz*0.35,y:F.L.y-sz*0.1,vx:410,vy:0,r:8,ang:0});}
+    else if(m===1){F.R.vx=-260;F.R.vy=-230;projs.push({kind:"fire",x:F.R.x-sz*0.35,y:F.R.y-sz*0.1,vx:-370,vy:-15,r:11,ang:0,trail:[]});}
+    else if(m===2){F.L.vy=-320;projs.push({kind:"bolt",x:F.L.x+sz*0.35,y:F.L.y-sz*0.16,vx:420,vy:18,r:8,ang:0});}
+    else if(m===3){F.R.vy=-300;projs.push({kind:"fire",x:F.R.x-sz*0.35,y:F.R.y-sz*0.2,vx:-350,vy:40,r:11,ang:0,trail:[]});}
+    else{F.L.vx=290;F.R.vx=-290;F.L.vy=-210;F.R.vy=-210;}
+  }
+  [F.L,F.R].forEach((f,idx)=>{
+    const home=idx===0?W*0.36:W*0.70;
+    if(f.ko>0){f.ko-=dt;f.vy+=820*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;if(f.ko<=0){f.hp=100;f.x=home;f.y=groundY-180;f.vx=0;f.vy=0;}return;}
+    f.vx+=(home-f.x)*4.2*dt;f.vx*=Math.pow(0.06,dt);f.vy+=980*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;
+    if(f.y>=groundY){f.y=groundY;f.vy=0;}
+    f.x=Math.max(W*0.24,Math.min(W*0.85,f.x));f.hit=Math.max(0,f.hit-dt*2.5);
+  });
+  if(F.L.ko<=0&&F.R.ko<=0&&Math.abs(F.L.x-F.R.x)<sz*0.72){const mid=(F.L.x+F.R.x)/2;F.L.vx=-300;F.R.vx=300;F.L.hit=0.5;F.R.hit=0.5;burst(mid,groundY-sz*0.15,"#fde047",16);}
+  drawAnimSpr(L_SPR,"pikachu",F.L.x,F.L.y,groundY,sz,true,F.L.vy,F.L.hit,F.L.ko>0?(1.15-F.L.ko)*14:0,now,{phase:0,vx:F.L.vx,atk:Math.max(0,F.L.vx/280)});
+  drawAnimSpr(R_SPR,"charmander",F.R.x,F.R.y,groundY,sz*1.08,false,F.R.vy,F.R.hit,F.R.ko>0?(1.15-F.R.ko)*14:0,now+180,{phase:1.5,vx:F.R.vx,atk:Math.max(0,-F.R.vx/280)});
+  if(F.L.ko<=0)drawHp(F.L.x,F.L.y-sz*0.62,F.L.hp,"#facc15",L_SPR.toUpperCase());
+  if(F.R.ko<=0)drawHp(F.R.x,F.R.y-sz*0.66,F.R.hp,"#fb923c",R_SPR.toUpperCase());
+  allies.forEach(a=>{
+    a.age+=dt;a.cd-=dt;const leaving=a.age>9.0,goal=leaving?-80:(W*(0.11+a.slot*0.11));
+    a.vx+=(goal-a.x)*3.6*dt;a.vx*=Math.pow(0.08,dt);a.vy+=980*dt;a.x+=a.vx*dt;a.y+=a.vy*dt;if(a.y>=groundY){a.y=groundY;a.vy=0;}
+    if(!leaving&&F.R.ko<=0&&a.cd<=0&&a.x>30&&a.x<W-30){a.cd=1.25+Math.random()*0.45;a.vx=210;a.vy=-250;projs.push({kind:"ally_shot",x:a.x+sz*0.28,y:a.y-sz*0.1,vx:400,vy:-60,r:8.5,ang:0,trail:[]});}
+    drawAnimSpr(a.sp,"pikachu",a.x,a.y+4,groundY+4,sz*0.88,true,a.vy,0,0,now+a.slot*310,{phase:a.slot*1.7,vx:a.vx,atk:Math.max(0,a.vx/220)});
+  });
+  allies=allies.filter(a=>a.age<=10.8);
+  projs.forEach(p=>{
+    p.ang+=dt*15;if(p.kind==="ally_shot"){p.vy+=260*dt;if(p.y>groundY+8){p.y=groundY+8;p.vy=-140;}}
+    p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.trail){p.trail.push({x:p.x,y:p.y});if(p.trail.length>8)p.trail.shift();}
+    if(p.kind==="fire")orb(p.x,p.y,p.r,p.ang,p.trail,"#fde047","#f97316");
+    else if(p.kind==="ally_shot")orb(p.x,p.y,p.r,p.ang,p.trail,"#a5f3fc","#0284c7");
+    else{bolt(p.x-28,p.y,p.x+16,p.y,"#38bdf8");bolt(p.x-18,p.y-4,p.x+12,p.y+4,"#fde047");}
+    if(p.kind==="fire"&&F.L.ko<=0&&Math.hypot(p.x-F.L.x,p.y-(F.L.y-18))<36){p.dead=true;F.L.hit=0.7;F.L.vx=-180;F.L.hp-=12;burst(p.x,p.y,"#f97316",12);if(F.L.hp<=0)triggerKO(F.L,"L",sz);}
+    if((p.kind==="bolt"||p.kind==="ally_shot")&&F.R.ko<=0&&Math.hypot(p.x-F.R.x,p.y-(F.R.y-18))<36){p.dead=true;F.R.hit=0.7;F.R.vx=180;F.R.hp-=16;burst(p.x,p.y,p.kind==="ally_shot"?"#38bdf8":"#fde047",14);if(F.R.hp<=0)triggerKO(F.R,"R",sz);}
+  });
+  projs=projs.filter(p=>!p.dead&&p.x>-60&&p.x<W+60&&p.y>-60&&p.y<H+60);
+  koBanners.forEach(k=>{k.y-=dt*38;k.a-=dt*0.95;ctx.save();ctx.globalAlpha=Math.max(0,k.a);ctx.font="900 34px Segoe UI,sans-serif";ctx.textAlign="center";ctx.lineWidth=6;ctx.strokeStyle="#0f172a";ctx.strokeText(k.txt,k.x,k.y);ctx.fillStyle="#fde047";ctx.fillText(k.txt,k.x,k.y);ctx.restore();});
+  koBanners=koBanners.filter(k=>k.a>0);
+  sparks.forEach(s=>{if(s.ring>0){s.ring+=dt*240;s.a-=dt*3.5;ctx.strokeStyle="rgba(253,224,71,"+Math.max(0,s.a)+")";ctx.lineWidth=4;ctx.beginPath();ctx.arc(s.x,s.y,s.ring,0,Math.PI*2);ctx.stroke();}else{s.x+=s.vx*dt;s.y+=s.vy*dt;s.a-=dt*2.4;ctx.globalAlpha=Math.max(0,s.a);ctx.fillStyle=s.col;ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;}});
+  sparks=sparks.filter(s=>s.a>0);
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
