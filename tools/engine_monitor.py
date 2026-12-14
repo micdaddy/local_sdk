@@ -76,6 +76,7 @@ def _gpu_worker() -> None:
         "--format=csv,noheader,nounits",
     ]
     url_m = ":".join(["http://127.0.0.1", "8080/v1/models"])
+    url_a = ":".join(["http://127.0.0.1", "8092/api/status"])
     while True:
         try:
             raw = subprocess.check_output(cmd, timeout=2, stderr=subprocess.DEVNULL, text=True)
@@ -102,7 +103,18 @@ def _gpu_worker() -> None:
                         STATE.update({"model": mid, "flow": f"8080 -> {mid}"})
         except Exception:
             pass
-        time.sleep(1.0)
+        try:
+            with urllib.request.urlopen(url_a, timeout=1.0) as r:
+                st = str(json.loads(r.read().decode()).get("status", "READY")).upper()
+                busy = st not in ("READY", "IDLE", "")
+                with LOCK:
+                    STATE["working"] = busy
+                    if busy:
+                        STATE["flow"] = f"AGENT {st} (:8092)"
+        except Exception:
+            with LOCK:
+                STATE["working"] = False
+        time.sleep(0.5)
 
 
 def _sse_worker() -> None:
