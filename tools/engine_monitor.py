@@ -119,16 +119,18 @@ def _gpu_worker() -> None:
                 with LOCK:
                     STATE["working"] = busy
                     if busy:
-                        label = f"{act_txt}" if act_txt else st
-                        STATE["agent"] = f"Aider-Agent (:8092) ? {label}"
-                        STATE["flow"] = f"Aider-Agent: {label}"
-                        entry = f"[Aider-Agent] {label}"
-                        if not LOGS or LOGS[-1] != entry:
-                            LOGS.append(entry)
+                        label = _pretty_activity(act_txt or st)
+                        STATE["agent"] = f"Aider-Agent (:8092) - {label}"
+                        STATE["flow"] = label
+                        if not LOGS or LOGS[-1] != label:
+                            LOGS.append(label)
                             STATE["xp"] += 1
                             STATE["logs"] = list(LOGS)
                     else:
-                        STATE["agent"] = "Aider-Agent (:8092) ? READY"
+                        STATE["agent"] = "Aider-Agent (:8092) - READY"
+                        if LOGS:
+                            LOGS.clear()
+                            STATE["logs"] = []
                         if time.time() - float(STATE.get("last_tok_ts", 0.0)) > 2.5:
                             STATE["tok_s"] = 0.0
                             STATE["prog"] = 0.0
