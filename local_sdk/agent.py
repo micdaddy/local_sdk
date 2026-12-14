@@ -600,19 +600,23 @@ def run_agent_gui(
             ln = int(self.headers.get("Content-Length", "0"))
             payload = json.loads(self.rfile.read(ln).decode("utf-8") or "{}")
             prompt = str(payload.get("prompt", "")).strip()
-            state["status"] = "THINKING"
+            state.update({"status": "THINKING", "activity": "reasoning", "step": 0, "tokens": 0})
             tools_used, chunks = [], []
             try:
                 for ev in stream_tool_loop(client, prompt, reg, model=model, max_steps=30):
                     if ev.type == "tool_call":
                         fn = ev.call["function"]
+                        state["step"] = int(state.get("step", 0)) + 1
+                        state["activity"] = f"tool: {fn['name']}"
                         tools_used.append(f"{fn['name']}({fn['arguments']})")
                     elif ev.type == "content":
+                        state["activity"] = "streaming"
+                        state["tokens"] = int(state.get("tokens", 0)) + 1
                         chunks.append(ev.delta)
                 out = {"reply": "".join(chunks).strip(), "tools": tools_used}
             except Exception as exc:
                 out = {"error": str(exc), "tools": tools_used}
-            state["status"] = "READY"
+            state.update({"status": "READY", "activity": "idle"})
             _send(self, 200, "application/json", json.dumps(out).encode())
 
     srv = ThreadingHTTPServer(("127.0.0.1", port), AgentHandler)

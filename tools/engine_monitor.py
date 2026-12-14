@@ -105,12 +105,20 @@ def _gpu_worker() -> None:
             pass
         try:
             with urllib.request.urlopen(url_a, timeout=1.0) as r:
-                st = str(json.loads(r.read().decode()).get("status", "READY")).upper()
+                info = json.loads(r.read().decode())
+                st = str(info.get("status", "READY")).upper()
+                act_txt = str(info.get("activity", "")).strip()
                 busy = st not in ("READY", "IDLE", "")
                 with LOCK:
                     STATE["working"] = busy
                     if busy:
-                        STATE["flow"] = f"AGENT {st} (:8092)"
+                        label = f"{st}: {act_txt}" if act_txt else st
+                        STATE["flow"] = f"AGENT {label} (:8092)"
+                        entry = f"[AGENT] {label}"
+                        if not LOGS or LOGS[-1] != entry:
+                            LOGS.append(entry)
+                            STATE["xp"] += 1
+                            STATE["logs"] = list(LOGS)
         except Exception:
             with LOCK:
                 STATE["working"] = False
