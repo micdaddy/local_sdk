@@ -52,7 +52,6 @@ function drawAnimSpr(name,fallback,cx,cy,gY,sz,flipX,vy,hit,spin,now,pose){
   const sy=2-sx;
   const lean=spin?spin:(Math.max(-0.14,Math.min(0.14,vx*0.00045))+(atk*(flipX?0.12:-0.12)));
   const hr=Math.max(0.38,1-air/240);
-  ctx.save();ctx.fillStyle="rgba(0,0,0,0.42)";ctx.beginPath();ctx.ellipse(cx,gY+sz*0.42,sz*0.30*hr*sx,5*hr,0,0,Math.PI*2);ctx.fill();ctx.restore();
   ctx.save();
   ctx.translate(cx,cy+sz*0.42);
   if(spin){ctx.translate(0,-sz*0.46);ctx.rotate(spin);ctx.translate(0,sz*0.46);}
