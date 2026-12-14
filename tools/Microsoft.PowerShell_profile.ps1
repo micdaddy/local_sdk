@@ -150,30 +150,6 @@ function _Launch-PortraitWt {
     }
 }
 
-function aider {
-    $venvPy = @("E:\_TOOLS\aider\venv\Scripts\python.exe", "C:\_TOOLS\aider\venv\Scripts\python.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
-    if (-not $venvPy) { $venvPy = "python" }
-
-    if (($args -join ' ') -match '(--help|-h|--version|--models)') {
-        & $venvPy -m aider @args
-        return
-    }
-
-    $hasBase = ($args -join ' ') -match '--openai-api-base'
-    $extra = if ($hasBase) { @("--no-show-model-warnings", "--map-tokens", "512") } else { @("--openai-api-base", "http://localhost:8080/v1", "--openai-api-key", "local", "--model", "openai/default", "--no-show-model-warnings", "--map-tokens", "512") }
-    if (($args -join ' ') -match '--message' -and ($args -join ' ') -notmatch '--yes') {
-        $extra += "--yes-always"
-    }
-
-    $workDir = _Find-LocalSdk; if (-not $workDir) { $workDir = (Get-Location).Path }
-    $allArgs = $extra + $args
-    $escapedArgs = ($allArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ", "
-    $scriptBlock = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 | Out-Null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; & '$venvPy' -m aider @($escapedArgs)"
-    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($scriptBlock))
-
-    _Close-OldAgent; _Launch-PortraitWt -Title "Aider-Agent" -WorkDir $workDir -Command $scriptBlock
-}
-
 function _Find-LocalSdk {
     $r = Get-PSDrive -PSProvider FileSystem | ForEach-Object { Join-Path $_.Root '_LOCAL_AI_SDK' } | Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $r -and (Test-Path "$HOME\_LOCAL_AI_SDK")) { $r = "$HOME\_LOCAL_AI_SDK" }
@@ -303,33 +279,6 @@ function mycmds {
     Write-Host "  sdk          : Jump to _LOCAL_AI_SDK" -ForegroundColor White
     Write-Host "  syncTools    : Mirror profile, AHK watcher and cross-platform scripts across C: and E:" -ForegroundColor White
     Write-Host "  mycmds       : Show this list`n" -ForegroundColor White
-}
-
-
-
-
-function aider {
-    $venvPy = @("E:\_TOOLS\aider\venv\Scripts\python.exe", "C:\_TOOLS\aider\venv\Scripts\python.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
-    if (-not $venvPy) { $venvPy = "python" }
-
-    if (($args -join ' ') -match '(--help|-h|--version|--models)') {
-        & $venvPy -m aider @args
-        return
-    }
-
-    $hasBase = ($args -join ' ') -match '--openai-api-base'
-    $extra = if ($hasBase) { @("--no-show-model-warnings", "--map-tokens", "512") } else { @("--openai-api-base", "http://localhost:8080/v1", "--openai-api-key", "local", "--model", "openai/default", "--no-show-model-warnings", "--map-tokens", "512") }
-    if (($args -join ' ') -match '--message' -and ($args -join ' ') -notmatch '--yes') {
-        $extra += "--yes-always"
-    }
-
-    $workDir = _Find-LocalSdk; if (-not $workDir) { $workDir = (Get-Location).Path }
-    $allArgs = $extra + $args
-    $escapedArgs = ($allArgs | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ", "
-    $scriptBlock = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; chcp 65001 | Out-Null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location '$workDir'; & '$venvPy' -m aider @($escapedArgs)"
-    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($scriptBlock))
-
-    _Close-OldAgent; _Launch-PortraitWt -Title "Aider-Agent" -WorkDir $workDir -Command $scriptBlock
 }
 
 function _Find-LocalSdk {
