@@ -457,3 +457,20 @@ function vcheck {
         if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force -EA 0 }
     }
 }
+
+function aider {
+    param([Parameter(ValueFromRemainingArguments=$true)][string[]]$PromptArgs)
+    if ($PromptArgs -contains '--raw') {
+        $rawArgs = $PromptArgs | Where-Object { $_ -ne '--raw' }
+        $venvPy = @("E:\_TOOLS\aider\venv\Scripts\python.exe", "C:\_TOOLS\aider\venv\Scripts\python.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if (-not $venvPy) { $venvPy = _Find-SdkPython }
+        & $venvPy -m aider @rawArgs
+        return
+    }
+    $clean = @()
+    for ($i = 0; $i -lt $PromptArgs.Count; $i++) {
+        if ($PromptArgs[$i] -in @('--message', '-m')) { $i++; if ($i -lt $PromptArgs.Count) { $clean += $PromptArgs[$i] } }
+        elseif ($PromptArgs[$i] -notmatch '^--yes') { $clean += $PromptArgs[$i] }
+    }
+    qwen @clean
+}
