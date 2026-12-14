@@ -88,3 +88,9 @@ Every UI, web dashboard, terminal HUD, or sprite/shader change **must** pass vis
    - Persist the full critique artifact to `tmp/visual_inspection_report.md` and resolve any layout, clipping, contrast, or overflow defects prior to commit.
 2. **Terminal GUIs (`Aider-Agent` & `Engine-Monitor`):**
    - Reload `Start-Router` and execute a live `qwen` smoke run to visually confirm zero ghost frames, clean viewport clamping, and crisp 32-bit truecolor rendering.
+
+## Mobile App Development Best Practices
+
+- **Stack Role:** `local_sdk` and `Start-Router` (`:8080`) act as the AI orchestration and inference backend; pair them with **Visual Studio Code** as the workbench.
+- **Preferred Frameworks:** Favor **React Native (Expo)**, **Flutter**, or **Progressive Web Apps (PWAs)** for fast iteration and single-codebase mobile delivery.
+- **VRAM & Compute Preservation:** Avoid running heavy Android emulators alongside local LLMs. Test on a **physical phone** (USB/Wi-Fi QR reload) or a mobile-sized **Brave** viewport to keep GPU VRAM free for inference.
