@@ -95,3 +95,4 @@ Every UI, web dashboard, terminal HUD, or sprite/shader change **must** pass vis
 - **Preferred Frameworks:** Favor **React Native (Expo)**, **Flutter**, or **Progressive Web Apps (PWAs)** for fast iteration and single-codebase mobile delivery.
 - **VRAM & Compute Preservation:** Avoid running heavy Android emulators alongside local LLMs. Test on a **physical phone** (USB/Wi-Fi QR reload) or a mobile-sized **Brave** viewport to keep GPU VRAM free for inference.
 - **PowerShell Inline Python**: Always pipe multi-line Python snippets via stdin (`@' ... '@ | & $py -`) instead of `-c "..."` so PowerShell 5.1 never strips internal triple-quotes.
+- **Portrait HUD & Monitor Relaunch**: After any change to `agent.py`, `agent_32.html`, `engine_monitor.py`, `monitor_32.html`, or `$PROFILE`, restart `:8091` + `:8092` and verify both portrait windows tile and switch between party and `BATTLE`.

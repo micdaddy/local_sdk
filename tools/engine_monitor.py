@@ -296,7 +296,6 @@ class Handler(BaseHTTPRequestHandler):
 def _snap_brave_portrait(title_sub: str, bottom: bool = False) -> None:
     if sys.platform != "win32":
         return
-    import ctypes
     from ctypes import wintypes
 
     u32 = ctypes.windll.user32
@@ -336,7 +335,21 @@ def _snap_brave_portrait(title_sub: str, bottom: bool = False) -> None:
                 buf = ctypes.create_unicode_buffer(256)
                 u32.GetWindowTextW(hwnd, buf, 256)
                 if title_sub.lower() in buf.value.lower():
-                    found.append(hwnd)
+                    pid = wintypes.DWORD()
+                    u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                    hproc = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid.value)
+                    is_brave = False
+                    if hproc:
+                        exe = ctypes.create_unicode_buffer(260)
+                        sz = wintypes.DWORD(260)
+                        ok = ctypes.windll.kernel32.QueryFullProcessImageNameW(
+                            hproc, 0, exe, ctypes.byref(sz)
+                        )
+                        if ok:
+                            is_brave = exe.value.lower().endswith("brave.exe")
+                        ctypes.windll.kernel32.CloseHandle(hproc)
+                    if is_brave:
+                        found.append(hwnd)
             return True
 
         u32.EnumWindows(w_cb_t(_wcb), 0)
@@ -379,8 +392,6 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8091)
     ap.add_argument("--no-browser", action="store_true")
     args = ap.parse_args()
-    if sys.platform == "win32":
-        ctypes.windll.kernel32.SetConsoleTitleW("Engine-Monitor")
     threading.Thread(target=_gpu_worker, daemon=True).start()
     threading.Thread(target=_sse_worker, daemon=True).start()
     srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)

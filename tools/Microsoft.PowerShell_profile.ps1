@@ -132,6 +132,9 @@ function _Close-OldAgent {
 
 function _Close-OldMonitor {
     Get-CimInstance Win32_Process -EA 0 |
+        Where-Object { $_.CommandLine -match 'brave-hud-monitor' } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -EA 0 }
+    Get-CimInstance Win32_Process -EA 0 |
         Where-Object { $_.Name -eq 'python.exe' -and $_.CommandLine -match 'engine_monitor\.py' } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -EA 0 }
     Get-Process WindowsTerminal,powershell,pwsh,conhost -EA 0 |
@@ -319,7 +322,7 @@ function Start-Router {
 
     _Close-OldMonitor
     if ($true) {
-        $pyExe  = _Find-SdkPython
+        $pyExe  = (Get-Command (_Find-SdkPython) -EA 0).Source; if (-not $pyExe) { $pyExe = _Find-SdkPython }
         $sdkDir = _Find-LocalSdk
         $monPy  = Join-Path $sdkDir 'tools\engine_monitor.py'
         $monCmd = "`$Host.UI.RawUI.WindowTitle='Engine-Monitor'; chcp 65001 | Out-Null; [Console]::OutputEncoding=[Text.Encoding]::UTF8; & '$pyExe' '$monPy'"

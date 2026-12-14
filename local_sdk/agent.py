@@ -552,7 +552,21 @@ def _snap_brave_portrait(title_sub: str, bottom: bool = False) -> None:
                 buf = ctypes.create_unicode_buffer(256)
                 u32.GetWindowTextW(hwnd, buf, 256)
                 if title_sub.lower() in buf.value.lower():
-                    found.append(hwnd)
+                    pid = wintypes.DWORD()
+                    u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                    hproc = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid.value)
+                    is_brave = False
+                    if hproc:
+                        exe = ctypes.create_unicode_buffer(260)
+                        sz = wintypes.DWORD(260)
+                        ok = ctypes.windll.kernel32.QueryFullProcessImageNameW(
+                            hproc, 0, exe, ctypes.byref(sz)
+                        )
+                        if ok:
+                            is_brave = exe.value.lower().endswith("brave.exe")
+                        ctypes.windll.kernel32.CloseHandle(hproc)
+                    if is_brave:
+                        found.append(hwnd)
             return True
 
         u32.EnumWindows(w_cb_t(_wcb), 0)
@@ -720,6 +734,7 @@ def run_agent_gui(
             state.update({"status": "READY", "activity": "idle"})
             _write_agent_hb("READY", "idle")
 
+    _ensure_engine_monitor()
     srv = ThreadingHTTPServer(("127.0.0.1", port), AgentHandler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{port}"
