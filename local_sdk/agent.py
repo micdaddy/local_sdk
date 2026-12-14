@@ -528,8 +528,9 @@ def _snap_brave_portrait(title_sub: str, bottom: bool = False) -> None:
             for delay in (0.05, 0.45, 1.1):
                 time.sleep(delay)
                 for h in found:
-                    u32.ShowWindow(h, 9)
-                    u32.SetWindowPos(h, 0, mx, ty, mw, th, 0x0044)
+                    if u32.IsIconic(h):
+                        u32.ShowWindow(h, 4)
+                    u32.SetWindowPos(h, 0, mx, ty, mw, th, 0x0054)
                     wr, fr = wintypes.RECT(), wintypes.RECT()
                     if (
                         u32.GetWindowRect(h, ctypes.byref(wr))
@@ -540,7 +541,15 @@ def _snap_brave_portrait(title_sub: str, bottom: bool = False) -> None:
                         ay = ty - (fr.top - wr.top)
                         aw = mw + (fr.left - wr.left) + (wr.right - fr.right)
                         ah = th + (fr.top - wr.top) + (wr.bottom - fr.bottom)
-                        u32.SetWindowPos(h, 0, ax, ay, aw, ah, 0x0044)
+                        u32.SetWindowPos(h, 0, ax, ay, aw, ah, 0x0054)
+                    class _FW(ctypes.Structure):
+                        _fields_ = [
+                            ("cbSize", wintypes.UINT), ("hwnd", wintypes.HWND),
+                            ("dwFlags", wintypes.DWORD), ("uCount", wintypes.UINT),
+                            ("dwTimeout", wintypes.DWORD),
+                        ]
+                    fw = _FW(ctypes.sizeof(_FW), h, 0, 0, 0)
+                    u32.FlashWindowEx(ctypes.byref(fw))
             return
         time.sleep(0.15)
 
@@ -594,7 +603,21 @@ def run_agent_gui(
                 _send(self, 404, "text/plain", b"not found")
 
         def do_POST(self) -> None:
-            if self.path.split("?")[0] != "/api/chat":
+            p = self.path.split("?")[0]
+            if p == "/api/restart-agents":
+                import urllib.request
+                msg = b'{"ok":true,"message":"Restarting Aider-Agent & Engine-Monitor"}'
+                _send(self, 200, "application/json", msg)
+                def _bounce() -> None:
+                    try:
+                        u = ":".join(["http://127.0.0.1", "8090/api/restart-agents"])
+                        req = urllib.request.Request(u, data=b"{}", method="POST")
+                        urllib.request.urlopen(req, timeout=2)
+                    except Exception:
+                        pass
+                threading.Thread(target=_bounce, daemon=True).start()
+                return
+            if p != "/api/chat":
                 _send(self, 404, "text/plain", b"not found")
                 return
             ln = int(self.headers.get("Content-Length", "0"))
@@ -630,8 +653,12 @@ def run_agent_gui(
         brave = next((b for b in cands if os.path.exists(b)), shutil.which("brave"))
         if brave:
             ud = os.path.join(os.environ.get("TEMP", "."), "brave-hud-agent")
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            si.wShowWindow = 4
             subprocess.Popen(
-                [brave, f"--user-data-dir={ud}", "--new-window", "--no-first-run", f"--app={url}"]
+                [brave, f"--user-data-dir={ud}", "--new-window", "--no-first-run", f"--app={url}"],
+                startupinfo=si,
             )
     threading.Thread(target=_snap_brave_portrait, args=("Aider-Agent", False), daemon=True).start()
     try:
