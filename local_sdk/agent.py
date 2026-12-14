@@ -742,7 +742,10 @@ def run_agent_gui(
                 self.wfile.write(f"data: {json.dumps(ev_obj)}\n\n".encode("utf-8"))
                 self.wfile.flush()
 
-            state.update({"status": "THINKING", "activity": "reasoning", "step": 0, "tokens": 0})
+            t0 = time.monotonic()
+            state.update(
+                {"status": "THINKING", "activity": "reasoning", "step": 0, "tokens": 0, "tps": 0.0}
+            )
             _write_agent_hb("WORKING", "reasoning")
             _emit({"type": "status", "activity": "reasoning"})
             try:
@@ -760,7 +763,9 @@ def run_agent_gui(
                 ):
                     if ev.type == "reasoning":
                         state["activity"] = "thinking"
-                        state["tokens"] = int(state.get("tokens", 0)) + 1
+                        tok = int(state.get("tokens", 0)) + 1
+                        state["tokens"] = tok
+                        state["tps"] = round(tok / max(0.05, time.monotonic() - t0), 1)
                         _emit({"type": "reasoning", "delta": ev.delta})
                     elif ev.type == "tool_call":
                         fn = ev.call["function"]
@@ -769,7 +774,9 @@ def run_agent_gui(
                         _emit({"type": "tool", "text": f"{fn['name']}({fn['arguments']})"})
                     elif ev.type == "content":
                         state["activity"] = "streaming"
-                        state["tokens"] = int(state.get("tokens", 0)) + 1
+                        tok = int(state.get("tokens", 0)) + 1
+                        state["tokens"] = tok
+                        state["tps"] = round(tok / max(0.05, time.monotonic() - t0), 1)
                         reply_chunks.append(ev.delta)
                         _emit({"type": "content", "delta": ev.delta})
                 history.append((prompt, "".join(reply_chunks).strip()[:1200]))
