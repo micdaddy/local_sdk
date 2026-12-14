@@ -113,7 +113,7 @@ function loop(now){
     ["VRAM",st.vram_pct/100,"#a855f7","#ec4899",st.vram_gb+" ("+st.vram_pct+"%)"],
     ["PROGRESS",st.prog,"#10b981","#34d399",Math.round(st.prog*100)+"% | XP "+st.xp],
     ["SPEED / PEAK",Math.min(1,st.tok_s/Math.max(1,st.peak)),"#f59e0b","#facc15",st.tok_s.toFixed(1)+" / "+st.peak.toFixed(0)+" t/s"],
-    ["MODEL FLOW",st.model!=="none"?1:0.2,"#06b6d4","#10b981",String(st.flow).slice(0,26)],
+    ["MODEL",st.model!=="none"?1:0.2,"#06b6d4","#10b981",String(st.model==="none"?"COLD (:8080)":st.model).slice(0,28)],
     ["ARENA MODE",isBattle?1:0.45,isBattle?"#f43f5e":"#22c55e",isBattle?"#fb923c":"#34d399",modeLbl]
   ];
   bars.forEach((b,i)=>{const cx=pad+(i%cols)*(cw+pad),cy=pad+Math.floor(i/cols)*(ch+8);drawBar(cx,cy,cw,ch,b[1],b[2],b[3],b[0],b[4]);});

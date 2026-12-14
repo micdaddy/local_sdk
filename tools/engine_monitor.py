@@ -77,7 +77,6 @@ def _gpu_worker() -> None:
         "--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw",
         "--format=csv,noheader,nounits",
     ]
-    url_m = ":".join(["http://127.0.0.1", "8080/v1/models"])
     url_a = ":".join(["http://127.0.0.1", "8092/api/status"])
     while True:
         try:
@@ -97,12 +96,18 @@ def _gpu_worker() -> None:
         except Exception:
             pass
         try:
-            with urllib.request.urlopen(url_m, timeout=1.5) as r:
-                models = json.loads(r.read().decode()).get("data", [])
-                if models:
-                    mid = str(models[0].get("id", "loaded"))
-                    with LOCK:
-                        STATE.update({"model": mid, "flow": f"8080 -> {mid}"})
+            url_r = ":".join(["http://127.0.0.1", "8080/running"])
+            with urllib.request.urlopen(url_r, timeout=1.2) as r:
+                rn = json.loads(r.read().decode()).get("running", [])
+            if rn:
+                it = rn[0]
+                raw_m = str(it.get("model", it) if isinstance(it, dict) else it)
+                short_m = re.sub(r"-Uncensored.*$|-UD-Q.*$|-Q\d+_K.*$", "", raw_m, flags=re.I)
+                with LOCK:
+                    STATE.update({"model": short_m, "flow": short_m})
+            else:
+                with LOCK:
+                    STATE.update({"model": "none", "flow": "COLD (:8080)"})
         except Exception:
             pass
         try:
@@ -127,7 +132,7 @@ def _gpu_worker() -> None:
                         if time.time() - float(STATE.get("last_tok_ts", 0.0)) > 2.5:
                             STATE["tok_s"] = 0.0
                             STATE["prog"] = 0.0
-                            STATE["flow"] = f"8080 -> {STATE.get('model', 'ready')}" 
+                            STATE["flow"] = f"8080 -> {STATE.get('model', 'ready')}"
         except Exception:
             with LOCK:
                 STATE["working"] = False
@@ -291,12 +296,16 @@ def _snap_brave_portrait(title_sub: str, bottom: bool = False) -> None:
                         aw = mw + (fr.left - wr.left) + (wr.right - fr.right)
                         ah = th + (fr.top - wr.top) + (wr.bottom - fr.bottom)
                         u32.SetWindowPos(h, 0, ax, ay, aw, ah, 0x0054)
+
                     class _FW(ctypes.Structure):
                         _fields_ = [
-                            ("cbSize", wintypes.UINT), ("hwnd", wintypes.HWND),
-                            ("dwFlags", wintypes.DWORD), ("uCount", wintypes.UINT),
+                            ("cbSize", wintypes.UINT),
+                            ("hwnd", wintypes.HWND),
+                            ("dwFlags", wintypes.DWORD),
+                            ("uCount", wintypes.UINT),
                             ("dwTimeout", wintypes.DWORD),
                         ]
+
                     fw = _FW(ctypes.sizeof(_FW), h, 0, 0, 0)
                     u32.FlashWindowEx(ctypes.byref(fw))
             return
