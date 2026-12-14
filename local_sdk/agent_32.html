@@ -14,7 +14,7 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events
 textarea#inp{flex:1 1 100%;width:100%;background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.22);border-radius:8px;outline:none;color:#f8fafc;font-family:inherit;font-size:14px;padding:7px 9px;resize:none;min-height:46px;max-height:150px;line-height:1.4}
 button{background:linear-gradient(135deg,#38bdf8,#6366f1);color:#000000;font-weight:700;border:none;border-radius:8px;padding:7px 14px;cursor:pointer}
 </style></head><body><canvas id="gl"></canvas><div class="shell">
-<div class="hdr"><div><strong>Aider-Agent</strong> <span style="color:#94a3b8;font-size:12px">LOCAL_AI_SDK</span></div><div style="display:flex;gap:8px;align-items:center"><button id="cp-last" type="button" class="cp-btn" style="float:none;font-size:11px;padding:3px 9px">Copy Last</button><button id="cp-all" type="button" class="cp-btn" style="float:none;font-size:11px;padding:3px 9px">Copy Chat</button><button id="rst-agents" type="button" class="cp-btn" title="Restart Aider-Agent (:8092) & Engine-Monitor (:8091)" style="float:none;font-size:11px;padding:3px 9px;border-color:rgba(250,204,21,.55);color:#fde047">Restart</button><span id="mdl" class="badge">qwen3.5</span><span id="stat" class="badge" style="color:#34d399;border-color:rgba(52,211,153,.4)">READY</span></div></div>
+<div class="hdr" style="flex-direction:column;align-items:stretch;gap:6px"><div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center"><div><strong>Aider-Agent</strong> <span style="color:#94a3b8;font-size:12px">LOCAL_AI_SDK</span></div><div style="display:flex;gap:6px;align-items:center"><button id="cp-last" type="button" class="cp-btn" style="float:none;font-size:11px;padding:3px 9px">Copy Last</button><button id="cp-all" type="button" class="cp-btn" style="float:none;font-size:11px;padding:3px 9px">Copy Chat</button><button id="rst-agents" type="button" class="cp-btn" title="Restart Aider-Agent (:8092) & Engine-Monitor (:8091)" style="float:none;font-size:11px;padding:3px 9px;border-color:rgba(250,204,21,.55);color:#fde047">Restart</button><span id="mdl" class="badge">qwen3.5</span><span id="stat" class="badge" style="color:#34d399;border-color:rgba(52,211,153,.4)">READY</span></div></div><canvas id="top-eq" style="width:100%;height:46px;display:block;border-radius:8px;background:rgba(2,6,14,.72);border:1px solid rgba(56,189,248,.22)"></canvas></div>
 <div id="feed" class="feed"><div class="msg assistant">Aider-Agent 32-bit RGBA + WebGL2 HUD online. Ready for local repo tasks.</div></div>
 <form id="frm" class="bar"><textarea id="inp" rows="2" placeholder="Ask Aider-Agent or paste code/logs (Enter=Send, Shift+Enter=Newline)..."></textarea><button id="paste-btn" type="button" class="cp-btn" style="float:none;padding:7px 10px;font-size:11px">Paste</button><button id="paste-run" type="button" class="cp-btn" style="float:none;padding:7px 10px;font-size:11px;border-color:rgba(56,189,248,.5);color:#7dd3fc">Paste &amp; Run</button><button type="submit">Send</button></form>
 </div><script>
@@ -25,6 +25,40 @@ let bg=new Image();function pollBg(){const nxt=new Image();nxt.onload=()=>{bg=nx
 const ctx2=document.createElement("canvas");ctx2.style.cssText="position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none";document.body.insertBefore(ctx2,c.nextSibling);const x2=ctx2.getContext("2d");
 function rs2(){const d=Math.min(devicePixelRatio||1,3);ctx2.width=innerWidth*d;ctx2.height=innerHeight*d;x2.setTransform(d,0,0,d,0,0);}addEventListener("resize",rs2);rs2();
 (function loop(t){if(gl){gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);}x2.clearRect(0,0,innerWidth,innerHeight);if(bg.complete&&bg.naturalWidth){x2.save();x2.globalAlpha=0.88;x2.drawImage(bg,0,0,innerWidth,innerHeight);x2.restore();}x2.strokeStyle="rgba(56,189,248,0.06)";x2.lineWidth=1;const step=36,off=(t*0.015)%step;for(let y=off;y<innerHeight;y+=step){x2.beginPath();x2.moveTo(0,y);x2.lineTo(innerWidth,y);x2.stroke();}requestAnimationFrame(loop);})(0);
+
+const eqC=document.getElementById("top-eq"),eqX=eqC.getContext("2d");
+const eqSprites={pichu:{im:new Image(),fw:44,fh:49,n:59},pikachu:{im:new Image(),fw:50,fh:46,n:58},raichu:{im:new Image(),fw:74,fh:73,n:85}};
+eqSprites.pichu.im.src="/sprite/pichu_strip.png";eqSprites.pikachu.im.src="/sprite/pikachu_strip.png";eqSprites.raichu.im.src="/sprite/raichu_strip.png";
+let eqEnergy=0.15,eqToks=0,eqStep=0,eqBins=new Float32Array(26),eqPeaks=new Float32Array(26);
+function pulseEq(v,tokInc=0){eqEnergy=Math.min(1,Math.max(eqEnergy,v));if(tokInc)eqToks+=tokInc;}
+function rsEq(){const d=Math.min(devicePixelRatio||1,3),w=eqC.clientWidth||360,h=46;eqC.width=w*d;eqC.height=h*d;eqX.setTransform(d,0,0,d,0,0);}
+addEventListener("resize",rsEq);rsEq();
+(function eqLoop(t){
+  const w=eqC.clientWidth||360,h=46,busy=stat.textContent!=="READY";
+  eqEnergy=Math.max(busy?0.35:0.08,eqEnergy*0.92);
+  eqX.clearRect(0,0,w,h);
+  const stage=eqToks>220?"raichu":(eqToks>40||eqStep>=2?"pikachu":"pichu"),sp=eqSprites[stage];
+  if(sp.im.complete&&sp.im.naturalWidth){
+    const fi=Math.floor(t/(busy?70:130))%sp.n,sc=Math.min(40/sp.fw,40/sp.fh),dw=sp.fw*sc,dh=sp.fh*sc;
+    const hop=busy?Math.abs(Math.sin(t*0.012))*4:Math.sin(t*0.004)*1.2;
+    eqX.drawImage(sp.im,fi*sp.fw,0,sp.fw,sp.fh,8,h-dh-2-hop,dw,dh);
+  }
+  const x0=56,x1=w-86,nb=eqBins.length,bw=Math.max(3,Math.floor((x1-x0)/nb)-2);
+  for(let i=0;i<nb;i++){
+    const wave=0.5+0.5*Math.sin(t*(busy?0.014:0.004)+i*0.55)*Math.cos(t*0.007-i*0.3);
+    const tgt=Math.min(1,(busy?0.22:0.06)+eqEnergy*wave*(1-Math.abs(i-nb*0.42)/(nb*0.85)));
+    eqBins[i]+=(tgt-eqBins[i])*0.28;eqPeaks[i]=Math.max(eqPeaks[i]-0.012,eqBins[i]);
+    const bh=Math.max(2,Math.round(eqBins[i]*(h-10))),bx=x0+i*(bw+2),by=h-4-bh;
+    const g=eqX.createLinearGradient(0,h-4,0,4);g.addColorStop(0,"#06b6d4");g.addColorStop(0.5,"#34d399");g.addColorStop(0.85,"#facc15");g.addColorStop(1,"#f43f5e");
+    eqX.fillStyle=g;eqX.fillRect(bx,by,bw,bh);
+    eqX.fillStyle="#ffffff";eqX.fillRect(bx,h-4-Math.round(eqPeaks[i]*(h-10))-2,bw,2);
+  }
+  eqX.fillStyle="#cbd5e1";eqX.font="700 10px Consolas,monospace";eqX.textAlign="right";
+  eqX.fillText(stage.toUpperCase(),w-8,16);
+  eqX.fillStyle="#38bdf8";eqX.fillText("STP "+eqStep+" ? "+eqToks+"t",w-8,34);
+  requestAnimationFrame(eqLoop);
+})(0);
+
 const feed=document.getElementById("feed"),inp=document.getElementById("inp"),stat=document.getElementById("stat"),mdl=document.getElementById("mdl");
 async function copyStr(s,btn){
   try{await navigator.clipboard.writeText(s);}catch(e){
@@ -80,10 +114,10 @@ function addMsg(cls,txt){
   const sp=document.createElement("span");sp.className="msg-body";sp.textContent=txt;
   d.appendChild(b);d.appendChild(sp);feed.appendChild(d);feed.scrollTop=feed.scrollHeight;return d;
 }
-async function sync(){try{const r=await fetch("/api/status");if(r.ok){const j=await r.json();if(j.model)mdl.textContent=j.model;if(j.status)stat.textContent=j.status;}}catch(e){}}
-let booted=false;async function boot(){try{const r=await fetch("/api/status");if(r.ok){const j=await r.json();if(j.model)mdl.textContent=j.model;if(j.status)stat.textContent=j.status;if(!booted&&j.initial_prompt){booted=true;inp.value=j.initial_prompt;document.getElementById("frm").requestSubmit();}}}catch(e){}}document.getElementById("rst-agents")?.addEventListener("click",async function(){this.disabled=true;this.textContent="Restarting...";try{await fetch("/api/restart-agents",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});}catch(e){}});boot();setInterval(boot,2000);
+async function sync(){try{const r=await fetch("/api/status");if(r.ok){const j=await r.json();if(j.model)mdl.textContent=j.model;if(j.status)stat.textContent=j.status;if(typeof j.step==="number")eqStep=j.step;if(typeof j.tokens==="number")eqToks=Math.max(eqToks,j.tokens);}}catch(e){}}
+let booted=false;async function boot(){try{const r=await fetch("/api/status");if(r.ok){const j=await r.json();if(j.model)mdl.textContent=j.model;if(j.status)stat.textContent=j.status;if(typeof j.step==="number")eqStep=j.step;if(typeof j.tokens==="number")eqToks=Math.max(eqToks,j.tokens);if(!booted&&j.initial_prompt){booted=true;inp.value=j.initial_prompt;document.getElementById("frm").requestSubmit();}}}catch(e){}}document.getElementById("rst-agents")?.addEventListener("click",async function(){this.disabled=true;this.textContent="Restarting...";try{await fetch("/api/restart-agents",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});}catch(e){}});boot();setInterval(boot,2000);
 document.getElementById("frm").onsubmit=async e=>{e.preventDefault();const q=inp.value.trim();if(!q)return;inp.value="";inp.style.height="auto";addMsg("user",q);stat.textContent="THINKING";
 let box=null,buf="";try{const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:q})});const rd=r.body.getReader(),dc=new TextDecoder();
 while(true){const{value,done}=await rd.read();if(done)break;buf+=dc.decode(value,{stream:true});let ix;while((ix=buf.indexOf("\n\n"))>=0){const ln=buf.slice(0,ix).replace(/^data:\s*/,"");buf=buf.slice(ix+2);if(!ln)continue;const ev=JSON.parse(ln);
-if(ev.type==="tool"){addMsg("tool",ev.text);stat.textContent="TOOL";}else if(ev.type==="content"){if(!box)box=addMsg("assistant","").querySelector(".msg-body");box.textContent+=ev.delta;feed.scrollTop=feed.scrollHeight;stat.textContent="STREAMING";}else if(ev.type==="error"){addMsg("assistant","Error: "+ev.error);}}}}catch(err){addMsg("assistant","Error: "+err);}if(!box)addMsg("assistant","(done)");stat.textContent="READY";};
+if(ev.type==="tool"){addMsg("tool",ev.text);stat.textContent="TOOL";eqStep++;pulseEq(0.95);}else if(ev.type==="content"){if(!box)box=addMsg("assistant","").querySelector(".msg-body");box.textContent+=ev.delta;feed.scrollTop=feed.scrollHeight;stat.textContent="STREAMING";pulseEq(0.85,Math.max(1,Math.ceil(ev.delta.length/4)));}else if(ev.type==="error"){addMsg("assistant","Error: "+ev.error);}}}}catch(err){addMsg("assistant","Error: "+err);}if(!box)addMsg("assistant","(done)");stat.textContent="READY";};
 </script></body></html>

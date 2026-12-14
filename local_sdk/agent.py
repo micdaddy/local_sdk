@@ -542,12 +542,16 @@ def _snap_brave_portrait(title_sub: str, bottom: bool = False) -> None:
                         aw = mw + (fr.left - wr.left) + (wr.right - fr.right)
                         ah = th + (fr.top - wr.top) + (wr.bottom - fr.bottom)
                         u32.SetWindowPos(h, 0, ax, ay, aw, ah, 0x0054)
+
                     class _FW(ctypes.Structure):
                         _fields_ = [
-                            ("cbSize", wintypes.UINT), ("hwnd", wintypes.HWND),
-                            ("dwFlags", wintypes.DWORD), ("uCount", wintypes.UINT),
+                            ("cbSize", wintypes.UINT),
+                            ("hwnd", wintypes.HWND),
+                            ("dwFlags", wintypes.DWORD),
+                            ("uCount", wintypes.UINT),
                             ("dwTimeout", wintypes.DWORD),
                         ]
+
                     fw = _FW(ctypes.sizeof(_FW), h, 0, 0, 0)
                     u32.FlashWindowEx(ctypes.byref(fw))
             return
@@ -574,6 +578,7 @@ def run_agent_gui(
 
     html_path = Path(__file__).resolve().parent / "agent_32.html"
     state = {"model": model, "status": "READY", "initial_prompt": initial_prompt}
+    history: list[tuple[str, str]] = []
     reg = build_workspace_registry(root, allow_edit=allow_edit)
     client = Client(timeout=900.0)
 
@@ -593,6 +598,13 @@ def run_agent_gui(
                 _send(self, 200, "text/html; charset=utf-8", html_path.read_bytes())
             elif p == "/api/status":
                 _send(self, 200, "application/json", json.dumps(state).encode())
+            elif p.startswith("/sprite/"):
+                fn = Path(p.removeprefix("/sprite/")).name
+                sp = Path(__file__).resolve().parent.parent / "assets" / "sprites" / fn
+                if sp.is_file():
+                    _send(self, 200, "image/png", sp.read_bytes())
+                else:
+                    _send(self, 404, "text/plain", b"not found")
             elif p == "/bg":
                 bg = Path(__file__).resolve().parent.parent / "assets" / "aider_agent_bg.png"
                 if bg.is_file():
@@ -606,8 +618,10 @@ def run_agent_gui(
             p = self.path.split("?")[0]
             if p == "/api/restart-agents":
                 import urllib.request
+
                 msg = b'{"ok":true,"message":"Restarting Aider-Agent & Engine-Monitor"}'
                 _send(self, 200, "application/json", msg)
+
                 def _bounce() -> None:
                     try:
                         u = ":".join(["http://127.0.0.1", "8090/api/restart-agents"])
@@ -615,7 +629,12 @@ def run_agent_gui(
                         urllib.request.urlopen(req, timeout=2)
                     except Exception:
                         pass
+
                 threading.Thread(target=_bounce, daemon=True).start()
+                return
+            if p == "/api/clear":
+                history.clear()
+                _send(self, 200, "application/json", b'{"ok":true}')
                 return
             if p != "/api/chat":
                 _send(self, 404, "text/plain", b"not found")
@@ -627,18 +646,26 @@ def run_agent_gui(
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.send_header("Cache-Control", "no-cache")
             self.end_headers()
+
             def _emit(ev_obj: dict[str, object]) -> None:
                 self.wfile.write(f"data: {json.dumps(ev_obj)}\n\n".encode("utf-8"))
                 self.wfile.flush()
+
             state.update({"status": "THINKING", "activity": "reasoning", "step": 0, "tokens": 0})
             _emit({"type": "status", "activity": "reasoning"})
             try:
                 sys_p = (
-                    "You are Aider-Agent with full edit access. Apply requested edits "
-                    "directly via edit_file or write_file and verify with run_verify."
+                    "You are an autonomous local coding agent with write access. Complete ALL "
+                    "requested steps (read, edit_file/write_file, and run_verify) before replying. "
+                    "Never stop after a single read or ask for clarification."
                 )
-                full_p = f"{sys_p}\n\nTask: {prompt}"
-                for ev in stream_tool_loop(client, full_p, reg, model=model, max_steps=30):
+                ctx_lines = [f"User: {u}\nAssistant: {a}" for u, a in history[-6:]]
+                joined = "\n---\n".join(ctx_lines)
+                full_p = f"Recent conversation:\n{joined}\n\nTask: {prompt}" if joined else prompt
+                reply_chunks: list[str] = []
+                for ev in stream_tool_loop(
+                    client, full_p, reg, model=model, system=sys_p, max_steps=30
+                ):
                     if ev.type == "tool_call":
                         fn = ev.call["function"]
                         state["step"] = int(state.get("step", 0)) + 1
@@ -647,7 +674,9 @@ def run_agent_gui(
                     elif ev.type == "content":
                         state["activity"] = "streaming"
                         state["tokens"] = int(state.get("tokens", 0)) + 1
+                        reply_chunks.append(ev.delta)
                         _emit({"type": "content", "delta": ev.delta})
+                history.append((prompt, "".join(reply_chunks).strip()[:1200]))
                 _emit({"type": "done"})
             except Exception as exc:
                 _emit({"type": "error", "error": str(exc)})
