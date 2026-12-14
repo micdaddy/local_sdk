@@ -623,24 +623,30 @@ def run_agent_gui(
             ln = int(self.headers.get("Content-Length", "0"))
             payload = json.loads(self.rfile.read(ln).decode("utf-8") or "{}")
             prompt = str(payload.get("prompt", "")).strip()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            def _emit(ev_obj: dict[str, object]) -> None:
+                self.wfile.write(f"data: {json.dumps(ev_obj)}\n\n".encode("utf-8"))
+                self.wfile.flush()
             state.update({"status": "THINKING", "activity": "reasoning", "step": 0, "tokens": 0})
-            tools_used, chunks = [], []
+            _emit({"type": "status", "activity": "reasoning"})
             try:
                 for ev in stream_tool_loop(client, prompt, reg, model=model, max_steps=30):
                     if ev.type == "tool_call":
                         fn = ev.call["function"]
                         state["step"] = int(state.get("step", 0)) + 1
                         state["activity"] = f"tool: {fn['name']}"
-                        tools_used.append(f"{fn['name']}({fn['arguments']})")
+                        _emit({"type": "tool", "text": f"{fn['name']}({fn['arguments']})"})
                     elif ev.type == "content":
                         state["activity"] = "streaming"
                         state["tokens"] = int(state.get("tokens", 0)) + 1
-                        chunks.append(ev.delta)
-                out = {"reply": "".join(chunks).strip(), "tools": tools_used}
+                        _emit({"type": "content", "delta": ev.delta})
+                _emit({"type": "done"})
             except Exception as exc:
-                out = {"error": str(exc), "tools": tools_used}
+                _emit({"type": "error", "error": str(exc)})
             state.update({"status": "READY", "activity": "idle"})
-            _send(self, 200, "application/json", json.dumps(out).encode())
 
     srv = ThreadingHTTPServer(("127.0.0.1", port), AgentHandler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
