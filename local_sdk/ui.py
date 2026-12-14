@@ -767,6 +767,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._send_json({"voices": sorted(list_voices().keys())})
         elif path == "/api/voice/audio":
             self._handle_voice_audio()
+        elif path == "/api/stage":
+            self._handle_stage_get()
         elif path == "/api/checkpoints":
             self._send_json(
                 {
@@ -809,10 +811,72 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._handle_critique()
         elif path == "/api/voice":
             self._handle_voice()
+        elif path == "/api/stage":
+            self._handle_stage_post()
+        elif path == "/api/restart-agents":
+            self._handle_restart_agents()
         else:
             self._send_json({"error": "not found"}, status=404)
 
     # -- endpoints ------------------------------------------------------
+
+    def _handle_restart_agents(self) -> None:
+        """Stop existing HUD processes and relaunch Engine-Monitor (:8091) + Aider-Agent (:8092)."""
+        import os
+        import subprocess
+        import sys
+        import threading
+        import time
+
+        if os.name != "nt":
+            self._send_json({"ok": False, "error": "Windows required"}, status=400)
+            return
+
+        ui_pid = os.getpid()
+        root = str(Path(__file__).resolve().parent.parent)
+        self._send_json({"ok": True, "message": "Restarting Aider-Agent (:8092) & Engine-Monitor (:8091)"})
+
+        def _worker() -> None:
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(
+                subprocess, "CREATE_NEW_PROCESS_GROUP", 0
+            )
+            kill_cmd = (
+                f"Get-CimInstance Win32_Process -EA 0 | "
+                f"Where-Object {{ $_.ProcessId -ne {ui_pid} -and $_.CommandLine -notmatch 'local_sdk\s+ui' -and "
+                "($_.Name -eq 'aider.exe' -or "
+                "($_.Name -eq 'brave.exe' -and $_.CommandLine -match 'brave-hud-(monitor|agent)') -or "
+                "($_.Name -like 'python*' -and $_.CommandLine -match '(engine_monitor\.py|local_sdk\s+agent\s+--gui)')) } | "
+                "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -EA 0 }"
+            )
+            subprocess.run(
+                ["powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-Command", kill_cmd],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+            time.sleep(0.35)
+            mon_py = os.path.join(root, "tools", "engine_monitor.py")
+            if os.path.exists(mon_py):
+                subprocess.Popen(
+                    [sys.executable, mon_py, "--port", "8091"],
+                    cwd=root,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=flags,
+                )
+            time.sleep(0.25)
+            subprocess.Popen(
+                [sys.executable, "-m", "local_sdk", "agent", "--gui", "-m", "qwen3.5-9b", "--port", "8092"],
+                cwd=root,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=flags,
+            )
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def _handle_media_probe(self) -> None:
         from local_sdk.media import probe_media
@@ -967,6 +1031,34 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+
+    def _stage_dir(self) -> Path:
+        root = Path(__file__).resolve().parent.parent / "_staging"
+        root.mkdir(parents=True, exist_ok=True)
+        (root / "history").mkdir(parents=True, exist_ok=True)
+        return root
+
+    def _handle_stage_get(self) -> None:
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        raw_name = query.get("name", ["latest.txt"])[0]
+        name = Path(raw_name).name or "latest.txt"
+        target = self._stage_dir() / name
+        content = target.read_text(encoding="utf-8") if target.exists() else ""
+        self._send_json({"ok": True, "name": name, "content": content, "bytes": len(content.encode("utf-8"))})
+
+    def _handle_stage_post(self) -> None:
+        import datetime
+        body = self._read_json()
+        if body is None:
+            return
+        name = Path(str(body.get("name") or "latest.txt")).name or "latest.txt"
+        content = str(body.get("content") or "")
+        stage = self._stage_dir()
+        (stage / name).write_text(content, encoding="utf-8")
+        ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        (stage / "history" / f"{ts}_{name}").write_text(content, encoding="utf-8")
+        self._send_json({"ok": True, "name": name, "bytes": len(content.encode("utf-8"))})
 
     def _handle_context(self) -> None:
         """Handle POST /api/context to record or clear context history.

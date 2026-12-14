@@ -1,0 +1,62 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Engine-Monitor</title>
+<style>html,body{margin:0;padding:0;overflow:hidden;background:#000000;}canvas{position:fixed;inset:0;display:block;image-rendering:pixelated;}</style>
+</head><body><canvas id="gl"></canvas><canvas id="hud"></canvas><script>
+const glC=document.getElementById("gl"),hudC=document.getElementById("hud");
+const gl=glC.getContext("webgl2",{alpha:true,antialias:true}),ctx=hudC.getContext("2d",{alpha:true});
+const offC=document.createElement("canvas"),offCtx=offC.getContext("2d");
+let W=0,H=0,DPR=1,bgImg=new Image(),bgVer=0,meta={label:"PIKACHU vs CHARMANDER",wins:[0,0],cameo:"MARIO",w:92,h:48};
+let st={gpu_util:0,vram_pct:0,vram_gb:"0.0/8.0GB",temp:0,power:0,tok_s:0,peak:60,prog:0,xp:0,flow:"IDLE :8080",model:"none",logs:[]};
+function resize(){DPR=Math.min(devicePixelRatio||1,3);W=innerWidth;H=innerHeight;[glC,hudC].forEach(c=>{c.width=W*DPR;c.height=H*DPR;c.style.width=W+"px";c.style.height=H+"px";});if(gl)gl.viewport(0,0,W*DPR,H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);ctx.imageSmoothingEnabled=false;}
+addEventListener("resize",resize);resize();
+function pollBg(){const nxt=new Image();nxt.onload=()=>{bgImg=nxt;};nxt.src="/bg?t="+(++bgVer);}pollBg();setInterval(pollBg,25000);
+async function pollState(){try{const r=await fetch("/api/state");if(r.ok)st=Object.assign(st,await r.json());}catch(e){}}
+pollState();setInterval(pollState,700);
+async function pollFrame(){
+  try{
+    const r=await fetch("/api/frame");
+    if(r.ok){
+      const m=r.headers.get("X-Meta");if(m)meta=JSON.parse(m);
+      const buf=new Uint8ClampedArray(await r.arrayBuffer());
+      if(offC.width!==meta.w||offC.height!==meta.h){offC.width=meta.w;offC.height=meta.h;}
+      offCtx.putImageData(new ImageData(buf,meta.w,meta.h),0,0);
+    }
+  }catch(e){}
+}
+setInterval(pollFrame,70);pollFrame();
+function drawBar(x,y,w,h,pct,c1,c2,lbl,val){
+  ctx.fillStyle="rgba(0,0,0,0.76)";ctx.strokeStyle="rgba(161,161,170,0.34)";ctx.lineWidth=1;
+  ctx.beginPath();ctx.roundRect(x,y,w,h,8);ctx.fill();ctx.stroke();
+  ctx.fillStyle="#a1a1aa";ctx.font="700 10px Segoe UI,sans-serif";ctx.textAlign="left";ctx.fillText(lbl,x+10,y+15);
+  ctx.fillStyle="#fafafa";ctx.textAlign="right";ctx.fillText(val,x+w-10,y+15);
+  const bx=x+10,by=y+22,bw=w-20,bh=10,cl=Math.max(0,Math.min(1,pct));
+  ctx.fillStyle="rgba(24,24,27,0.9)";ctx.fillRect(bx,by,bw,bh);
+  const g=ctx.createLinearGradient(bx,by,bx+bw,by);g.addColorStop(0,c1);g.addColorStop(1,c2);
+  ctx.fillStyle=g;ctx.fillRect(bx,by,Math.round(bw*cl),bh);
+}
+function loop(now){
+  if(gl){gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);}
+  ctx.clearRect(0,0,W,H);
+  if(bgImg.complete&&bgImg.naturalWidth){
+    const iw=bgImg.naturalWidth,ih=bgImg.naturalHeight,sc=Math.max(W/iw,H/ih),dw=iw*sc,dh=ih*sc;
+    ctx.save();ctx.globalAlpha=1;ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
+    ctx.drawImage(bgImg,(W-dw)/2,(H-dh)/2,dw,dh);ctx.restore();
+  }
+  const pad=10,cols=W<760?2:3,cw=(W-pad*(cols+1))/cols,ch=38;
+  const bars=[
+    ["GPU CORE",st.gpu_util/100,"#38bdf8","#22d3ee",st.gpu_util+"% | "+st.temp+"C | "+st.power.toFixed(0)+"W"],
+    ["VRAM",st.vram_pct/100,"#a855f7","#ec4899",st.vram_gb+" ("+st.vram_pct+"%)"],
+    ["PROGRESS",st.prog,"#10b981","#34d399",Math.round(st.prog*100)+"% | XP "+st.xp],
+    ["SPEED / PEAK",Math.min(1,st.tok_s/Math.max(1,st.peak)),"#f59e0b","#facc15",st.tok_s.toFixed(1)+" / "+st.peak.toFixed(0)+" t/s"],
+    ["MODEL FLOW",st.model!=="none"?1:0.2,"#06b6d4","#10b981",String(st.flow).slice(0,26)],
+    ["ARENA ("+meta.wins[0]+"-"+meta.wins[1]+")",((st.xp%4)+1)/4,"#f43f5e","#fb923c",meta.label+" + "+meta.cameo]
+  ];
+  bars.forEach((b,i)=>{const cx=pad+(i%cols)*(cw+pad),cy=pad+Math.floor(i/cols)*(ch+8);drawBar(cx,cy,cw,ch,b[1],b[2],b[3],b[0],b[4]);});
+  const topY=pad+Math.ceil(bars.length/cols)*(ch+8)+6;
+  if(st.logs&&st.logs.length){ctx.fillStyle="#34d399";ctx.font="600 11px Consolas,monospace";ctx.textAlign="left";ctx.fillText(st.logs.slice(-2).join("   |   "),pad+4,topY+8);}
+  const arenaY=topY+(st.logs&&st.logs.length?16:2),arenaH=Math.max(120,H-arenaY-pad);
+  ctx.imageSmoothingEnabled=false;
+  if(offC.width>0)ctx.drawImage(offC,pad,arenaY,W-pad*2,arenaH);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script></body></html>

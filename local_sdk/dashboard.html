@@ -130,6 +130,7 @@ button:hover:not(:disabled){border-color:var(--border-hi)}button:disabled{opacit
       <div class="row" style="margin-top:8px">
         <button id="btn-run">Run</button>
         <button id="btn-stop" disabled>Stop</button>
+        <button id="btn-restart-agents" type="button" title="Close existing agent/monitor windows and relaunch top/bottom portrait windows" style="border-color:rgba(250,204,21,0.55);color:#fde047">Restart Agents</button>
       </div>
     </div>
     <div id="kpi-section">
@@ -481,6 +482,7 @@ $("btn-stop").onclick=()=>{
   log("info","stopping...");
 };
 /* case "tool_result" handled in renderToolResult */
+$("btn-restart-agents").onclick=async()=>{log("info","restarting Aider-Agent & Engine-Monitor...");try{const r=await(await fetch("/api/restart-agents",{method:"POST"})).json();if(r.error)log("error",r.error);else log("done",r.message||"agents restarted");}catch(e){log("error",e.message);}};
 
 $("btn-media-probe").onclick = async () => {
   const src = $("media-source").value.trim();
