@@ -390,6 +390,19 @@ def _write_agent_hb(status: str, activity: str = "") -> None:
         pass
 
 
+def _ensure_engine_monitor() -> None:
+    import socket
+
+    try:
+        with socket.create_connection(("127.0.0.1", 8091), timeout=0.25):
+            return
+    except OSError:
+        pass
+    mon = Path(__file__).resolve().parent.parent / "tools" / "engine_monitor.py"
+    if mon.exists():
+        subprocess.Popen([sys.executable, str(mon), "--port", "8091"])
+
+
 def run_workspace_agent(
     prompt: str,
     *,
@@ -422,6 +435,7 @@ def run_workspace_agent(
     reset_session_tokens()
     run_t0 = time.perf_counter()
     _eq_step = 1
+    _ensure_engine_monitor()
     _write_agent_hb("WORKING", "reasoning")
     eq = ThinkingEqualizer("THINKING", step=_eq_step, max_steps=max_steps).start()
     final_chunks: list[str] = []

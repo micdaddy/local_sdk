@@ -105,15 +105,13 @@ function loop(now){
   drawScenery(now,isBattle);
   const stg=Math.min(2,st.tok_s>45?2:(st.tok_s>15?1:(koCount%3)));
   const L_SPR=["pichu","pikachu","raichu"][stg],R_SPR=["charmander","charmeleon","charizard"][stg];
-  const pad=10,hdrH=30;
-  const mdlTxt=st.model==="none"?"COLD (:8080)":String(st.model).slice(0,22);
+  const pad=10,hdrH=28;
+  const mdlTxt=st.model==="none"?"MODEL: COLD (:8080)":"MODEL: "+String(st.model);
   const modeLbl=isBattle?(["PICHU","PIKACHU","RAICHU"][stg]+" vs "+["CHARMANDER","CHARMELEON","CHARIZARD"][stg]+" | KOs: "+koCount):"PIKA PARADE FRENS!";
-  ctx.fillStyle="rgba(15,23,42,0.82)";ctx.strokeStyle=isBattle?"rgba(251,113,133,0.55)":"rgba(250,204,21,0.55)";ctx.lineWidth=1.5;
+  ctx.fillStyle="rgba(15,23,42,0.85)";ctx.strokeStyle=st.model==="none"?"rgba(148,163,184,0.45)":"rgba(56,189,248,0.6)";ctx.lineWidth=1.5;
   ctx.beginPath();ctx.roundRect(pad,pad,W-pad*2,hdrH,8);ctx.fill();ctx.stroke();
-  ctx.textAlign="left";ctx.fillStyle=isBattle?"#fb7185":"#fde047";ctx.font="900 12px 'Segoe UI',sans-serif";
-  ctx.fillText(modeLbl,pad+10,pad+19);
-  ctx.textAlign="right";ctx.fillStyle="#38bdf8";ctx.font="800 11px Consolas,monospace";
-  ctx.fillText(mdlTxt,W-pad-10,pad+19);
+  ctx.textAlign="center";ctx.fillStyle=st.model==="none"?"#94a3b8":"#38bdf8";ctx.font="800 12px Consolas,monospace";
+  ctx.fillText(mdlTxt,W/2,pad+18,W-pad*2-16);
 
   const yBars=pad+hdrH+8,cols=2,cw=(W-pad*(cols+1))/cols,ch=36;
   const bars=[
@@ -123,8 +121,15 @@ function loop(now){
     ["XP & PROGRESS",isBattle?st.prog:Math.min(1,(koCount%10)/10),"#10b981","#34d399","XP "+st.xp+" | KOs "+koCount]
   ];
   bars.forEach((b,i)=>{const cx=pad+(i%cols)*(cw+pad),cy=yBars+Math.floor(i/cols)*(ch+8);drawBar(cx,cy,cw,ch,b[1],b[2],b[3],b[0],b[4]);});
-  const topY=yBars+Math.ceil(bars.length/cols)*(ch+8)+4;
-  if(st.logs&&st.logs.length){ctx.fillStyle="#fde047";ctx.font="700 11px Consolas,monospace";ctx.textAlign="left";ctx.fillText(st.logs.slice(-2).join("   |   "),pad+4,topY+8);}
+
+  const bannerY=yBars+Math.ceil(bars.length/cols)*(ch+8)+2,bannerH=26,bannerW=Math.min(W-pad*2,Math.max(240,W*0.68)),bannerX=(W-bannerW)/2;
+  ctx.fillStyle="rgba(15,23,42,0.82)";ctx.strokeStyle=isBattle?"rgba(251,113,133,0.65)":"rgba(250,204,21,0.65)";ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.roundRect(bannerX,bannerY,bannerW,bannerH,13);ctx.fill();ctx.stroke();
+  ctx.textAlign="center";ctx.fillStyle=isBattle?"#fb7185":"#fde047";ctx.font="900 12px 'Segoe UI',sans-serif";
+  ctx.fillText(modeLbl,W/2,bannerY+17,bannerW-16);
+
+  const topY=bannerY+bannerH+6;
+  if(st.logs&&st.logs.length){ctx.fillStyle="#fde047";ctx.font="700 11px Consolas,monospace";ctx.textAlign="center";ctx.fillText(st.logs.slice(-2).join("   |   "),W/2,topY+8,W-pad*2);}
 
   const sz=Math.max(92,Math.min(140,Math.floor(W/7.2))),groundY=H*0.84;
   if(!isBattle){
