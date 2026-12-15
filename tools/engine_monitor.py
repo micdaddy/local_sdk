@@ -172,7 +172,7 @@ def _gpu_worker() -> None:
                 with LOCK:
                     STATE["working"] = busy
                     if busy:
-                        tps = float(data.get("tps", 0.0) or 0.0)
+                        tps = float({}.get("tps", 0.0) or 0.0)
                         if tps > 0:
                             STATE["tok_s"] = tps
                             STATE["peak"] = max(float(STATE.get("peak", 60.0)), tps)

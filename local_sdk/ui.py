@@ -761,6 +761,33 @@ class DashboardHandler(BaseHTTPRequestHandler):
             )
         elif path == "/api/telemetry":
             self._send_json(_collect_telemetry())
+        elif path == "/api/apps":
+            tdir = Path(__file__).resolve().parents[1] / "tools"
+            apps = []
+            for d in sorted(tdir.glob("*_ext")):
+                slug = d.name[:-4]
+                mf = d / "manifest.json"
+                meta = json.loads(mf.read_text(encoding="utf-8-sig")) if mf.is_file() else {}
+                u_open = (
+                    f"http://{'127.0.0.1:8090'}/{slug}"
+                    if slug == "newegg"
+                    else f"file:///{(tdir.parent / (slug + '.html')).as_posix()}"
+                )
+                apps.append({
+                    "slug": slug,
+                    "name": meta.get("name", slug.title()),
+                    "open_url": u_open,
+                    "refresh_url": f"{slug}://refresh",
+                })
+            self._send_json({"apps": apps})
+        elif path == "/newegg":
+            f = Path(__file__).resolve().parents[1] / "tools/dashboards/newegg_ram_live.html"
+            data = f.read_bytes() if f.is_file() else b"<h1>Run newegg first</h1>"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
         elif path == "/api/voices":
             from local_sdk.voice import list_voices
 
@@ -789,6 +816,14 @@ class DashboardHandler(BaseHTTPRequestHandler):
         else:
             self._send_json({"error": "not found"}, status=404)
 
+    def do_OPTIONS(self) -> None:
+        self.send_response(204)
+        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+        self.send_header('Access-Control-Allow-Origin', '*')
+        self.end_headers()
+
     def do_POST(self) -> None:  # noqa: N802 - stdlib signature
         path = self.path.split("?", 1)[0]
         if path == "/api/context":
@@ -809,6 +844,26 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._handle_cancel()
         elif path == "/api/critique":
             self._handle_critique()
+        elif path == "/api/newegg/refresh":
+            import subprocess
+            global _NEWEGG_PROC
+            proc = globals().get("_NEWEGG_PROC")
+            if proc is not None and proc.poll() is None:
+                _NEWEGG_PROC.terminate()
+            ps = Path(__file__).resolve().parents[1] / "tools/Get-Newegg.ps1"
+            _NEWEGG_PROC = subprocess.Popen(
+                [
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                    str(ps),
+                ],
+            )
+            self._send_json({"ok": True})
         elif path == "/api/voice":
             self._handle_voice()
         elif path == "/api/stage":
@@ -1025,17 +1080,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
         target = Path(raw).resolve()
         tmp_root = Path(tempfile.gettempdir()).resolve()
-        if (
-            target.suffix.lower() != ".wav"
-            or not target.is_file()
-            or tmp_root not in target.parents
-        ):
+        vc_root = (Path(__file__).resolve().parents[1] / "tools/dashboards/voice_cache").resolve()
+        in_allowed = tmp_root in target.parents or vc_root in target.parents
+        if target.suffix.lower() != ".wav" or not target.is_file() or not in_allowed:
             self._send_json({"error": "invalid audio path"}, status=400)
             return
         data = target.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", "audio/wav")
         self.send_header("Content-Length", str(len(data)))
+        self.send_header('Access-Control-Allow-Origin', '*')
         self.end_headers()
         self.wfile.write(data)
 
@@ -1157,6 +1211,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Connection", "close")
+        self.send_header('Access-Control-Allow-Origin', '*')
         self.end_headers()
         try:
             events = run_stream_events(self.client, payload, cancel_event=cancel_event)
@@ -1232,6 +1287,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header('Access-Control-Allow-Origin', '*')
         self.end_headers()
         self.wfile.write(body)
 
@@ -1240,6 +1296,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header('Access-Control-Allow-Origin', '*')
         self.end_headers()
         self.wfile.write(body)
 

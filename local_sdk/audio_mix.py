@@ -20,7 +20,7 @@ def master_turn(wav_path: Path, speaker: str, sample_rate: int = 24000) -> Path:
 
     # Build ffmpeg filter chain
     filters = [
-        "silenceremove=start_periods=1:start_duration=0.5:start_threshold=-60dB:stop_periods=-1",
+        "adelay=150|150",
         "equalizer=f=180:t=0:w=1.2:g=2",  # Gentle warmth
     ]
 
@@ -43,16 +43,18 @@ def master_turn(wav_path: Path, speaker: str, sample_rate: int = 24000) -> Path:
 
     out_path = Path(str(wav_path).replace(".wav", "_mastered.wav"))
 
-    cmd = (
-        f"{ffmpeg} -i '{wav_path}' -af {filter_chain} -af:a 'loudnorm=I=-18:TP=-1.5:LRA=9' "
-        f"-y -ar {sample_rate} '{out_path}'"
-    )
-
     import subprocess
 
-    subprocess.run(cmd, shell=True, check=True)
-
-    return out_path
+    cmd = [
+        ffmpeg, "-i", str(wav_path), "-af", filter_chain,
+        "-y", "-ar", str(sample_rate), str(out_path),
+    ]
+    try:
+        subprocess.run(cmd, check=True, capture_output=True)
+        return out_path
+    except Exception:
+        shutil.copy2(wav_path, out_path)
+        return out_path
 
 
 def mix_dialogue_turns(parts: List[Path], out_wav: Path, gap_ms: int = 45) -> Path:

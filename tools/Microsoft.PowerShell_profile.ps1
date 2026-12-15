@@ -1,31 +1,12 @@
-Add-Type @"
-using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Runtime.InteropServices;
-public class WinUtil {
-    public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
-    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
-    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
-    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
-    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
-    public static int CloseExtra(HashSet<int> keep) {
-        IntPtr fg = GetForegroundWindow();
-        var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "WindowsTerminal", "powershell", "pwsh", "conhost" };
-        int c = 0;
-        EnumWindows((h, l) => {
-            if (h == fg || !IsWindowVisible(h)) return true;
-            uint pid; GetWindowThreadProcessId(h, out pid);
-            if (keep.Contains((int)pid)) return true;
-            try { if (targets.Contains(Process.GetProcessById((int)pid).ProcessName)) { PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); c++; } } catch {}
-            return true;
-        }, IntPtr.Zero);
-        return c;
+function _Kill-PortAndApp([int]$Port) {
+    Get-NetTCPConnection -LocalPort $Port -State Listen -EA 0 | ForEach-Object {
+        Stop-Process -Id $_.OwningProcess -Force -EA 0
     }
+    $tag = if ($Port -eq 8092) { "Aider-Agent" } elseif ($Port -eq 8091) { "Engine-Monitor" } else { ":$Port" }
+    $cs = 'using System;using System.Text;using System.Runtime.InteropServices;public class WClose{[DllImport("user32.dll")]public static extern bool EnumWindows(Func<IntPtr,IntPtr,bool> cb,IntPtr l);[DllImport("user32.dll")]public static extern int GetWindowText(IntPtr h,StringBuilder s,int n);[DllImport("user32.dll")]public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);public static void CloseBy(string t){EnumWindows((h,l)=>{var b=new StringBuilder(256);GetWindowText(h,b,256);if(b.ToString().Contains(t))PostMessage(h,0x0010,IntPtr.Zero,IntPtr.Zero);return true;},IntPtr.Zero);}}'
+    if (-not ("WClose" -as [type])) { Add-Type -TypeDefinition $cs -EA 0 }
+    [WClose]::CloseBy($tag)
 }
-"@ -ErrorAction SilentlyContinue
-
 function sts { python "$HOME\.local_sdk\ai_tools.py" sts }
 
 function clr {
@@ -121,7 +102,7 @@ function mycmds {
 
 
 
-function _Close-OldAgent {
+function _OldAgentUnused {
     Get-CimInstance Win32_Process -EA 0 |
         Where-Object { $_.Name -eq 'aider.exe' -or ($_.Name -eq 'python.exe' -and $_.CommandLine -match '(aider|local_sdk\s+agent|visual_critique|ui_refine)') } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -EA 0 }
@@ -130,7 +111,7 @@ function _Close-OldAgent {
         ForEach-Object { $_.CloseMainWindow() | Out-Null; Start-Sleep -Milliseconds 120; if (-not $_.HasExited) { Stop-Process -Id $_.Id -Force -EA 0 } }
 }
 
-function _Close-OldMonitor {
+function _OldMonitorUnused {
     Get-CimInstance Win32_Process -EA 0 |
         Where-Object { $_.CommandLine -match 'brave-hud-monitor' } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -EA 0 }
@@ -320,7 +301,7 @@ function Start-Router {
         Write-Host "Router (llama-swap) already listening on port 8080." -ForegroundColor Cyan
     }
 
-    _Close-OldMonitor
+    _Kill-PortAndApp 8091
     if ($true) {
         $pyExe  = (Get-Command (_Find-SdkPython) -EA 0).Source; if (-not $pyExe) { $pyExe = _Find-SdkPython }
         $sdkDir = _Find-LocalSdk
@@ -345,10 +326,10 @@ function qwen {
 
     $workDir = (Get-Location).Path
     $promptTxt = ($PromptArgs -join ' ')
-    _Close-OldAgent
+    _Kill-PortAndApp 8092
     $agArgs = @('-m', 'local_sdk', 'agent', '--gui', '-m', 'qwen4', '--port', '8092')
     if (-not [string]::IsNullOrWhiteSpace($promptTxt)) { $agArgs += $promptTxt }
-    Start-Process -FilePath $pyExe -WorkingDirectory $workDir -ArgumentList $agArgs -WindowStyle Hidden; Start-Sleep -Milliseconds 600; Start-Process 'brave' '--app=http://127.0.0.1:8092'
+    Start-Process -FilePath $pyExe -WorkingDirectory $workDir -ArgumentList $agArgs -WindowStyle Hidden
 }
 
 function gemma {
@@ -367,10 +348,10 @@ function gemma {
     Start-Router
 
     $workDir = (Get-Location).Path
-    _Close-OldAgent
+    _Kill-PortAndApp 8092
     $agArgs = @('-m', 'local_sdk', 'agent', '--gui', '-m', 'gemma4', '--port', '8092')
     if (-not [string]::IsNullOrWhiteSpace($argStr)) { $agArgs += $argStr }
-    Start-Process -FilePath $pyExe -WorkingDirectory $workDir -ArgumentList $agArgs -WindowStyle Hidden; Start-Sleep -Milliseconds 600; Start-Process 'brave' '--app=http://127.0.0.1:8092'
+    Start-Process -FilePath $pyExe -WorkingDirectory $workDir -ArgumentList $agArgs -WindowStyle Hidden
 }
 
 function refine {
@@ -396,7 +377,7 @@ function refine {
     $env:REFINE_URL = $url
     $env:REFINE_GOAL = $goal
     $cmd = "`$Host.UI.RawUI.WindowTitle='Aider-Agent'; Set-Location '$workDir'; & '$pyExe' (Join-Path '$sdkRoot' 'tools\ui_refine.py') `$env:REFINE_URL `$env:REFINE_GOAL --workspace '$workDir' --rounds 2"
-    _Close-OldAgent; _Launch-PortraitWt -Title "Aider-Agent" -WorkDir $workDir -Command $cmd
+    _Kill-PortAndApp 8092; _Launch-PortraitWt -Title "Aider-Agent" -WorkDir $workDir -Command $cmd
 }
 
 function rta {

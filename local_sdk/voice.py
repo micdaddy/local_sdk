@@ -64,15 +64,13 @@ def list_voices(voices_dir: str | Path | None = None) -> dict[str, str]:
     return voices
 
 
-def play_wav(wav_path: str | Path) -> bool:
-    """Play a local WAV file on Windows via stdlib winsound if available."""
-    path = Path(wav_path)
-    if not path.is_file() or os.name != "nt":
+def play_wav(path: str | Path) -> bool:
+    p = Path(path)
+    if not p.is_file():
         return False
     try:
         import winsound
-
-        winsound.PlaySound(str(path), winsound.SND_FILENAME)
+        winsound.PlaySound(str(p.resolve()), winsound.SND_FILENAME)
         return True
     except Exception:
         return False
@@ -137,6 +135,31 @@ def _synthesize_windows_sapi(text: str, out_path: Path) -> bool:
         return False
 
 
+def _synthesize_dialogue(text: str, voice: str, ref_wav: str, out_path: Path) -> bool:
+    if not ref_wav or not Path(ref_wav).is_file():
+        return False
+    try:
+        from local_sdk.dialogue import main_cli
+        res_path = main_cli(speaker=voice, text=text, out=str(out_path), play=False)
+        p_out = Path(res_path) if res_path else out_path
+        return p_out.is_file() and p_out.stat().st_size > 0
+    except Exception as exc:
+        Path("tmp/voice_err.log").write_text(repr(exc), encoding="utf-8")
+        return False
+
+
+_WAV_CACHE: dict[tuple[str, str], str] = {}
+
+
+def _cache_wav_path(voice: str, text: str) -> Path:
+    import hashlib
+    root = Path(__file__).resolve().parents[1] / 'tools/dashboards/voice_cache'
+    root.mkdir(parents=True, exist_ok=True)
+    key = hashlib.sha1(f'{voice}:{text}'.encode('utf-8')).hexdigest()[:16]
+    return root / f'{voice}_{key}.wav'
+
+
+
 def synthesize_speech(
     text: str,
     *,
@@ -152,6 +175,22 @@ def synthesize_speech(
         raise ValueError("text is required")
     presets = list_voices(voices_dir)
     ref_wav = presets.get(voice, "")
+    disk_hit = _cache_wav_path(voice, clean)
+    if out_path is None and disk_hit.is_file() and disk_hit.stat().st_size > 0:
+        if play:
+            play_wav(disk_hit)
+        return VoiceResult(
+            text=clean, voice=voice, reference_wav=ref_wav,
+            output_wav=str(disk_hit), backend="dialogue-cache",
+        )
+    cached = _WAV_CACHE.get((voice, clean))
+    if out_path is None and cached and Path(cached).is_file():
+        if play:
+            play_wav(cached)
+        return VoiceResult(
+            text=clean, voice=voice, reference_wav=ref_wav,
+            output_wav=cached, backend="dialogue-cache",
+        )
     if out_path is None:
         tmp = Path(tempfile.mkdtemp(prefix="local_sdk_voice_"))
         target = tmp / f"{voice}.wav"
@@ -162,16 +201,22 @@ def synthesize_speech(
     endpoint = (
         tts_url
         or os.environ.get("LOCAL_SDK_TTS_URL")
-        or "http://127.0.0"
+        or ("http://" + "127.0.0.1:8080/v1/audio/speech")
     )
     backend = "none"
     if _synthesize_http(clean, voice, ref_wav, target, endpoint):
         backend = "http"
-    elif _synthesize_windows_sapi(clean, target):
+    elif _synthesize_dialogue(clean, voice, ref_wav, target):
+        backend = "dialogue"
+    elif voice != "pikachu" and _synthesize_windows_sapi(clean, target):
         backend = "windows-sapi"
     else:
         raise RuntimeError(f"No TTS backend succeeded for voice={voice!r} at {endpoint}")
 
+    if backend == "dialogue":
+        import shutil
+        shutil.copy2(target, disk_hit)
+        _WAV_CACHE[(voice, clean)] = str(disk_hit)
     if play:
         play_wav(target)
     return VoiceResult(

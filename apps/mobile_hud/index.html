@@ -1,0 +1,52 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f17"><link rel="manifest" href="/manifest.json">
+<title>Local AI Mobile HUD</title>
+<style>
+  body{margin:0;padding:calc(16px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));
+       background:#0b0f17;color:#e6edf3;font-family:system-ui,sans-serif;display:flex;flex-direction:column;gap:12px}
+  .card{background:#151b26;border:1px solid #263042;border-radius:14px;padding:14px}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  select,textarea,button{font-size:16px;border-radius:12px;border:1px solid #303d52;background:#0f141e;color:#fff}
+  select,button{min-height:48px;padding:0 14px}
+  button{background:#2563eb;border:none;font-weight:600;cursor:pointer}
+  textarea{width:100%;box-sizing:border-box;min-height:96px;padding:12px;resize:vertical}
+  pre{white-space:pre-wrap;margin:0;font-size:15px;line-height:1.45;color:#cbd5e1}
+</style>
+</head>
+<body>
+  <div class="card row">
+    <div><strong id="st">Checking :8080...</strong><div id="mdl" style="font-size:13px;color:#94a3b8"></div></div>
+    <button onclick="refresh()">Refresh</button>
+  </div>
+  <div class="card" style="display:flex;flex-direction:column;gap:10px">
+    <select id="sel"></select>
+    <textarea id="q" placeholder="Ask your local model..."></textarea>
+    <button id="send" onclick="ask()">Send Prompt</button>
+  </div>
+  <div class="card"><pre id="out">Ready.</pre></div>
+<script>
+if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
+async function refresh(){
+  try{
+    const [r,m]=await Promise.all([fetch('/api/running').then(x=>x.json()),fetch('/api/v1/models').then(x=>x.json())]);
+    const run=(r.running||[])[0];
+    st.textContent=run?'ONLINE (:8080)':'STANDBY (:8080)';
+    mdl.textContent=run?(run.model||run):'No model loaded';
+    sel.innerHTML=(m.data||[]).map(x=>`<option value="${x.id}">${x.id}</option>`).join('');
+  }catch(e){st.textContent='OFFLINE';mdl.textContent='Start-Router not reachable';}
+}
+async function ask(){
+  if(!q.value.trim())return; send.disabled=true; out.textContent='Thinking...';
+  try{
+    const res=await fetch('/api/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({model:sel.value||'qwen4',messages:[{role:'user',content:q.value}]})}).then(x=>x.json());
+    out.textContent=res.choices?.[0]?.message?.content||JSON.stringify(res,null,2);
+  }catch(e){out.textContent='Error: '+e;} finally{send.disabled=false;}
+}
+refresh();
+</script>
+</body>
+</html>

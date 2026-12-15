@@ -152,6 +152,13 @@ def main_cli(
     return say_dialogue(turns, out_wav=out, exaggeration=exaggeration)
 
 
+
+
+_TTS_MODEL = None
+_TTS_LOCK = __import__('threading').Lock()
+_COND_VOICE = None
+
+
 def say_dialogue(
     turns: list[tuple[str, str]],
     out_wav: str = "tmp/dialogue.wav",
@@ -171,30 +178,53 @@ def say_dialogue(
     _install_shims()
     import perth
 
-    from local_sdk.audio_mix import master_turn, mix_dialogue_turns
-
     perth.PerthImplicitWatermarker = lambda *a, **k: type(
         "W", (), {"apply_watermark": lambda s, w, sample_rate=24000: w}
     )()
+    with _TTS_LOCK:
+        return _say_dialogue_locked(turns, out_wav=out_wav, exaggeration=exaggeration)
+
+
+def _say_dialogue_locked(turns, *, out_wav, exaggeration=0.55):
     from chatterbox.tts import ChatterboxTTS
 
-    print("Loading ChatterboxTTS on CUDA...", flush=True)
-    model = ChatterboxTTS.from_pretrained(
-        device=("cuda" if __import__("torch").cuda.is_available() else "cpu")
-    )
+    from local_sdk.audio_mix import master_turn, mix_dialogue_turns
+
+    global _TTS_MODEL
+    if _TTS_MODEL is None:
+        import os
+
+        import torch
+        dev = os.environ.get("LOCAL_SDK_TTS_DEVICE", "cpu")
+        if dev == "cpu":
+            torch.set_num_threads(max(4, (os.cpu_count() or 8) - 2))
+        print(f"Loading ChatterboxTTS on {dev.upper()} (system RAM)...", flush=True)
+        m = ChatterboxTTS.from_pretrained(device=dev)
+        if hasattr(m, 's3gen') and hasattr(m.s3gen, 'inference'):
+            _orig_inf = m.s3gen.inference
+            def _fast_inf(*a, **kw):
+                kw.setdefault('n_timesteps', 5)
+                return _orig_inf(*a, **kw)
+            m.s3gen.inference = _fast_inf
+        _TTS_MODEL = m
+    model = _TTS_MODEL
     out = Path(out_wav)
     out.parent.mkdir(parents=True, exist_ok=True)
     parts: list[Path] = []
     for i, (spk, line) in enumerate(turns):
         print(f"Generating {i + 1}/{len(turns)} [{spk}]...", flush=True)
-        wav = model.generate(
-            line,
-            audio_prompt_path=resolve_voice_preset(spk),
-            exaggeration=exaggeration,
-        )
+        with __import__("torch").inference_mode():
+            wav = model.generate(
+                line,
+                audio_prompt_path=resolve_voice_preset(spk),
+                exaggeration=0.68 if spk == "pikachu" else exaggeration,
+                cfg_weight=0.35 if spk == "pikachu" else 0.5,
+                temperature=0.65 if spk == "pikachu" else 0.8,
+            )
         arr = np.clip(wav.detach().cpu().numpy().squeeze() * 32767.0, -32768, 32767).astype(
             np.int16
         )
+        arr = np.concatenate([np.zeros(int(model.sr * 1.85), dtype=np.int16), arr])
         part = out.parent / f"_turn_{i:02d}_{spk}.wav"
         with wave.open(str(part), "wb") as wf:
             wf.setnchannels(1)

@@ -1,0 +1,33 @@
+# llama-swap configuration for local_sdk
+# Run with: llama-swap run --config llama-swap.yaml
+
+# Model load order (priority)
+models:
+  - path: ~/.cache/huggingface/hub/models--qwen/qwen4
+    name: qwen4
+    api_name: qwen4
+    limit: 5000
+
+  - path: ~/.cache/huggingface/hub/models--qwen/qwen4-think
+    name: qwen4-think
+    api_name: qwen4-think
+    limit: 8000
+
+  - path: ~/.cache/huggingface/hub/models--gemma/gemma4
+    name: gemma4
+    api_name: gemma4
+    limit: 5000
+
+# Runtime flags (applied to all models)
+runtime:
+  flash-attn: on
+  cache-type-k: q8_0
+  cache-type-v: q8_0
+  slot-save-path: ~/.cache/huggingface/hub/models--qwen/qwen4/slot_save
+  ctx-size: 65536
+
+# Optional: per-model overrides
+# per-model:
+#   - name: qwen4
+#     max-tokens: 4096
+#     temperature: 0.7

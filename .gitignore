@@ -21,3 +21,6 @@ data/
 
 .local_sdk_sessions.json
 _staging/
+
+tools/dashboards/voice_cache/
+tools/dashboards/*_live.html

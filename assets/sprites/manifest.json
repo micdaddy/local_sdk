@@ -1,0 +1,218 @@
+{
+  "pichu": {
+    "fh": 49,
+    "frames": 59,
+    "file": "pichu_strip.png",
+    "fw": 44
+  },
+  "raichu": {
+    "fh": 73,
+    "frames": 85,
+    "file": "raichu_strip.png",
+    "fw": 74
+  },
+  "snorlax": {
+    "fh": 75,
+    "frames": 90,
+    "file": "snorlax_strip.png",
+    "fw": 74
+  },
+  "mewtwo": {
+    "fh": 69,
+    "frames": 69,
+    "file": "mewtwo_strip.png",
+    "fw": 90
+  },
+  "greninja": {
+    "fh": 72,
+    "frames": 12,
+    "file": "greninja_strip.png",
+    "fw": 91
+  },
+  "duck_fly": {
+    "fh": 40,
+    "frames": 72,
+    "file": "duck_fly_strip.png",
+    "fw": 37
+  },
+  "duck_hit": {
+    "fh": 46,
+    "frames": 43,
+    "file": "duck_hit_strip.png",
+    "fw": 39
+  },
+  "venusaur": {
+    "fh": 71,
+    "frames": 100,
+    "file": "venusaur_strip.png",
+    "fw": 86
+  },
+  "jigglypuff": {
+    "fh": 46,
+    "frames": 61,
+    "file": "jigglypuff_strip.png",
+    "fw": 47
+  },
+  "lucario": {
+    "fh": 63,
+    "frames": 108,
+    "file": "lucario_strip.png",
+    "fw": 47
+  },
+  "pikachu": {
+    "fh": 46,
+    "frames": 58,
+    "file": "pikachu_strip.png",
+    "fw": 50
+  },
+  "charizard": {
+    "fh": 89,
+    "frames": 72,
+    "file": "charizard_strip.png",
+    "fw": 87
+  },
+  "blastoise": {
+    "fh": 66,
+    "frames": 124,
+    "file": "blastoise_strip.png",
+    "fw": 70
+  },
+  "charmander": {
+    "fh": 42,
+    "frames": 55,
+    "file": "charmander_strip.png",
+    "fw": 41
+  },
+  "gengar": {
+    "fh": 63,
+    "frames": 42,
+    "file": "gengar_strip.png",
+    "fw": 74
+  },
+  "charmeleon": {
+    "fh": 56,
+    "frames": 45,
+    "file": "charmeleon_strip.png",
+    "fw": 69
+  },
+  "goomba": {
+    "file": "goomba_strip.png",
+    "frames": 4,
+    "fw": 1,
+    "fh": 1
+  },
+  "link": {
+    "file": "link_strip.png",
+    "frames": 4,
+    "fw": 1,
+    "fh": 1
+  },
+  "luigi": {
+    "file": "luigi_strip.png",
+    "frames": 4,
+    "fw": 1,
+    "fh": 1
+  },
+  "peach": {
+    "file": "peach_strip.png",
+    "frames": 4,
+    "fw": 1,
+    "fh": 1
+  },
+  "toad": {
+    "file": "toad_strip.png",
+    "frames": 4,
+    "fw": 1,
+    "fh": 1
+  },
+  "mario": {
+    "file": "mario_strip.png",
+    "frames": 4,
+    "fw": 1,
+    "fh": 1
+  },
+  "megaman": {
+    "file": "megaman_strip.png",
+    "frames": 4,
+    "fw": 1,
+    "fh": 1
+  },
+  "samus": {
+    "file": "samus_strip.png",
+    "frames": 4,
+    "fw": 1,
+    "fh": 1
+  },
+  "kirby": {
+    "file": "kirby_strip.png",
+    "frames": 4,
+    "fw": 1,
+    "fh": 1
+  },
+  "shrek": {
+    "file": "shrek_strip.png",
+    "frames": 4,
+    "fw": 16,
+    "fh": 14
+  },
+  "sonic": {
+    "file": "sonic_strip.png",
+    "frames": 4,
+    "fw": 16,
+    "fh": 14
+  },
+  "tails": {
+    "file": "tails_strip.png",
+    "frames": 4,
+    "fw": 16,
+    "fh": 14
+  },
+  "knuckles": {
+    "file": "knuckles_strip.png",
+    "frames": 4,
+    "fw": 16,
+    "fh": 14
+  },
+  "shadow": {
+    "file": "shadow_strip.png",
+    "frames": 4,
+    "fw": 16,
+    "fh": 14
+  },
+  "dk": {
+    "file": "dk_strip.png",
+    "frames": 4,
+    "fw": 16,
+    "fh": 13
+  },
+  "crash": {
+    "file": "crash_strip.png",
+    "frames": 4,
+    "fw": 16,
+    "fh": 14
+  },
+  "spyro": {
+    "file": "spyro_strip.png",
+    "frames": 4,
+    "fw": 16,
+    "fh": 12
+  },
+  "cloud": {
+    "file": "cloud_strip.png",
+    "frames": 4,
+    "fw": 16,
+    "fh": 13
+  },
+  "kratos": {
+    "file": "kratos_strip.png",
+    "frames": 4,
+    "fw": 16,
+    "fh": 13
+  },
+  "astro": {
+    "file": "astro_strip.png",
+    "frames": 4,
+    "fw": 16,
+    "fh": 12
+  }
+}
