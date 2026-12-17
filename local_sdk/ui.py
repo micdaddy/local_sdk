@@ -138,14 +138,14 @@ def _collect_telemetry() -> Dict[str, Any]:
         "recent_logs": [],
     }
     try:
-        with urllib.request.urlopen("http://" + "127.0.0.1:8080/running", timeout=1.5) as r:
+        with urllib.request.urlopen(f"{os.environ.get("LOCAL_SDK_BASE_URL", "http://127.0.0.1:8080").rstrip("/").removesuffix("/v1")}/running", timeout=1.5) as r:
             running = json.loads(r.read().decode("utf-8", errors="replace")).get("running", [])
             if running:
                 llama_stats["active_model"] = str(running[0].get("model", ""))
     except Exception:
         pass
     try:
-        with urllib.request.urlopen("http://" + "127.0.0.1:8080/logs", timeout=1.5) as r:
+        with urllib.request.urlopen(f"{os.environ.get("LOCAL_SDK_BASE_URL", "http://127.0.0.1:8080").rstrip("/").removesuffix("/v1")}/logs", timeout=1.5) as r:
             lines = r.read().decode("utf-8", errors="replace").splitlines()[-120:]
         re_prompt = _re.compile(r"prompt eval time\s*=\s*([\d.]+)\s*ms\s*/\s*(\d+)\s*tokens")
         re_eval = _re.compile(
@@ -769,7 +769,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 mf = d / "manifest.json"
                 meta = json.loads(mf.read_text(encoding="utf-8-sig")) if mf.is_file() else {}
                 u_open = (
-                    f"http://{'127.0.0.1:8090'}/{slug}"
+                    f"http://{self.headers.get('Host') or f'127.0.0.1:{self.server.server_address[1]}'}/{slug}"
                     if slug in ("deals", "deal-scraper")
                     else f"file:///{(tdir.parent / (slug + '.html')).as_posix()}"
                 )

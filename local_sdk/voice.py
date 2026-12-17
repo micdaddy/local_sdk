@@ -112,6 +112,8 @@ def _synthesize_http(
 def _synthesize_windows_sapi(text: str, out_path: Path) -> bool:
     if os.name != "nt":
         return False
+    if os.name != "nt":
+        return False
     script = (
         "Add-Type -AssemblyName System.Speech; "
         "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
@@ -203,7 +205,7 @@ def synthesize_speech(
     endpoint = (
         tts_url
         or os.environ.get("LOCAL_SDK_TTS_URL")
-        or ("http://" + "127.0.0.1:8080/v1/audio/speech")
+        or f"{os.environ.get('LOCAL_SDK_BASE_URL', 'http://127.0.0.1:8080').rstrip('/').removesuffix('/v1')}/v1/audio/speech"
     )
     backend = "none"
     if _synthesize_http(clean, voice, ref_wav, target, endpoint):
