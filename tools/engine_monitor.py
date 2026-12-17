@@ -17,9 +17,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 from monitor_art import PAL, STAGES, arena_rgba  # noqa: E402
 from nes_cameos import CAMEOS, DUCK_FRAMES, PRINCESS_SHREK  # noqa: E402
+
+from local_sdk.ports import get_port, pick_port, register_port  # noqa: E402
 
 HTML_PATH = ROOT / "tools" / "monitor_32.html"
 BG_DIR = ROOT / "assets" / "backgrounds"
@@ -130,7 +133,7 @@ def _gpu_worker() -> None:
         "--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw",
         "--format=csv,noheader,nounits",
     ]
-    url_a = ":".join(["http://127.0.0.1", "8092/api/status"])
+    pass
     while True:
         try:
             raw = subprocess.check_output(cmd, timeout=2, stderr=subprocess.DEVNULL, text=True)
@@ -148,8 +151,12 @@ def _gpu_worker() -> None:
                 )
         except Exception:
             pass
+        r_port = get_port("router", 8080)
+        a_port = get_port("agent", 8092)
+        STATE["router_port"] = r_port
+        STATE["agent_port"] = a_port
         try:
-            url_r = ":".join(["http://127.0.0.1", "8080/running"])
+            url_r = f"http://127.0.0.1:{r_port}/running"
             with urllib.request.urlopen(url_r, timeout=1.2) as r:
                 rn = json.loads(r.read().decode()).get("running", [])
             if rn:
@@ -164,15 +171,20 @@ def _gpu_worker() -> None:
         except Exception:
             pass
         try:
+            url_a = f"http://127.0.0.1:{a_port}/api/status"
             with urllib.request.urlopen(url_a, timeout=1.0) as r:
                 info = json.loads(r.read().decode())
                 st = str(info.get("status", "READY")).upper()
                 act_txt = str(info.get("activity", "")).strip()
-                busy = st not in ("READY", "IDLE", "")
+                busy = (
+                    (st not in ("READY", "IDLE", ""))
+                    or (act_txt.lower() not in ("", "ready", "idle"))
+                    or (float(info.get("tps", 0.0) or 0.0) > 0.1)
+                )
                 with LOCK:
                     STATE["working"] = busy
                     if busy:
-                        tps = float({}.get("tps", 0.0) or 0.0)
+                        tps = float(info.get("tps", 0.0) or 0.0)
                         if tps > 0:
                             STATE["tok_s"] = tps
                             STATE["peak"] = max(float(STATE.get("peak", 60.0)), tps)
@@ -404,9 +416,11 @@ def main() -> None:
     args = ap.parse_args()
     threading.Thread(target=_gpu_worker, daemon=True).start()
     threading.Thread(target=_sse_worker, daemon=True).start()
-    srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    bound = pick_port(args.port, env_var="LOCAL_SDK_MONITOR_PORT")
+    register_port("monitor", bound)
+    srv = ThreadingHTTPServer(("127.0.0.1", bound), Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{args.port}"
+    url = f"http://127.0.0.1:{bound}"
     if not args.no_browser:
         brave = next((p for p in BRAVE_CANDIDATES if os.path.exists(p)), shutil.which("brave"))
         if brave:

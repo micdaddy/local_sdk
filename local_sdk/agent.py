@@ -10,6 +10,7 @@ from typing import List, Optional, Union
 
 from local_sdk.client import Client
 from local_sdk.eq_spinner import ThinkingEqualizer, get_session_tokens, reset_session_tokens
+from local_sdk.session_tape import SessionTape
 from local_sdk.tools import ToolRegistry, stream_tool_loop
 
 _IGNORE_DIRS = {".git", "__pycache__", ".venv", "venv", ".pytest_cache", ".ruff_cache"}
@@ -71,6 +72,28 @@ def _try_compact_on_overflow(client, messages, keep_last: int = 8, window_size: 
     """
     _compact_history(messages, keep_last)
     _compact_history_window(messages, window_size)
+
+
+def _tape_history_pairs(tape: SessionTape, max_pairs: int = 6) -> List[tuple]:
+    """Rebuild (user, assistant) context pairs from the session tape for resume.
+
+    Partial (crash-recovered) replies are included so the reconnecting agent
+    can acknowledge what was cut off. Pairs are built in order; a trailing
+    user prompt with no reply yet is kept with an empty assistant text.
+    """
+    turns = tape.recover()["turns"]
+    pairs: List[tuple] = []
+    pending_user = ""
+    for turn in turns:
+        if turn["role"] == "user":
+            pending_user = turn["text"]
+        elif turn["role"] == "assistant":
+            suffix = " [...reply was cut off by a disconnect]" if turn.get("partial") else ""
+            pairs.append((pending_user, turn["text"] + suffix))
+            pending_user = ""
+    if pending_user:
+        pairs.append((pending_user, ""))
+    return pairs[-max_pairs:]
 
 
 def build_workspace_registry(
@@ -626,9 +649,14 @@ def run_agent_gui(
     import time
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+    from local_sdk.ports import all_ports, get_port, pick_port, register_port
+
     html_path = Path(__file__).resolve().parent / "agent_32.html"
     state = {"model": model, "status": "READY", "initial_prompt": initial_prompt}
     history: list[tuple[str, str]] = []
+    tape = SessionTape()
+    for _u, _a in _tape_history_pairs(tape):
+        history.append((_u, _a))
     reg = build_workspace_registry(root, allow_edit=allow_edit)
     client = Client(timeout=900.0)
 
@@ -648,6 +676,8 @@ def run_agent_gui(
                 _send(self, 200, "text/html; charset=utf-8", html_path.read_bytes())
             elif p == "/api/status":
                 _send(self, 200, "application/json", json.dumps(state).encode())
+            elif p == "/api/ports":
+                _send(self, 200, "application/json", json.dumps(all_ports()).encode())
             elif p.startswith("/sprite/"):
                 fn = Path(p.removeprefix("/sprite/")).name
                 sp = Path(__file__).resolve().parent.parent / "assets" / "sprites" / fn
@@ -702,12 +732,15 @@ def run_agent_gui(
                         ),
                         cwd,
                     )
+                lsl_p = get_port("lsl", 8095)
                 with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-                    up = s.connect_ex(("127.0.0.1", 8095)) == 0
+                    up = s.connect_ex(("127.0.0.1", lsl_p)) == 0
                 if not up and (cwd / "game/engine/index.html").exists():
+                    lsl_p = pick_port(lsl_p, env_var="LOCAL_SDK_LSL_PORT")
+                    register_port("lsl", lsl_p)
                     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
                     subprocess.Popen(
-                        [sys.executable, "-m", "http.server", "8095", "--bind", "127.0.0.1"],
+                        [sys.executable, "-m", "http.server", str(lsl_p), "--bind", "127.0.0.1"],
                         cwd=str(cwd),
                         creationflags=flags,
                     )
@@ -719,12 +752,20 @@ def run_agent_gui(
                     (b for b in brave_paths if Path(b).exists()), None
                 )
                 if brave:
-                    url = "".join(["http://127.0.0", ".1:8095/game/engine/index.html"])
+                    url = f"http://127.0.0.1:{lsl_p}/game/engine/index.html"
                     subprocess.Popen([brave, url])
                 _send(self, 200, "application/json", b'{"ok":true}')
                 return
             if p == "/api/clear":
                 history.clear()
+                tape.clear()
+                _send(self, 200, "application/json", b'{"ok":true}')
+                return
+            if p == "/api/session":
+                _send(self, 200, "application/json", json.dumps(tape.snapshot()).encode())
+                return
+            if p == "/api/session/clear":
+                tape.clear()
                 _send(self, 200, "application/json", b'{"ok":true}')
                 return
             if p != "/api/chat":
@@ -748,6 +789,7 @@ def run_agent_gui(
             )
             _write_agent_hb("WORKING", "reasoning")
             _emit({"type": "status", "activity": "reasoning"})
+            tape.begin_turn(prompt)
             try:
                 sys_p = (
                     "You are a sharp, witty creative co-pilot and game-dev engineer inside the "
@@ -778,15 +820,20 @@ def run_agent_gui(
                         state["tokens"] = tok
                         state["tps"] = round(tok / max(0.05, time.monotonic() - t0), 1)
                         reply_chunks.append(ev.delta)
+                        tape.append_delta(ev.delta)
                         _emit({"type": "content", "delta": ev.delta})
                 history.append((prompt, "".join(reply_chunks).strip()[:1200]))
+                tape.end_turn("".join(reply_chunks).strip())
                 _emit({"type": "done"})
             except Exception as exc:
+                tape.end_turn("".join(reply_chunks).strip() if reply_chunks else None)
                 _emit({"type": "error", "error": str(exc)})
             state.update({"status": "READY", "activity": "idle"})
             _write_agent_hb("READY", "idle")
 
     _ensure_engine_monitor()
+    port = pick_port(port, env_var="LOCAL_SDK_AGENT_PORT")
+    register_port("agent", port)
     srv = ThreadingHTTPServer(("127.0.0.1", port), AgentHandler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{port}"

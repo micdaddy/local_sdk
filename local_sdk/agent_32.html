@@ -9,14 +9,21 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events
 .msg{position:relative;padding:10px 13px;border-radius:10px;font-size:14px;line-height:1.45;white-space:pre-wrap;word-break:break-word;text-shadow:0 1px 3px #000;user-select:text;-webkit-user-select:text;cursor:text}.cp-btn{float:right;margin-left:8px;padding:2px 7px;font-size:10px;border-radius:6px;background:rgba(30,41,59,.85);color:#cbd5e1;border:1px solid rgba(148,163,184,.35);cursor:pointer}.cp-btn:hover{color:#fff;border-color:#38bdf8}
 .msg.user{align-self:flex-end;max-width:85%;background:rgba(59,130,246,.26);border:1px solid rgba(96,165,250,.45)}
 .msg.assistant{align-self:flex-start;max-width:94%;background:rgba(10,14,24,.88);border:1px solid rgba(148,163,184,.25)}
-.msg.tool{font-family:Consolas,monospace;font-size:11.5px;color:#34d399;background:rgba(6,78,59,.32);border:1px solid rgba(52,211,153,.3)}
+.msg.tool{font-family:Consolas,monospace;font-size:12px;color:#f8fafc;background:rgba(15,23,42,.92);border:1px solid rgba(148,163,184,.28);border-left:4px solid var(--tc,#38bdf8);padding:6px 10px}
+.t-badge{display:inline-block;font-weight:800;font-size:10.5px;padding:1px 6px;border-radius:4px;margin-right:6px;color:#090d16;background:var(--tc,#38bdf8)}
+.t-meta{color:#94a3b8;font-size:11px}
 .msg.think{align-self:flex-start;max-width:94%;font-size:12.5px;line-height:1.45;color:#fde68a;background:rgba(30,27,75,.52);border:1px solid rgba(251,191,36,.32)}
+.reply-dock{display:none;flex-direction:column;gap:4px;max-height:28vh;overflow-y:auto;padding:9px 12px;border-radius:12px;background:rgba(10,14,24,.94);border:1px solid rgba(56,189,248,.45);box-shadow:0 -4px 18px rgba(0,0,0,.55)}
+.reply-dock.active{display:flex}
+.reply-hdr{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;color:#38bdf8;letter-spacing:.04em}
+.reply-body{font-size:14px;line-height:1.45;color:#f8fafc;white-space:pre-wrap;word-break:break-word;user-select:text;-webkit-user-select:text}
 .bar{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;padding:8px;border-radius:12px;background:rgba(6,10,18,.84);backdrop-filter:blur(8px);border:1px solid rgba(148,163,184,.32)}
 textarea#inp{flex:1 1 100%;width:100%;background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.22);border-radius:8px;outline:none;color:#f8fafc;font-family:inherit;font-size:14px;padding:7px 9px;resize:none;min-height:54px;max-height:150px;line-height:1.4}
 button{background:linear-gradient(135deg,#38bdf8,#6366f1);color:#000000;font-weight:700;border:none;border-radius:8px;padding:7px 14px;cursor:pointer}
 </style></head><body><canvas id="gl"></canvas><div class="shell">
-<div class="hdr" style="flex-direction:column;align-items:stretch;gap:6px"><div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center"><div><strong>Aider-Agent</strong> <span style="color:#94a3b8;font-size:12px">LOCAL_AI_SDK</span></div><div style="display:flex;gap:6px;align-items:center"><button id="cp-last" type="button" class="cp-btn" style="float:none;font-size:11px;padding:3px 9px">Copy Last</button><button id="cp-all" type="button" class="cp-btn" style="float:none;font-size:11px;padding:3px 9px">Copy Chat</button><button id="play-lsl" type="button" class="cp-btn" title="Launch LSL Game Dev Tab (:8095)" style="float:none;font-size:11px;padding:3px 9px;border-color:rgba(52,211,153,.55);color:#34d399">Play LSL</button><button id="rst-agents" type="button" class="cp-btn" title="Restart Aider-Agent (:8092) & Engine-Monitor (:8091)" style="float:none;font-size:11px;padding:3px 9px;border-color:rgba(250,204,21,.55);color:#fde047">Restart</button><span id="mdl" class="badge">qwen3.5</span><span id="tps" class="badge" style="color:#38bdf8;border-color:rgba(56,189,248,.4)">0.0 tok/s</span><span id="stat" class="badge" style="color:#34d399;border-color:rgba(52,211,153,.4)">READY</span></div></div><canvas id="top-eq" style="width:100%;height:54px;display:block;border-radius:8px;background:rgba(2,6,14,.72);border:1px solid rgba(56,189,248,.22)"></canvas></div>
+<div class="hdr" style="flex-direction:column;align-items:stretch;gap:6px"><div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center"><div><strong>Aider-Agent</strong> <span style="color:#94a3b8;font-size:12px">LOCAL_AI_SDK</span></div><div style="display:flex;gap:6px;align-items:center"><button id="cp-last" type="button" class="cp-btn" style="float:none;font-size:11px;padding:3px 9px">Copy Last</button><button id="cp-all" type="button" class="cp-btn" style="float:none;font-size:11px;padding:3px 9px">Copy Chat</button><button id="play-lsl" type="button" class="cp-btn" title="Launch LSL Game Dev Tab (:8095)" style="float:none;font-size:11px;padding:3px 9px;border-color:rgba(52,211,153,.55);color:#34d399">Play LSL</button><button id="hot-gui" type="button" class="cp-btn" title="Hot-reload GUI styles & layout without dropping active agent stream" style="float:none;font-size:11px;padding:3px 9px;border-color:rgba(168,85,247,.55);color:#d8b4fe">GUI</button><button id="rst-agents" type="button" class="cp-btn" title="Restart Aider-Agent (:8092) & Engine-Monitor (:8091)" style="float:none;font-size:11px;padding:3px 9px;border-color:rgba(250,204,21,.55);color:#fde047">Restart</button><button id="go-agent" type="button" class="cp-btn" title="Jump back to the Aider-Agent window (:8092)" style="float:none;font-size:11px;padding:3px 9px;border-color:rgba(96,165,250,.55);color:#7dd3fc">Aider-Agent</button><span id="mdl" class="badge">qwen3.5</span><span id="tps" class="badge" style="color:#38bdf8;border-color:rgba(56,189,248,.4)">0.0 tok/s</span><span id="stat" class="badge" style="color:#34d399;border-color:rgba(52,211,153,.4)">READY</span></div></div><canvas id="top-eq" style="width:100%;height:54px;display:block;border-radius:8px;background:rgba(2,6,14,.72);border:1px solid rgba(56,189,248,.22)"></canvas></div>
 <div id="feed" class="feed"><div class="msg assistant">Aider-Agent 32-bit RGBA + WebGL2 HUD online. Ready for local repo tasks.</div></div>
+<div id="reply-dock" class="reply-dock"><div class="reply-hdr"><span>AGENT RESPONSE</span><button id="cp-dock" type="button" class="cp-btn" style="float:none;font-size:10px;padding:2px 8px">Copy Reply</button></div><div id="reply-body" class="reply-body"></div></div>
 <form id="frm" class="bar"><textarea id="inp" rows="2" placeholder="Ask Aider-Agent or paste code/logs (Enter=Send, Shift+Enter=Newline)..."></textarea><button id="paste-btn" type="button" class="cp-btn" style="float:none;padding:7px 10px;font-size:11px">Paste</button><button id="paste-run" type="button" class="cp-btn" style="float:none;padding:7px 10px;font-size:11px;border-color:rgba(56,189,248,.5);color:#7dd3fc">Paste &amp; Run</button><button type="submit">Send</button></form>
 </div><script>
 const c=document.getElementById("gl"),gl=c.getContext("webgl2",{alpha:true,antialias:true});
@@ -80,7 +87,10 @@ async function copyStr(s,btn){
   }
   if(btn){const old=btn.textContent;btn.textContent="Copied!";setTimeout(()=>btn.textContent=old,1100);}
 }
+const replyDock=document.getElementById("reply-dock"),replyBody=document.getElementById("reply-body");
+document.getElementById("cp-dock").onclick=function(){if(replyBody.textContent)copyStr(replyBody.textContent,this);};
 document.getElementById("cp-last").onclick=function(){
+  if(replyBody.textContent.trim()){copyStr(replyBody.textContent,this);return;}
   const msgs=[...feed.querySelectorAll(".msg.assistant .msg-body")];
   if(msgs.length)copyStr(msgs[msgs.length-1].textContent,this);
 };
@@ -120,6 +130,22 @@ document.addEventListener("keydown",e=>{
     if(sel&&sel.toString().trim()){e.preventDefault();copyStr(sel.toString());}else if(document.activeElement!==inp){const msgs=[...feed.querySelectorAll(".msg.assistant .msg-body")];if(msgs.length){e.preventDefault();copyStr(msgs[msgs.length-1].textContent,document.getElementById("cp-last"));}}
   }
 });
+function renderToolEl(sp,raw,step){
+  const tps=document.getElementById("tps")?.textContent||"0.0 tok/s";
+  const pct=Math.min(95,Math.round((1-Math.exp(-step/8))*100));
+  const m=String(raw||"").match(/^([a-zA-Z0-9_]+)\((.*)\)$/s);
+  let act="TOOL",det=String(raw||"").slice(0,110),col="#a855f7";
+  if(m){
+    const fn=m[1];let a={};try{a=JSON.parse(m[2]);}catch(e){}
+    if(fn==="read_file"||fn==="git_inspect"){act="READ";col="#38bdf8";det=(a.path||"")+(a.start_line?` (L${a.start_line}-${a.end_line||""})`:"");}
+    else if(fn==="search_text"||fn==="semantic_search"){act="SEARCH";col="#38bdf8";det=`"${a.query||""}"`+(a.path?` in ${a.path}`:"");}
+    else if(/write|edit|patch|create|delete/.test(fn)){act="EDIT";col="#f59e0b";det=a.path||det;}
+    else if(fn==="run_verify"||/test|lint|run/.test(fn)){act=a.ruff_only?"LINT":"TEST";col="#10b981";det=a.test_target||a.cmd||"suite";}
+    else{act=fn.toUpperCase();col="#a855f7";det=Object.entries(a).map(([k,v])=>`${k}=${typeof v==="string"?v:JSON.stringify(v)}`).join(" ").slice(0,95);}
+  }
+  sp.parentElement.style.setProperty("--tc",col);
+  sp.innerHTML=`<span class="t-meta">[#${step} | ~${pct}%]</span> <span class="t-badge">${act}</span><span>${det.replace(/</g,"&lt;")}</span> <span class="t-meta"> | ${eqToks.toLocaleString()} tok | ${tps}</span>`;
+}
 function addMsg(cls,txt){
   const d=document.createElement("div");d.className="msg "+cls;
   const b=document.createElement("button");b.type="button";b.className="cp-btn";b.textContent="Copy";
@@ -128,9 +154,28 @@ function addMsg(cls,txt){
   d.appendChild(b);d.appendChild(sp);feed.appendChild(d);feed.scrollTop=feed.scrollHeight;return d;
 }
 async function sync(){try{const r=await fetch("/api/status");if(r.ok){const j=await r.json();if(j.model)mdl.textContent=j.model;if(j.status)stat.textContent=j.status;if(typeof j.step==="number")eqStep=j.step;if(typeof j.tokens==="number")eqToks=j.tokens;if(typeof j.tps==="number")document.getElementById("tps").textContent=j.tps.toFixed(1)+" tok/s";}}catch(e){}}
-let booted=false;async function boot(){try{const r=await fetch("/api/status");if(r.ok){const j=await r.json();if(j.model)mdl.textContent=j.model;if(j.status)stat.textContent=j.status;if(typeof j.step==="number")eqStep=j.step;if(typeof j.tokens==="number")eqToks=j.tokens;if(typeof j.tps==="number")document.getElementById("tps").textContent=j.tps.toFixed(1)+" tok/s";if(!booted&&j.initial_prompt){booted=true;inp.value=j.initial_prompt;document.getElementById("frm").requestSubmit();}}}catch(e){}}document.getElementById("rst-agents")?.addEventListener("click",async function(){this.disabled=true;this.textContent="Restarting...";try{await fetch("/api/restart-agents",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});}catch(e){}});document.getElementById("play-lsl")?.addEventListener("click",async function(){this.textContent="Launching...";try{await fetch("/api/launch-game",{method:"POST"});}catch(e){}setTimeout(()=>{this.textContent="Play LSL";},1500);});boot();setInterval(boot,2000);
-document.getElementById("frm").onsubmit=async e=>{e.preventDefault();const q=inp.value.trim();if(!q)return;inp.value="";inp.style.height="auto";addMsg("user",q);stat.textContent="THINKING";
+let booted=false;async function boot(){try{const r=await fetch("/api/status");if(r.ok){const j=await r.json();if(j.model)mdl.textContent=j.model;if(j.status)stat.textContent=j.status;if(typeof j.step==="number")eqStep=j.step;if(typeof j.tokens==="number")eqToks=j.tokens;if(typeof j.tps==="number")document.getElementById("tps").textContent=j.tps.toFixed(1)+" tok/s";if(!booted&&j.initial_prompt){booted=true;inp.value=j.initial_prompt;document.getElementById("frm").requestSubmit();}}}catch(e){}}document.getElementById("hot-gui")?.addEventListener("click",async function(){
+  const b=this;b.textContent="GUI...";
+  try{
+    const r=await fetch("/?_gui="+Date.now(),{cache:"no-store"});
+    if(r.ok){
+      const doc=new DOMParser().parseFromString(await r.text(),"text/html");
+      const ns=doc.querySelector("style"),os=document.querySelector("style");
+      if(ns&&os)os.textContent=ns.textContent;
+      if(!document.getElementById("reply-dock")&&doc.getElementById("reply-dock")){
+        document.getElementById("frm").insertAdjacentHTML("beforebegin",doc.getElementById("reply-dock").outerHTML);
+      }
+      const sc=doc.querySelector("script")?.textContent||"";
+      const fnM=sc.match(/function renderToolEl\([\s\S]*?\n\}/);
+      if(fnM)(0,eval)(fnM[0]);
+      b.textContent="GUI OK";
+    }else{b.textContent="GUI Err";}
+  }catch(e){b.textContent="GUI Err";}
+  setTimeout(()=>{b.textContent="GUI";},1200);
+});
+document.getElementById("rst-agents")?.addEventListener("click",async function(){this.disabled=true;this.textContent="Restarting...";try{await fetch("/api/restart-agents",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});}catch(e){}});document.getElementById("play-lsl")?.addEventListener("click",async function(){this.textContent="Launching...";try{await fetch("/api/launch-game",{method:"POST"});}catch(e){}setTimeout(()=>{this.textContent="Play LSL";},1500);});document.getElementById("go-agent")?.addEventListener("click",function(){const b=this;b.textContent="Opening...";try{window.open(location.origin,"_blank");}catch(e){location.href=location.origin;}setTimeout(()=>{b.textContent="Aider-Agent";},1500);});boot();setInterval(boot,2000);
+document.getElementById("frm").onsubmit=async e=>{e.preventDefault();const q=inp.value.trim();if(!q)return;inp.value="";inp.style.height="auto";addMsg("user",q);replyBody.textContent="";replyDock.classList.remove("active");stat.textContent="THINKING";
 let box=null,tbox=null,buf="";try{const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:q})});const rd=r.body.getReader(),dc=new TextDecoder();
 while(true){const{value,done}=await rd.read();if(done)break;buf+=dc.decode(value,{stream:true});let ix;while((ix=buf.indexOf("\n\n"))>=0){const ln=buf.slice(0,ix).replace(/^data:\s*/,"");buf=buf.slice(ix+2);if(!ln)continue;const ev=JSON.parse(ln);
-if(ev.type==="reasoning"){if(!tbox)tbox=addMsg("think","Thinking:\n").querySelector(".msg-body");tbox.textContent+=ev.delta;feed.scrollTop=feed.scrollHeight;stat.textContent="THINKING";pulseEq(0.75,1);}else if(ev.type==="tool"){tbox=null;addMsg("tool",ev.text);stat.textContent="TOOL";eqStep++;pulseEq(0.95);}else if(ev.type==="content"){if(!box)box=addMsg("assistant","").querySelector(".msg-body");box.textContent+=ev.delta;feed.scrollTop=feed.scrollHeight;stat.textContent="STREAMING";pulseEq(0.85,Math.max(1,Math.ceil(ev.delta.length/4)));}else if(ev.type==="error"){addMsg("assistant","Error: "+ev.error);}}}}catch(err){addMsg("assistant","Error: "+err);}if(!box)addMsg("assistant","(done)");stat.textContent="READY";};
+if(ev.type==="reasoning"){if(!tbox)tbox=addMsg("think","Thinking:\n").querySelector(".msg-body");tbox.textContent+=ev.delta;feed.scrollTop=feed.scrollHeight;stat.textContent="THINKING";pulseEq(0.75,1);}else if(ev.type==="tool"){tbox=null;eqStep++;const el=addMsg("tool","");renderToolEl(el.querySelector(".msg-body"),ev.text,eqStep);stat.textContent="TOOL";pulseEq(0.95);}else if(ev.type==="content"){if(!box){replyDock.classList.add("active");box=replyBody;}box.textContent+=ev.delta;replyDock.scrollTop=replyDock.scrollHeight;stat.textContent="STREAMING";pulseEq(0.85,Math.max(1,Math.ceil(ev.delta.length/4)));}else if(ev.type==="error"){addMsg("assistant","Error: "+ev.error);}}}}catch(err){addMsg("assistant","Error: "+err);}if(!box){replyDock.classList.add("active");replyBody.textContent="(done)";}stat.textContent="READY";};
 </script></body></html>
