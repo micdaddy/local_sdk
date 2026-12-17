@@ -443,7 +443,11 @@ def _ensure_agent_stack(port: int = 8092, launch_gui: bool = True) -> None:
                 if base.is_dir():
                     roots.extend(p for p in base.iterdir() if p.is_dir())
         exe = "llama-swap.exe" if os.name == "nt" else "llama-swap"
-        swap_rels = (f"_ENGINES/llama-swap/{exe}", f"_ENGINES/llama.cpp/{exe}", f"_TOOLS/llama-swap/{exe}")
+        swap_rels = (
+            f"_ENGINES/llama-swap/{exe}",
+            f"_ENGINES/llama.cpp/{exe}",
+            f"_TOOLS/llama-swap/{exe}",
+        )
         which_swap = shutil.which("llama-swap")
         swap = Path(which_swap) if which_swap else next(
             (d / r for d in roots for r in swap_rels if (d / r).exists()), None
