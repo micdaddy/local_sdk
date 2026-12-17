@@ -781,6 +781,7 @@ class TestOpenPreferredBrowser:
                     ui._open_preferred_browser("http://test:8090/")
                     assert mock_webbrowser.call_count == 1  # noqa: E501
 
+    @pytest.mark.skipif(sys.platform != "win32", reason="Windows-only path test")
     def test_open_preferred_browser_windows_finds_chrome(self, monkeypatch) -> None:
         """On Windows, _open_preferred_browser finds Chrome if available."""
         from pathlib import Path
@@ -881,6 +882,7 @@ class TestOpenPreferredBrowser:
                         assert first_call[0][0][0] == "/usr/bin/brave-browser"
                         assert first_call[0][0][1] == "http://test:8090/"
 
+    @pytest.mark.skipif(sys.platform != "win32", reason="Windows-only path test")
     def test_open_preferred_browser_windows_prefers_brave_over_chrome(self, monkeypatch) -> None:
         """On Windows, Brave is tried before Chrome."""
         from pathlib import Path

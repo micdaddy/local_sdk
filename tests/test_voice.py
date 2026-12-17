@@ -1,3 +1,5 @@
+import sys
+
 """Unit tests for local_sdk.voice."""
 
 from __future__ import annotations
@@ -61,6 +63,7 @@ def test_synthesize_speech_http_backend(tmp_path: Path) -> None:
     assert Path(res.reference_wav) == pika.resolve()
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows-only path test")
 def test_synthesize_speech_falls_back_to_windows_sapi(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr("local_sdk.voice.os.name", "nt")
     out_wav = tmp_path / "sapi.wav"
