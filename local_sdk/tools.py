@@ -24,7 +24,10 @@ from typing import (
     Tuple,
 )
 
-from pydantic import BaseModel
+try:
+    from pydantic import BaseModel
+except ImportError:  # pragma: no cover - optional for zero-dep runtime
+    BaseModel = ()  # type: ignore[assignment,misc]
 
 from local_sdk.client import ChatResult, Client, ClientError
 

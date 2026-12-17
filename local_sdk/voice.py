@@ -1,4 +1,4 @@
-﻿"""Zero-dependency local TTS & voice preset helper backed by voices/presets.json."""
+"""Zero-dependency local TTS & voice preset helper backed by voices/presets.json."""
 
 from __future__ import annotations
 

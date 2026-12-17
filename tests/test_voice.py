@@ -1,4 +1,4 @@
-﻿"""Unit tests for local_sdk.voice."""
+"""Unit tests for local_sdk.voice."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-﻿"""Tests for tools/mobile_qr.py."""
+"""Tests for tools/mobile_qr.py."""
 
 from __future__ import annotations
 

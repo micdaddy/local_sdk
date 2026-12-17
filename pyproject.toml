@@ -11,6 +11,16 @@ requires-python = ">=3.9"
 license = { text = "MIT" }
 keywords = ["llm", "openai", "llama-cpp", "async", "tool-calling", "zero-dependency"]
 dependencies = []
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+]
 
 [project.urls]
 Homepage = "https://github.com/micdaddy/local_sdk"
@@ -18,6 +28,7 @@ Repository = "https://github.com/micdaddy/local_sdk"
 Issues = "https://github.com/micdaddy/local_sdk/issues"
 
 [project.optional-dependencies]
+structured = ["pydantic>=2"]
 dev = ["pytest>=7", "ruff>=0.4", "pydantic>=2"]
 
 [tool.setuptools.packages.find]

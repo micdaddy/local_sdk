@@ -25,7 +25,11 @@ from typing import (
     Union,
 )
 
-from pydantic import BaseModel, ValidationError
+try:
+    from pydantic import BaseModel, ValidationError
+except ImportError:  # pragma: no cover - optional for zero-dep runtime
+    BaseModel = Any  # type: ignore[assignment,misc]
+    ValidationError = ValueError  # type: ignore[assignment,misc]
 
 from local_sdk.models import Model, get_model
 
