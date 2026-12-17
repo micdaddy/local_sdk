@@ -4,8 +4,9 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
-from local_sdk.__main__ import main as sdk_main
 import pytest
+
+from local_sdk.__main__ import main as sdk_main
 
 pytest.importorskip("numpy")
 
