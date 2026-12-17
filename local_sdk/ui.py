@@ -770,7 +770,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 meta = json.loads(mf.read_text(encoding="utf-8-sig")) if mf.is_file() else {}
                 u_open = (
                     f"http://{'127.0.0.1:8090'}/{slug}"
-                    if slug == "newegg"
+                    if slug in ("deals", "deal-scraper")
                     else f"file:///{(tdir.parent / (slug + '.html')).as_posix()}"
                 )
                 apps.append({
@@ -780,9 +780,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     "refresh_url": f"{slug}://refresh",
                 })
             self._send_json({"apps": apps})
-        elif path == "/newegg":
-            f = Path(__file__).resolve().parents[1] / "tools/dashboards/newegg_ram_live.html"
-            data = f.read_bytes() if f.is_file() else b"<h1>Run newegg first</h1>"
+        elif path in ("/deals", "/deal-scraper"):
+            f = Path(__file__).resolve().parents[1] / "tools/dashboards/deal_scraper_live.html"
+            data = f.read_bytes() if f.is_file() else b"<h1>Run Get-DealScraper.ps1 first</h1>"
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
@@ -844,14 +844,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._handle_cancel()
         elif path == "/api/critique":
             self._handle_critique()
-        elif path == "/api/newegg/refresh":
+        elif path == "/api/deals/refresh":
             import subprocess
-            global _NEWEGG_PROC
-            proc = globals().get("_NEWEGG_PROC")
+            global _DEAL_SCRAPER_PROC
+            proc = globals().get("_DEAL_SCRAPER_PROC")
             if proc is not None and proc.poll() is None:
-                _NEWEGG_PROC.terminate()
-            ps = Path(__file__).resolve().parents[1] / "tools/Get-Newegg.ps1"
-            _NEWEGG_PROC = subprocess.Popen(
+                _DEAL_SCRAPER_PROC.terminate()
+            ps = Path(__file__).resolve().parents[2] / "deal-scraper/scripts/Get-DealScraper.ps1"
+            if not ps.is_file():
+                ps = Path(__file__).resolve().parents[1] / "tools/Get-DealScraper.ps1"
+            _DEAL_SCRAPER_PROC = subprocess.Popen(
                 [
                     "powershell.exe",
                     "-NoProfile",
