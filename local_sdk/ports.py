@@ -99,3 +99,7 @@ def get_port(service: str, default: Optional[int] = None) -> int:
 
 def all_ports() -> Dict[str, int]:
     return {k: get_port(k, v) for k, v in DEFAULTS.items()}
+
+
+def router_url(path: str = "/v1") -> str:
+    return f"http://127.0.0.1:{get_port('router', 8080)}{path}"

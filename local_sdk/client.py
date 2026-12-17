@@ -32,8 +32,9 @@ except ImportError:  # pragma: no cover - optional for zero-dep runtime
     ValidationError = ValueError  # type: ignore[assignment,misc]
 
 from local_sdk.models import Model, get_model
+from local_sdk.ports import router_url
 
-DEFAULT_BASE_URL = "http://localhost:8080/v1"
+DEFAULT_BASE_URL = router_url("/v1")
 DEFAULT_TIMEOUT = float(os.environ.get("LOCAL_SDK_TIMEOUT", "600.0"))
 
 #: HTTP statuses that signal a transient server/gateway problem worth failing over.
@@ -41,7 +42,7 @@ TRANSIENT_STATUS_CODES = frozenset({502, 503, 504})
 
 #: Default multi-backend failover URLs (priority order).
 DEFAULT_BACKENDS = (
-    "http://localhost:8080/v1",  # llama-swap
+    router_url("/v1"),  # llama-swap
     "http://localhost:11434/v1",  # Ollama
     "http://localhost:1234/v1",  # LM Studio
 )

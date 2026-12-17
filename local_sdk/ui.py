@@ -1432,6 +1432,10 @@ def serve(
     handler = lambda *args, **kwargs: DashboardHandler(  # noqa: E731 - factory closure
         *args, client=client, models_dir=models_dir, checkpoint_dir=checkpoint_dir, **kwargs
     )
+    from local_sdk.ports import pick_port, register_port
+
+    port = pick_port(port, host=host, env_var="LOCAL_SDK_DASHBOARD_PORT")
+    register_port("dashboard", port)
     server = ThreadingHTTPServer((host, port), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

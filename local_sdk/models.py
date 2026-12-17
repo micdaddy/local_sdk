@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
+from local_sdk.ports import router_url
+
 
 class UnknownModel(ValueError):
     """Raised when a model name is not in the registry."""
@@ -371,7 +373,7 @@ def scan_model_paths(
 
 
 def discover_models(
-    base_url: str = "http://localhost:8080/v1",
+    base_url: str = router_url("/v1"),
     *,
     timeout: float = 2.0,
     default_tags: tuple = ("chat",),
