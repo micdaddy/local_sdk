@@ -1,11 +1,14 @@
 """Live-server tests for the ``local_sdk.ui`` dashboard."""
 
 import json
+import sys
 import threading
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+
+import pytest
 
 from local_sdk import ui
 from local_sdk.client import ChatResult
