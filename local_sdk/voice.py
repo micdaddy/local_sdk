@@ -144,7 +144,9 @@ def _synthesize_dialogue(text: str, voice: str, ref_wav: str, out_path: Path) ->
         p_out = Path(res_path) if res_path else out_path
         return p_out.is_file() and p_out.stat().st_size > 0
     except Exception as exc:
-        Path("tmp/voice_err.log").write_text(repr(exc), encoding="utf-8")
+        err_log = Path("tmp/voice_err.log")
+        err_log.parent.mkdir(parents=True, exist_ok=True)
+        err_log.write_text(repr(exc), encoding="utf-8")
         return False
 
 
