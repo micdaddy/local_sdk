@@ -455,3 +455,5 @@ function aider {
     }
     qwen @clean
 }
+function ruff { python -m ruff @args }
+function pytest { python -m pytest @args }
