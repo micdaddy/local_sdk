@@ -436,17 +436,20 @@ def _ensure_agent_stack(port: int = 8092, launch_gui: bool = True) -> None:
     sdk_root = Path(__file__).resolve().parents[1]
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     if not _port_open(8080):
-        drives = [f"{c}:\\" for c in "CDEFGHIJKLMNOPQRSTUVWXYZ" if Path(f"{c}:\\").exists()]
-        swap_rels = (
-            "_ENGINES/llama-swap/llama-swap.exe",
-            "_ENGINES/llama.cpp/llama-swap.exe",
-            "_TOOLS/llama-swap/llama-swap.exe",
-        )
-        swap = next(
-            (Path(d) / r for d in drives for r in swap_rels if (Path(d) / r).exists()), None
+        roots = [Path(f"{c}:\\") for c in "CDEFGHIJKLMNOPQRSTUVWXYZ" if Path(f"{c}:\\").exists()]
+        if os.name != "nt":
+            roots.extend([Path.home(), Path("/opt"), Path("/usr/local")])
+            for base in (Path("/Volumes"), Path("/mnt"), Path("/media")):
+                if base.is_dir():
+                    roots.extend(p for p in base.iterdir() if p.is_dir())
+        exe = "llama-swap.exe" if os.name == "nt" else "llama-swap"
+        swap_rels = (f"_ENGINES/llama-swap/{exe}", f"_ENGINES/llama.cpp/{exe}", f"_TOOLS/llama-swap/{exe}")
+        which_swap = shutil.which("llama-swap")
+        swap = Path(which_swap) if which_swap else next(
+            (d / r for d in roots for r in swap_rels if (d / r).exists()), None
         )
         cfg_rel = "_MODELS/llm/llama-swap-orchestra.yaml"
-        cfg = next((Path(d) / cfg_rel for d in drives if (Path(d) / cfg_rel).exists()), None)
+        cfg = next((d / cfg_rel for d in [sdk_root, *roots] if (d / cfg_rel).exists()), None)
         if swap and cfg:
             subprocess.Popen(
                 [str(swap), "--config", str(cfg), "--listen", "127.0.0.1:8080"],
@@ -467,13 +470,9 @@ def _ensure_agent_stack(port: int = 8092, launch_gui: bool = True) -> None:
             creationflags=flags,
         )
         time.sleep(0.6)
-        brave_paths = (
-            r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
-            r"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe",
-        )
-        brave = shutil.which("brave") or next((b for b in brave_paths if Path(b).exists()), None)
-        if brave:
-            subprocess.Popen([brave, f"--app=http://127.0.0.1:{port}"])
+        from local_sdk.ui import _open_preferred_browser
+
+        _open_preferred_browser(f"http://127.0.0.1:{port}")
 
 
 def main(argv: Optional[List[str]] = None) -> int:

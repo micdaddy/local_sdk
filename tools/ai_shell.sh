@@ -1,3 +1,5 @@
+alias ui='python3 -m local_sdk ui'
+alias start-router='python3 -m local_sdk ensure-stack'
 ﻿alias sts='python3 ~/.local_sdk/ai_tools.py sts'
 alias status-ai='sts'
 alias rst='python3 ~/.local_sdk/ai_tools.py rst'
@@ -22,5 +24,6 @@ mycmds() {
     printf "  clr    : Close other idle shell sessions\n"
     printf "  rst    : Full reset - stop engines/routers and release VRAM/RAM\n"
     printf "  sdk    : Auto-find and jump into _LOCAL_AI_SDK\n"
-    printf "  mycmds : Show this list\n\n"
+    printf "  ui     : Launch the local web dashboard
+  mycmds : Show this list\n\n"
 }
