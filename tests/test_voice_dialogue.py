@@ -5,7 +5,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 from local_sdk.__main__ import main as sdk_main
-from local_sdk.dialogue import main_cli, parse_script
+import pytest
+
+pytest.importorskip("numpy")
+
+from local_sdk.dialogue import main_cli, parse_script  # noqa: E402
 from local_sdk.eq_spinner import ThinkingEqualizer
 from local_sdk.voice_ref import resolve_voice_preset
 
