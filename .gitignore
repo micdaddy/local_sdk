@@ -20,7 +20,10 @@ pika_sir_bg.png
 data/
 
 .local_sdk_sessions.json
+.local_sdk_session_tape.jsonl*
 _staging/
 
 tools/dashboards/voice_cache/
 tools/dashboards/*_live.html
+
+steam_deals.html

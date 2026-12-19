@@ -200,12 +200,12 @@ def _say_dialogue_locked(turns, *, out_wav, exaggeration=0.55):
             torch.set_num_threads(max(4, (os.cpu_count() or 8) - 2))
         print(f"Loading ChatterboxTTS on {dev.upper()} (system RAM)...", flush=True)
         m = ChatterboxTTS.from_pretrained(device=dev)
-        if hasattr(m, 's3gen') and hasattr(m.s3gen, 'inference'):
-            _orig_inf = m.s3gen.inference
+        if hasattr(m, 's3gen') and hasattr(m.s3gen, 'flow') and hasattr(m.s3gen.flow, 'inference'):
+            _orig_inf = m.s3gen.flow.inference
             def _fast_inf(*a, **kw):
                 kw.setdefault('n_timesteps', 5)
                 return _orig_inf(*a, **kw)
-            m.s3gen.inference = _fast_inf
+            m.s3gen.flow.inference = _fast_inf
         _TTS_MODEL = m
     model = _TTS_MODEL
     out = Path(out_wav)

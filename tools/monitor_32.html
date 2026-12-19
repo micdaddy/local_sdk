@@ -1,6 +1,9 @@
 <!doctype html><html><head><meta charset="utf-8"><title>Engine-Monitor</title>
-<style>html,body{margin:0;padding:0;overflow:hidden;background:#0f172a;}canvas{position:fixed;inset:0;display:block;}</style>
-</head><body><canvas id="hud"></canvas><script>
+<style>html,body{margin:0;padding:0;overflow:hidden;background:#0f172a;}canvas{position:fixed;inset:0;display:block;}
+.mon-btns{position:fixed;top:14px;right:16px;z-index:10;display:flex;gap:5px;align-items:center}
+.mon-btn{background:rgba(15,23,42,.92);border:1px solid rgba(148,163,184,.45);border-radius:6px;padding:2px 8px;font:700 10.5px 'Segoe UI',sans-serif;cursor:pointer;white-space:nowrap}
+.mon-btn:hover{filter:brightness(1.2)}
+</style></head><body><canvas id="hud"></canvas><div class="mon-btns"><button id="rst-kos" type="button" class="mon-btn" title="Reset Pika, Ally & Char KO counters" style="border-color:rgba(250,204,21,.55);color:#fde047">Reset KOs</button><button id="hot-gui" type="button" class="mon-btn" title="Hot-reload draw functions without resetting KOs or battle state" style="border-color:rgba(168,85,247,.55);color:#d8b4fe">GUI</button></div><script>
 const C=document.getElementById("hud"),ctx=C.getContext("2d");
 let W=0,H=0,DPR=1,bgImg=new Image(),bgVer=0,IMGS=new Map(),STRIPS=new Map(),MANI={};
 let st={working:false,gpu_util:0,vram_pct:0,vram_gb:"0.0/8.0GB",temp:0,power:0,tok_s:0,peak:60,prog:0,xp:0,flow:"IDLE :8080",model:"none",logs:[]};
@@ -261,6 +264,23 @@ function triggerKO(target,side,sz,who){
   if(side==="L")smokePuff(target.x,target.y-sz*0.25,18);
   for(let k=0;k<28;k++){const a=(k/28)*Math.PI*2,spd=110+Math.random()*240;sparks.push({x:target.x,y:target.y-sz*0.2,vx:Math.cos(a)*spd,vy:Math.sin(a)*spd,r:5,a:1,col:k%2?"#fde047":"#f43f5e",ring:k===0?10:0});}
 }
+function drawCharTps(cx,cy,szR,tps,now){
+  const gx=Math.min(W-24,cx+szR*0.54),gh=Math.max(46,szR*0.68),gw=10,gy=cy-gh-4;
+  const pct=Math.max(0,Math.min(1,tps/75)),fh=Math.round(gh*pct);
+  ctx.save();
+  ctx.fillStyle="rgba(15,23,42,0.84)";ctx.strokeStyle="rgba(251,146,60,0.55)";ctx.lineWidth=1.2;
+  ctx.beginPath();ctx.roundRect(gx-gw/2,gy,gw,gh,5);ctx.fill();ctx.stroke();
+  if(fh>1){
+    const g=ctx.createLinearGradient(0,gy+gh,0,gy);
+    g.addColorStop(0,"#38bdf8");g.addColorStop(0.5,"#facc15");g.addColorStop(1,"#ef4444");
+    ctx.fillStyle=g;ctx.beginPath();ctx.roundRect(gx-gw/2+1.5,gy+gh-fh,gw-3,fh,3.5);ctx.fill();
+    if(tps>1&&Math.random()<0.45)burst(gx,gy+gh-fh,"#fde047",2);
+  }
+  ctx.textAlign="center";ctx.font="800 10px Consolas,monospace";
+  ctx.fillStyle=tps>1?"#fde047":"#94a3b8";
+  ctx.fillText(tps.toFixed(1)+" t/s",gx,gy-5);
+  ctx.restore();
+}
 function drawHp(cx,topY,hp,col,lbl){
   const w=92,h=9,x=cx-w/2;
   ctx.fillStyle="rgba(15,23,42,0.82)";ctx.fillRect(x-1,topY-1,w+2,h+2);
@@ -280,7 +300,7 @@ function loop(now){
   ctx.fillStyle="rgba(15,23,42,0.85)";ctx.strokeStyle=st.model==="none"?"rgba(148,163,184,0.45)":"rgba(56,189,248,0.6)";ctx.lineWidth=1.5;
   ctx.beginPath();ctx.roundRect(pad,pad,W-pad*2,hdrH,8);ctx.fill();ctx.stroke();
   ctx.textAlign="center";ctx.fillStyle=st.model==="none"?"#94a3b8":"#38bdf8";ctx.font="800 12px Consolas,monospace";
-  ctx.fillText(mdlTxt,W/2,pad+18,W-pad*2-16);
+  ctx.fillText(mdlTxt,Math.max(120,(W-136)/2),pad+18,Math.max(140,W-152));
 
   const yBars=pad+hdrH+8,cols=2,cw=(W-pad*(cols+1))/cols,ch=36;
   const bars=[
@@ -372,6 +392,7 @@ function loop(now){
   if(beamClash>0&&F.L.ko<=0&&F.R.ko<=0){beamClash-=dt;drawBeamClash(F.L.x+szL*0.46,F.L.y-szL*0.16,F.R.x-szR*0.48,F.R.y-szR*0.22,stg,now);if(beamClash<=0){F.L.hit=0.7;F.L.vx=-260;F.L.hp-=18;burst(F.L.x+sz*0.2,F.L.y-sz*0.2,"#f97316",22);if(F.L.hp<=0)triggerKO(F.L,"L",sz,L_SPR);}}
   if(F.L.ko<=0)drawHp(F.L.x,F.L.y-szL*0.66,F.L.hp,"#facc15",L_SPR.toUpperCase());
   if(F.R.ko<=0)drawHp(F.R.x,F.R.y-szR*0.68,F.R.hp,"#fb923c",R_SPR.toUpperCase());
+  if(F.R.ko<=0)drawCharTps(F.R.x,F.R.y,szR,Number(st.tok_s||0),now);
   allies.forEach(a=>{
     a.age+=dt;a.cd-=dt;
     if(a.name==="PEACH"&&a.age>1.8&&!a.morphed&&!a.morphing){a.morphing=true;a.morphT=0.72;a.vy=-260;burst(a.x,a.y-sz*0.35,"#facc15",20);}
@@ -433,5 +454,22 @@ function loop(now){
   sparks=sparks.filter(s=>s.a>0);
   requestAnimationFrame(loop);
 }
+document.getElementById("rst-kos")?.addEventListener("click",()=>{koL=0;koAlly=0;koR=0;burst(W/2,64,"#fde047",14);});
+document.getElementById("hot-gui")?.addEventListener("click",async function(){
+  const b=this;b.textContent="GUI...";
+  try{
+    const r=await fetch("/?_gui="+Date.now(),{cache:"no-store"});
+    if(r.ok){
+      const doc=new DOMParser().parseFromString(await r.text(),"text/html");
+      const sc=doc.querySelector("script")?.textContent||"";
+      for(const fn of ["drawNesDuck","drawBeamClash","drawSeekerFire","drawFlame","drawWeapon","smokePuff","drawCharTps","drawHp","drawFiona"]){
+        const m=sc.match(new RegExp("function "+fn+"\\([\\s\\S]*?\\n\\}"));
+        if(m)(0,eval)(m[0]);
+      }
+      b.textContent="GUI OK";
+    }else{b.textContent="GUI Err";}
+  }catch(e){b.textContent="GUI Err";}
+  setTimeout(()=>{b.textContent="GUI";},1200);
+});
 requestAnimationFrame(loop);
 </script></body></html>

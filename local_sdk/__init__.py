@@ -46,6 +46,7 @@ from local_sdk.orchestrator import (
     StepResult,
     WorkerSpec,
 )
+from local_sdk.session_tape import SessionTape
 from local_sdk.tools import (
     ToolCall,
     ToolError,
@@ -105,6 +106,7 @@ __all__ = [
     "build_workspace_registry",
     "cosine_similarity",
     "run_workspace_agent",
+    "SessionTape",
     "detect_image_mime",
     "discover_models",
     "load_models_file",

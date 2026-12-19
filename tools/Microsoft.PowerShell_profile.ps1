@@ -1,4 +1,4 @@
-function _Kill-PortAndApp([int]$Port) {
+﻿function _Kill-PortAndApp([int]$Port) {
     Get-NetTCPConnection -LocalPort $Port -State Listen -EA 0 | ForEach-Object {
         Stop-Process -Id $_.OwningProcess -Force -EA 0
     }
@@ -457,3 +457,34 @@ function aider {
 }
 function ruff { python -m ruff @args }
 function pytest { python -m pytest @args }
+
+function Sync-Extensions {
+
+    param([switch]$MirrorDelete)
+    $flag = if ($MirrorDelete) { '/MIR' } else { '/E', '/XO' }
+    $roots = Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Root -match '^[C-Z]:\\$' }
+    $map = @(
+        @{ Name = 'deal-scraper'; Sub = 'deal-scraper\extension'; Rel = 'deal-scraper\extension' },
+        @{ Name = 'steam-deals-radar'; Sub = 'steam-deals-radar\ext'; Rel = 'steam-deals-radar\ext' },
+        @{ Name = 'pokemarket'; Sub = 'pokemarket_ext'; Rel = '_LOCAL_AI_SDK\tools\pokemarket_ext' }
+    )
+    foreach ($m in $map) {
+        $paths = @("$env:USERPROFILE\brave-extensions\$($m.Sub)")
+        $roots | ForEach-Object {
+            $paths += Join-Path $_.Root $m.Rel
+            if ($_.Name -ne 'C') {
+                if (Test-Path (Join-Path $_.Root '_LOCAL_AI_SDK')) { $paths += "$($_.Root)_LOCAL_AI_SDK\extensions\$($m.Sub)" }
+                if (Test-Path (Join-Path $_.Root 'brave-extensions')) { $paths += "$($_.Root)brave-extensions\$($m.Sub)" }
+            }
+        }
+        $existing = $paths | Select-Object -Unique | Where-Object { Test-Path $_ }
+        if ($existing.Count -lt 2) { Write-Host "Skipped $($m.Name) (only 1 location mounted)" -ForegroundColor DarkGray; continue }
+        $src = $existing | Sort-Object { (Get-ChildItem $_ -Recurse -File | Sort-Object LastWriteTime -Desc | Select-Object -First 1).LastWriteTime } -Desc | Select-Object -First 1
+        foreach ($d in $existing) {
+            if ($d -ne $src) { robocopy $src $d @flag /NFL /NDL /NJH /NJS | Out-Null }
+        }
+        Write-Host "Synced $($m.Name) from $src" -ForegroundColor Green
+    }
+
+}
+

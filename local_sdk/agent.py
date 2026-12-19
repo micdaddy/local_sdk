@@ -373,6 +373,8 @@ def build_workspace_registry(
     from local_sdk.clipboard import build_clipboard_tools
 
     tools.extend(build_clipboard_tools())
+    from local_sdk.library import build_library_tools
+    tools.extend(build_library_tools(ws))
     if index_path is not None:
         from local_sdk.index import LocalIndex
 

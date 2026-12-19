@@ -13,6 +13,12 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events
 .t-badge{display:inline-block;font-weight:800;font-size:10.5px;padding:1px 6px;border-radius:4px;margin-right:6px;color:#090d16;background:var(--tc,#38bdf8)}
 .t-meta{color:#94a3b8;font-size:11px}
 .msg.think{align-self:flex-start;max-width:94%;font-size:12.5px;line-height:1.45;color:#fde68a;background:rgba(30,27,75,.52);border:1px solid rgba(251,191,36,.32)}
+.hdr-top{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center}
+.hdr-btns{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.hdr-btns .cp-btn{float:none;font-size:11px;padding:3px 9px;white-space:nowrap}
+.hdr-stat{display:flex;gap:5px;align-items:center;margin-left:auto;flex:0 0 auto}
+.hdr-stat .badge{display:inline-block;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+#mdl{width:82px}#tps{width:84px}#stat{width:88px}
 .reply-dock{display:none;flex-direction:column;gap:4px;max-height:28vh;overflow-y:auto;padding:9px 12px;border-radius:12px;background:rgba(10,14,24,.94);border:1px solid rgba(56,189,248,.45);box-shadow:0 -4px 18px rgba(0,0,0,.55)}
 .reply-dock.active{display:flex}
 .reply-hdr{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;color:#38bdf8;letter-spacing:.04em}
@@ -21,7 +27,7 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events
 textarea#inp{flex:1 1 100%;width:100%;background:rgba(15,23,42,.55);border:1px solid rgba(148,163,184,.22);border-radius:8px;outline:none;color:#f8fafc;font-family:inherit;font-size:14px;padding:7px 9px;resize:none;min-height:54px;max-height:150px;line-height:1.4}
 button{background:linear-gradient(135deg,#38bdf8,#6366f1);color:#000000;font-weight:700;border:none;border-radius:8px;padding:7px 14px;cursor:pointer}
 </style></head><body><canvas id="gl"></canvas><div class="shell">
-<div class="hdr" style="flex-direction:column;align-items:stretch;gap:6px"><div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center"><div><strong>Aider-Agent</strong> <span style="color:#94a3b8;font-size:12px">LOCAL_AI_SDK</span></div><div style="display:flex;gap:6px;align-items:center"><button id="cp-last" type="button" class="cp-btn" style="float:none;font-size:11px;padding:3px 9px">Copy Last</button><button id="cp-all" type="button" class="cp-btn" style="float:none;font-size:11px;padding:3px 9px">Copy Chat</button><button id="play-lsl" type="button" class="cp-btn" title="Launch LSL Game Dev Tab (:8095)" style="float:none;font-size:11px;padding:3px 9px;border-color:rgba(52,211,153,.55);color:#34d399">Play LSL</button><button id="hot-gui" type="button" class="cp-btn" title="Hot-reload GUI styles & layout without dropping active agent stream" style="float:none;font-size:11px;padding:3px 9px;border-color:rgba(168,85,247,.55);color:#d8b4fe">GUI</button><button id="rst-agents" type="button" class="cp-btn" title="Restart Aider-Agent (:8092) & Engine-Monitor (:8091)" style="float:none;font-size:11px;padding:3px 9px;border-color:rgba(250,204,21,.55);color:#fde047">Restart</button><button id="go-agent" type="button" class="cp-btn" title="Jump back to the Aider-Agent window (:8092)" style="float:none;font-size:11px;padding:3px 9px;border-color:rgba(96,165,250,.55);color:#7dd3fc">Aider-Agent</button><span id="mdl" class="badge">qwen3.5</span><span id="tps" class="badge" style="color:#38bdf8;border-color:rgba(56,189,248,.4)">0.0 tok/s</span><span id="stat" class="badge" style="color:#34d399;border-color:rgba(52,211,153,.4)">READY</span></div></div><canvas id="top-eq" style="width:100%;height:54px;display:block;border-radius:8px;background:rgba(2,6,14,.72);border:1px solid rgba(56,189,248,.22)"></canvas></div>
+<div class="hdr" style="flex-direction:column;align-items:stretch;gap:6px"><div class="hdr-top"><div style="white-space:nowrap"><strong>Aider-Agent</strong> <span style="color:#94a3b8;font-size:12px">LOCAL_AI_SDK</span></div><div class="hdr-btns"><button id="cp-last" type="button" class="cp-btn">Copy Last</button><button id="cp-all" type="button" class="cp-btn">Copy Chat</button><button id="play-lsl" type="button" class="cp-btn" title="Launch LSL Game Dev Tab (:8095)" style="border-color:rgba(52,211,153,.55);color:#34d399">Play LSL</button><button id="hot-gui" type="button" class="cp-btn" title="Hot-reload GUI styles & layout without dropping active agent stream" style="border-color:rgba(168,85,247,.55);color:#d8b4fe">GUI</button><button id="rst-agents" type="button" class="cp-btn" title="Restart Aider-Agent (:8092) & Engine-Monitor (:8091)" style="border-color:rgba(250,204,21,.55);color:#fde047">Restart</button><button id="go-agent" type="button" class="cp-btn" title="Jump back to the Aider-Agent window (:8092)" style="border-color:rgba(96,165,250,.55);color:#7dd3fc">Aider-Agent</button></div><div class="hdr-stat"><span id="mdl" class="badge">qwen3.5</span><span id="tps" class="badge" style="color:#38bdf8;border-color:rgba(56,189,248,.4)">0.0 tok/s</span><span id="stat" class="badge" style="color:#34d399;border-color:rgba(52,211,153,.4)">READY</span></div></div><canvas id="top-eq" style="width:100%;height:54px;display:block;border-radius:8px;background:rgba(2,6,14,.72);border:1px solid rgba(56,189,248,.22)"></canvas></div>
 <div id="feed" class="feed"><div class="msg assistant">Aider-Agent 32-bit RGBA + WebGL2 HUD online. Ready for local repo tasks.</div></div>
 <div id="reply-dock" class="reply-dock"><div class="reply-hdr"><span>AGENT RESPONSE</span><button id="cp-dock" type="button" class="cp-btn" style="float:none;font-size:10px;padding:2px 8px">Copy Reply</button></div><div id="reply-body" class="reply-body"></div></div>
 <form id="frm" class="bar"><textarea id="inp" rows="2" placeholder="Ask Aider-Agent or paste code/logs (Enter=Send, Shift+Enter=Newline)..."></textarea><button id="paste-btn" type="button" class="cp-btn" style="float:none;padding:7px 10px;font-size:11px">Paste</button><button id="paste-run" type="button" class="cp-btn" style="float:none;padding:7px 10px;font-size:11px;border-color:rgba(56,189,248,.5);color:#7dd3fc">Paste &amp; Run</button><button type="submit">Send</button></form>
@@ -41,11 +47,11 @@ const eqSprites={
   charmander:{im:new Image(),fw:41,fh:42,n:55},charmeleon:{im:new Image(),fw:69,fh:56,n:45},charizard:{im:new Image(),fw:87,fh:89,n:72}
 };
 Object.keys(eqSprites).forEach(k=>eqSprites[k].im.src="/sprite/"+k+"_strip.png");
-let eqEnergy=0.15,eqToks=0,eqStep=0,eqBins=new Float32Array(26),eqPeaks=new Float32Array(26);
-function pulseEq(v,tokInc=0){eqEnergy=Math.min(1,Math.max(eqEnergy,v));if(tokInc)eqToks+=tokInc;}
+let eqEnergy=0.15,eqToks=0,thinkToks=0,outToks=0,sessToks=0,eqStep=0,jobCnt={read:0,search:0,map:0,edit:0,lint:0,test:0},eqBins=new Float32Array(26),eqPeaks=new Float32Array(26);
+function pulseEq(v,tokInc=0,kind='out'){eqEnergy=Math.min(1,Math.max(eqEnergy,v));if(tokInc){eqToks+=tokInc;sessToks+=tokInc;if(kind==='think')thinkToks+=tokInc;else outToks+=tokInc;}}
 function rsEq(){const d=Math.min(devicePixelRatio||1,3),w=eqC.clientWidth||360,h=54;eqC.width=w*d;eqC.height=h*d;eqX.setTransform(d,0,0,d,0,0);}
 addEventListener("resize",rsEq);rsEq();
-(function eqLoop(t){
+window._eqRender=function eqLoop(t){
   const w=eqC.clientWidth||360,h=54,busy=stat.textContent!=="READY";
   eqEnergy=Math.max(busy?0.35:0.08,eqEnergy*0.92);
   eqX.clearRect(0,0,w,h);
@@ -62,7 +68,7 @@ addEventListener("resize",rsEq);rsEq();
     eqX.save();eqX.translate(w-8,h-2-hop);eqX.scale(-1,1);
     eqX.drawImage(csp.im,fi*csp.fw,0,csp.fw,csp.fh,0,-dh,dw,dh);eqX.restore();
   }
-  const x0=56,x1=w-146,nb=eqBins.length,bw=Math.max(3,Math.floor((x1-x0)/nb)-2);
+  const x0=56,x1=w-218,nb=eqBins.length,bw=Math.max(3,Math.floor((x1-x0)/nb)-2);
   for(let i=0;i<nb;i++){
     const wave=0.5+0.5*Math.sin(t*(busy?0.014:0.004)+i*0.55)*Math.cos(t*0.007-i*0.3);
     const tgt=Math.min(1,(busy?0.22:0.06)+eqEnergy*wave*(1-Math.abs(i-nb*0.42)/(nb*0.85)));
@@ -73,12 +79,15 @@ addEventListener("resize",rsEq);rsEq();
     eqX.fillStyle="#ffffff";eqX.fillRect(bx,h-4-Math.round(eqPeaks[i]*(h-10))-2,bw,2);
   }
   eqX.textAlign="right";
-  eqX.fillStyle="#94a3b8";eqX.font="600 10px 'Segoe UI',system-ui,sans-serif";
-  eqX.fillText("Step "+eqStep,w-58,21);
-  eqX.fillStyle="#38bdf8";eqX.font="700 11px 'Segoe UI',system-ui,sans-serif";
-  eqX.fillText(eqToks+" tok",w-58,39);
-  requestAnimationFrame(eqLoop);
-})(0);
+  eqX.fillStyle="#fde047";eqX.font="700 9.5px 'Segoe UI',system-ui,sans-serif";
+  eqX.fillText(`Step ${eqStep} | Think ${thinkToks} | Out ${outToks}`,w-56,15);
+  const jTags=[["Read",jobCnt.read],["Srch",jobCnt.search],["Map",jobCnt.map],["Edit",jobCnt.edit],["Lint",jobCnt.lint],["Test",jobCnt.test]].filter(([,v])=>v>0).map(([k,v])=>`${k}:${v}`).join(" ");
+  eqX.fillStyle="#94a3b8";eqX.font="600 9px 'Segoe UI',system-ui,sans-serif";
+  eqX.fillText(jTags||"Idle",w-56,30);
+  eqX.fillStyle="#34d399";eqX.font="700 10px 'Segoe UI',system-ui,sans-serif";
+  eqX.fillText(`Turn ${eqToks.toLocaleString()} | Tot ${sessToks.toLocaleString()} tok`,w-56,44);
+  requestAnimationFrame(window._eqRender);
+};requestAnimationFrame(window._eqRender);
 
 async function copyStr(s,btn){
   try{await navigator.clipboard.writeText(s);}catch(e){
@@ -168,14 +177,20 @@ let booted=false;async function boot(){try{const r=await fetch("/api/status");if
       const sc=doc.querySelector("script")?.textContent||"";
       const fnM=sc.match(/function renderToolEl\([\s\S]*?\n\}/);
       if(fnM)(0,eval)(fnM[0]);
+      const eqM=sc.match(/window\._eqRender=function eqLoop\([\s\S]*?\n\};/);
+      if(eqM)(0,eval)(eqM[0]);
       b.textContent="GUI OK";
     }else{b.textContent="GUI Err";}
   }catch(e){b.textContent="GUI Err";}
   setTimeout(()=>{b.textContent="GUI";},1200);
 });
 document.getElementById("rst-agents")?.addEventListener("click",async function(){this.disabled=true;this.textContent="Restarting...";try{await fetch("/api/restart-agents",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});}catch(e){}});document.getElementById("play-lsl")?.addEventListener("click",async function(){this.textContent="Launching...";try{await fetch("/api/launch-game",{method:"POST"});}catch(e){}setTimeout(()=>{this.textContent="Play LSL";},1500);});document.getElementById("go-agent")?.addEventListener("click",function(){const b=this;b.textContent="Opening...";try{window.open(location.origin,"_blank");}catch(e){location.href=location.origin;}setTimeout(()=>{b.textContent="Aider-Agent";},1500);});boot();setInterval(boot,2000);
-document.getElementById("frm").onsubmit=async e=>{e.preventDefault();const q=inp.value.trim();if(!q)return;inp.value="";inp.style.height="auto";addMsg("user",q);replyBody.textContent="";replyDock.classList.remove("active");stat.textContent="THINKING";
+document.getElementById("frm").onsubmit=async e=>{e.preventDefault();const q=inp.value.trim();if(!q)return;inp.value="";inp.style.height="auto";eqStep=0;eqToks=0;thinkToks=0;outToks=0;jobCnt={read:0,search:0,map:0,edit:0,lint:0,test:0};addMsg("user",q);replyBody.textContent="";replyDock.classList.remove("active");stat.textContent="THINKING";
 let box=null,tbox=null,buf="";try{const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:q})});const rd=r.body.getReader(),dc=new TextDecoder();
 while(true){const{value,done}=await rd.read();if(done)break;buf+=dc.decode(value,{stream:true});let ix;while((ix=buf.indexOf("\n\n"))>=0){const ln=buf.slice(0,ix).replace(/^data:\s*/,"");buf=buf.slice(ix+2);if(!ln)continue;const ev=JSON.parse(ln);
-if(ev.type==="reasoning"){if(!tbox)tbox=addMsg("think","Thinking:\n").querySelector(".msg-body");tbox.textContent+=ev.delta;feed.scrollTop=feed.scrollHeight;stat.textContent="THINKING";pulseEq(0.75,1);}else if(ev.type==="tool"){tbox=null;eqStep++;const el=addMsg("tool","");renderToolEl(el.querySelector(".msg-body"),ev.text,eqStep);stat.textContent="TOOL";pulseEq(0.95);}else if(ev.type==="content"){if(!box){replyDock.classList.add("active");box=replyBody;}box.textContent+=ev.delta;replyDock.scrollTop=replyDock.scrollHeight;stat.textContent="STREAMING";pulseEq(0.85,Math.max(1,Math.ceil(ev.delta.length/4)));}else if(ev.type==="error"){addMsg("assistant","Error: "+ev.error);}}}}catch(err){addMsg("assistant","Error: "+err);}if(!box){replyDock.classList.add("active");replyBody.textContent="(done)";}stat.textContent="READY";};
+if(ev.type==="reasoning"){if(!tbox)tbox=addMsg("think","Thinking:\n").querySelector(".msg-body");tbox.textContent+=ev.delta;feed.scrollTop=feed.scrollHeight;stat.textContent="THINKING";pulseEq(0.75,1,"think");}else if(ev.type==="tool"){tbox=null;eqStep++;const rawT=String(ev.text||"");if(/^repo_map/.test(rawT))jobCnt.map++;else if(/search/.test(rawT))jobCnt.search++;else if(/read_file|git_inspect|read_symbol/.test(rawT))jobCnt.read++;else if(/write|edit|patch|create|delete/.test(rawT))jobCnt.edit++;else if(/ruff/.test(rawT))jobCnt.lint++;else if(/verify|test/.test(rawT))jobCnt.test++;const el=addMsg("tool","");renderToolEl(el.querySelector(".msg-body"),ev.text,eqStep);stat.textContent="TOOL";pulseEq(0.95);}else if(ev.type==="content"){if(!box){replyDock.classList.add("active");box=replyBody;}box.textContent+=ev.delta;replyDock.scrollTop=replyDock.scrollHeight;stat.textContent="STREAMING";pulseEq(0.85,Math.max(1,Math.ceil(ev.delta.length/4)));}else if(ev.type==="error"){addMsg("assistant","Error: "+ev.error);}}}}catch(err){addMsg("assistant","Error: "+err);}if(!box){replyDock.classList.add("active");replyBody.textContent="(done)";}
+const doneEl=addMsg("tool",""),tpsEnd=document.getElementById("tps")?.textContent||"0.0 tok/s";
+doneEl.style.setProperty("--tc","#10b981");
+doneEl.querySelector(".msg-body").innerHTML=`<span class="t-badge">DONE</span><span>${eqStep} steps (Think ${thinkToks} + Out ${outToks} = ${eqToks.toLocaleString()} turn tok) | Total: ${sessToks.toLocaleString()} tok</span> <span class="t-meta"> | ${tpsEnd}</span>`;
+stat.textContent="READY";};
 </script></body></html>
