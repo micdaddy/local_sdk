@@ -18,6 +18,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from local_sdk.client import Client
 from local_sdk.models import (
+    _USER_MODELS,
     auto_model_roots,
     default_models_file,
     discover_models,
@@ -188,11 +189,13 @@ def _collect_telemetry() -> Dict[str, Any]:
     }
 
 
+
 def _spec_to_dict(spec) -> Dict[str, Any]:
     """Serialize a :class:`~local_sdk.models.ModelSpec` for JSON transport."""
     data = asdict(spec)
     data["aliases"] = list(spec.aliases)
     data["tags"] = list(spec.tags)
+    data["user_defined"] = spec.name in _USER_MODELS
     return data
 
 
