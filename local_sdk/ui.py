@@ -18,7 +18,6 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from local_sdk.client import Client
 from local_sdk.models import (
-    _USER_MODELS,
     auto_model_roots,
     default_models_file,
     discover_models,
@@ -140,14 +139,20 @@ def _collect_telemetry() -> Dict[str, Any]:
         "recent_logs": [],
     }
     try:
-        with urllib.request.urlopen(f"{os.environ.get("LOCAL_SDK_BASE_URL", "http://127.0.0.1:8080").rstrip("/").removesuffix("/v1")}/running", timeout=1.5) as r:
+        with urllib.request.urlopen(
+            f"{os.environ.get('LOCAL_SDK_BASE_URL', 'http://127.0.0.1:8080').rstrip('/').removesuffix('/v1')}/running",
+            timeout=1.5,
+        ) as r:
             running = json.loads(r.read().decode("utf-8", errors="replace")).get("running", [])
             if running:
                 llama_stats["active_model"] = str(running[0].get("model", ""))
     except Exception:
         pass
     try:
-        with urllib.request.urlopen(f"{os.environ.get("LOCAL_SDK_BASE_URL", "http://127.0.0.1:8080").rstrip("/").removesuffix("/v1")}/logs", timeout=1.5) as r:
+        with urllib.request.urlopen(
+            f"{os.environ.get('LOCAL_SDK_BASE_URL', 'http://127.0.0.1:8080').rstrip('/').removesuffix('/v1')}/logs",
+            timeout=1.5,
+        ) as r:
             lines = r.read().decode("utf-8", errors="replace").splitlines()[-120:]
         re_prompt = _re.compile(r"prompt eval time\s*=\s*([\d.]+)\s*ms\s*/\s*(\d+)\s*tokens")
         re_eval = _re.compile(
@@ -770,17 +775,21 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 slug = d.name[:-4]
                 mf = d / "manifest.json"
                 meta = json.loads(mf.read_text(encoding="utf-8-sig")) if mf.is_file() else {}
+                host_hdr = self.headers.get('Host') or f'127.0.0.1:{self.server.server_address[1]}'
                 u_open = (
-                    f"http://{self.headers.get('Host') or f'127.0.0.1:{self.server.server_address[1]}'}/{slug}"
+                    f'http://{host_hdr}'
+                    f"/{slug}"
                     if slug in ("deals", "deal-scraper")
                     else f"file:///{(tdir.parent / (slug + '.html')).as_posix()}"
                 )
-                apps.append({
-                    "slug": slug,
-                    "name": meta.get("name", slug.title()),
-                    "open_url": u_open,
-                    "refresh_url": f"{slug}://refresh",
-                })
+                apps.append(
+                    {
+                        "slug": slug,
+                        "name": meta.get("name", slug.title()),
+                        "open_url": u_open,
+                        "refresh_url": f"{slug}://refresh",
+                    }
+                )
             self._send_json({"apps": apps})
         elif path in ("/deals", "/deal-scraper"):
             f = Path(__file__).resolve().parents[1] / "tools/dashboards/deal_scraper_live.html"
@@ -820,10 +829,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
     def do_OPTIONS(self) -> None:
         self.send_response(204)
-        self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
-        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
 
     def do_POST(self) -> None:  # noqa: N802 - stdlib signature
@@ -848,6 +857,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._handle_critique()
         elif path == "/api/deals/refresh":
             import subprocess
+
             global _DEAL_SCRAPER_PROC
             proc = globals().get("_DEAL_SCRAPER_PROC")
             if proc is not None and proc.poll() is None:
@@ -932,8 +942,15 @@ class DashboardHandler(BaseHTTPRequestHandler):
             time.sleep(0.25)
             subprocess.Popen(
                 [
-                    sys.executable, "-m", "local_sdk", "agent",
-                    "--gui", "-m", "qwen3.5-9b", "--port", "8092",
+                    sys.executable,
+                    "-m",
+                    "local_sdk",
+                    "agent",
+                    "--gui",
+                    "-m",
+                    "qwen3.5-9b",
+                    "--port",
+                    "8092",
                 ],
                 cwd=root,
                 stdin=subprocess.DEVNULL,
@@ -1049,6 +1066,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 url, prompt=prompt, model=model, viewports=vps, client=self.client
             )
             from dataclasses import asdict
+
             self._send_json({"ok": True, "result": asdict(res)})
         except Exception as exc:
             self._send_json({"error": str(exc)}, status=400)
@@ -1093,10 +1111,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "audio/wav")
         self.send_header("Content-Length", str(len(data)))
-        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(data)
-
 
     def _stage_dir(self) -> Path:
         root = Path(__file__).resolve().parent.parent / "_staging"
@@ -1115,6 +1132,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
     def _handle_stage_post(self) -> None:
         import datetime
+
         body = self._read_json()
         if body is None:
             return
@@ -1215,7 +1233,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Connection", "close")
-        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         try:
             events = run_stream_events(self.client, payload, cancel_event=cancel_event)
@@ -1291,7 +1309,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(body)
 
@@ -1300,7 +1318,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(body)
 

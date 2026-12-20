@@ -80,7 +80,8 @@ function syncTools {
         if (Test-Path $cFile) { Copy-Item $cFile $eFile -Force }
         elseif (Test-Path $eFile) { Copy-Item $eFile $cFile -Force }
     }
-    Write-Host "Mirrored all tools between $homeSdk and $repoTools" -ForegroundColor Green
+    Sync-Extensions
+    Write-Host "Mirrored all tools and extensions between $homeSdk and $repoTools" -ForegroundColor Green
 }
 
 
@@ -461,11 +462,19 @@ function Sync-Extensions {
     param([switch]$MirrorDelete)
     $flag = if ($MirrorDelete) { '/MIR' } else { '/E', '/XO' }
     $roots = Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Root -match '^[C-Z]:\\$' }
-    $map = @(
-        @{ Name = 'deal-scraper'; Sub = 'deal-scraper\extension'; Rel = 'deal-scraper\extension' },
-        @{ Name = 'steam-deals-radar'; Sub = 'steam-deals-radar\ext'; Rel = 'steam-deals-radar\ext' },
-        @{ Name = 'pokemarket'; Sub = 'pokemarket_ext'; Rel = '_LOCAL_AI_SDK\tools\pokemarket_ext' }
-    )
+    $overrides = @{
+        'deal-scraper'      = @{ Sub = 'deal-scraper\extension'; Rel = 'deal-scraper\extension' }
+        'steam-deals-radar' = @{ Sub = 'steam-deals-radar\ext'; Rel = 'steam-deals-radar\ext' }
+        'pokemarket_ext'    = @{ Sub = 'pokemarket_ext'; Rel = '_LOCAL_AI_SDK\tools\pokemarket_ext' }
+    }
+    $names = @($overrides.Keys)
+    @("$env:USERPROFILE\brave-extensions") + ($roots | ForEach-Object { "$($_.Root)_LOCAL_AI_SDK\extensions" }) |
+        Where-Object { Test-Path $_ } | ForEach-Object { Get-ChildItem $_ -Directory -ErrorAction SilentlyContinue } |
+        ForEach-Object { if ($names -notcontains $_.Name) { $names += $_.Name } }
+    $map = $names | ForEach-Object {
+        if ($overrides.ContainsKey($_)) { @{ Name = $_; Sub = $overrides[$_].Sub; Rel = $overrides[$_].Rel } }
+        else { @{ Name = $_; Sub = $_; Rel = "_LOCAL_AI_SDK\extensions\$_" } }
+    }
     foreach ($m in $map) {
         $paths = @("$env:USERPROFILE\brave-extensions\$($m.Sub)")
         $roots | ForEach-Object {
@@ -483,6 +492,7 @@ function Sync-Extensions {
         }
         Write-Host "Synced $($m.Name) from $src" -ForegroundColor Green
     }
+    Sync-BraveExtensions
 
 }
 
@@ -520,4 +530,16 @@ function Invoke-SdkNode {
     param([Parameter(Mandatory)][string]$Target, [string]$Command = "python3 ~/.local_sdk/ai_tools.py sts")
     if (Get-Command ssh -ErrorAction SilentlyContinue) { ssh $Target $Command }
     else { Write-Warning "OpenSSH client not found on this host." }
+}
+
+function Sync-BraveExtensions {
+  $src = Join-Path $HOME "brave-extensions"
+  if (-not (Test-Path $src)) { return }
+  Get-PSDrive -PSProvider FileSystem | ForEach-Object {
+    Join-Path $_.Root "_BACKUPS"
+  } | Where-Object { Test-Path $_ } | ForEach-Object {
+    $dst = Join-Path $_ "brave-extensions"
+    robocopy $src $dst /MIR /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+    Write-Host "Mirrored brave-extensions -> $dst" -ForegroundColor Green
+  }
 }
