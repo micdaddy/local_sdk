@@ -429,7 +429,7 @@ def _ensure_engine_monitor() -> None:
         cmd = [sys.executable, str(mon), "--port", "8091"]
         if os.environ.get("LOCAL_SDK_NO_BROWSER") == "1":
             cmd.append("--no-browser")
-        subprocess.Popen(cmd)
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def run_workspace_agent(

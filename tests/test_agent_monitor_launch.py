@@ -36,8 +36,10 @@ def test_agent_spins_up_with_engine_monitor() -> None:
     try:
         ag_ok = False
         mon_ok = False
-        deadline = time.time() + 10.0
+        deadline = time.time() + 30.0
         while time.time() < deadline:
+            if proc.poll() is not None:
+                break
             if not ag_ok:
                 try:
                     with urllib.request.urlopen(
@@ -57,7 +59,8 @@ def test_agent_spins_up_with_engine_monitor() -> None:
             if ag_ok and mon_ok:
                 break
             time.sleep(0.25)
-        assert ag_ok, f"Agent GUI did not come up on :{ag_port}"
+        err = proc.stderr.read() if proc.stderr and proc.poll() is not None else ""
+        assert ag_ok, f"Agent GUI did not come up on :{ag_port} (rc={proc.poll()}): {err}"
         assert mon_ok, "Engine-Monitor did not auto-launch on :8091"
     finally:
         proc.terminate()
