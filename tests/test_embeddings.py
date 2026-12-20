@@ -1,4 +1,4 @@
-"""Offline unit tests for embeddings, cosine similarity and the embed CLI."""
+﻿"""Offline unit tests for embeddings, cosine similarity and the embed CLI."""
 
 import json
 
@@ -111,7 +111,7 @@ def test_embed_targets_embeddings_endpoint(embed_captured):
     client = Client()
     result = client.embed("hello")
 
-    assert embed_captured["url"] == "http://localhost:8080/v1/embeddings"
+    assert embed_captured["url"] == "http://127.0.0.1:8080/v1/embeddings"
     assert embed_captured["body"]["input"] == "hello"
     assert result.model == "qwen4"
     assert result.embeddings == [[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]]
@@ -177,7 +177,7 @@ def test_async_embed_returns_embedding_result(embed_captured):
     client = AsyncClient()
     result = asyncio.run(client.embed("hello"))
 
-    assert embed_captured["url"] == "http://localhost:8080/v1/embeddings"
+    assert embed_captured["url"] == "http://127.0.0.1:8080/v1/embeddings"
     assert result.embeddings == [[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]]
     assert result.model == "qwen4"
 

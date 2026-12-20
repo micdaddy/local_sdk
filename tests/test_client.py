@@ -1,4 +1,4 @@
-import base64
+﻿import base64
 import json
 
 import pytest
@@ -47,7 +47,7 @@ def test_chat_targets_local_server(captured):
     client = Client()
     client.chat([{"role": "user", "content": "hi"}], model="gemma4")
 
-    assert captured["url"] == "http://localhost:8080/v1/chat/completions"
+    assert captured["url"] == "http://127.0.0.1:8080/v1/chat/completions"
     assert captured["body"]["model"] == "gemma4"
     assert captured["body"]["max_tokens"] == 4096
 

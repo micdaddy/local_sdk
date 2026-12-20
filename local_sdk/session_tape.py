@@ -1,4 +1,4 @@
-"""Append-only conversation tape so GUI sessions survive disconnects and restarts.
+﻿"""Append-only conversation tape so GUI sessions survive disconnects and restarts.
 
 The Aider-Agent GUI historically kept conversation history in a RAM-only list,
 so losing the HTTP connection (or restarting the server) wiped the session.
@@ -74,6 +74,7 @@ class SessionTape:
         try:
             with self._path.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(obj, ensure_ascii=False) + "\n")
+            self._trim_if_needed()
         except OSError:
             pass  # non-fatal: persistence must never break the live session
 
@@ -160,7 +161,9 @@ class SessionTape:
         if self._streaming:
             live = self._read_partial()
             if live:
-                turns.append({"role": "assistant", "text": live, "ts": time.time(), "partial": True})
+                turns.append(
+                    {"role": "assistant", "text": live, "ts": time.time(), "partial": True}
+                )
         last_user = next((t["text"] for t in reversed(turns) if t["role"] == "user"), "")
         partial = ""
         if turns and turns[-1]["role"] == "assistant" and turns[-1]["partial"]:
