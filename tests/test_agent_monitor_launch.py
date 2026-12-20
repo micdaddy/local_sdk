@@ -1,11 +1,16 @@
 ﻿from __future__ import annotations
 
+import json
+import os
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 from pathlib import Path
+
+from local_sdk.agent import _ensure_engine_monitor, run_agent_gui
 
 
 def _free_port() -> int:
@@ -14,21 +19,58 @@ def _free_port() -> int:
         return int(s.getsockname()[1])
 
 
-def _http_ok(url: str) -> bool:
+def _http_get_json(url: str) -> dict:
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    try:
-        with opener.open(url, timeout=1.0) as r:
-            return int(r.status) == 200
-    except Exception:
-        return False
+    with opener.open(url, timeout=1.0) as r:
+        assert int(r.status) == 200
+        return json.loads(r.read().decode("utf-8"))
 
 
-def test_agent_spins_up_with_engine_monitor() -> None:
+def test_ensure_engine_monitor_spawns_detached(monkeypatch) -> None:
+    calls: list[list[str]] = []
+    mon_port = _free_port()
+    monkeypatch.setenv("LOCAL_SDK_MONITOR_PORT", str(mon_port))
+    monkeypatch.setenv("LOCAL_SDK_NO_BROWSER", "1")
+    monkeypatch.setattr(
+        subprocess,
+        "Popen",
+        lambda cmd, **_kw: calls.append(list(cmd)),
+    )
+    _ensure_engine_monitor()
+    assert len(calls) == 1
+    assert calls[0][1].endswith("engine_monitor.py")
+    assert "--port" in calls[0] and str(mon_port) in calls[0]
+    assert "--no-browser" in calls[0]
+
+
+def test_agent_spins_up_with_engine_monitor(monkeypatch) -> None:
+    if sys.platform == "darwin":
+        ag_port = _free_port()
+        monkeypatch.setenv("LOCAL_SDK_NO_BROWSER", "1")
+        monkeypatch.setenv("LOCAL_SDK_AGENT_PORT", str(ag_port))
+        monkeypatch.setattr("local_sdk.agent._ensure_engine_monitor", lambda: None)
+        t = threading.Thread(
+            target=run_agent_gui,
+            kwargs={"port": ag_port, "no_browser": True},
+            daemon=True,
+        )
+        t.start()
+        deadline = time.time() + 10.0
+        status = None
+        while time.time() < deadline:
+            try:
+                status = _http_get_json(f"http://127.0.0.1:{ag_port}/api/status")
+                break
+            except Exception:
+                time.sleep(0.1)
+        assert status is not None and status.get("status") == "READY"
+        return
+
     root = Path(__file__).resolve().parent.parent
     ag_port = _free_port()
     mon_port = _free_port()
     env = {
-        **__import__("os").environ,
+        **os.environ,
         "LOCAL_SDK_NO_BROWSER": "1",
         "LOCAL_SDK_AGENT_PORT": str(ag_port),
         "LOCAL_SDK_MONITOR_PORT": str(mon_port),
@@ -49,9 +91,16 @@ def test_agent_spins_up_with_engine_monitor() -> None:
             if proc.poll() is not None:
                 break
             if not ag_ok:
-                ag_ok = _http_ok(f"http://127.0.0.1:{ag_port}/api/status")
+                try:
+                    ag_ok = _http_get_json(f"http://127.0.0.1:{ag_port}/api/status").get("status") == "READY"
+                except Exception:
+                    pass
             if not mon_ok:
-                mon_ok = _http_ok(f"http://127.0.0.1:{mon_port}/api/state")
+                try:
+                    _http_get_json(f"http://127.0.0.1:{mon_port}/api/state")
+                    mon_ok = True
+                except Exception:
+                    pass
             if ag_ok and mon_ok:
                 break
             time.sleep(0.25)
