@@ -7,9 +7,9 @@ if (-not $py) { $py = "python" }
 # Kill any existing scraper, pre-baker, or duplicate Get-DealScraper.ps1 instance before respawning
 Get-CimInstance Win32_Process | Where-Object {
     $_.ProcessId -ne $PID -and (
-        $_.CommandLine -match 'newegg_scraper\.py' -or
-        $_.CommandLine -match 'prebake_newegg_voice\.py' -or
-        $_.CommandLine -match 'Get-Newegg\.ps1'
+        $_.CommandLine -match 'deal_scraper\.py' -or
+        $_.CommandLine -match 'prebake_deal_voice\.py' -or
+        $_.CommandLine -match 'Get-DealScraper\.ps1'
     )
 } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 
