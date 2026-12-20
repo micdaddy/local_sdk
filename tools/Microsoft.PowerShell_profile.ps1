@@ -488,3 +488,23 @@ function Sync-Extensions {
 
 }
 
+function Find-LocalSdk {
+    $rList = if ($IsWindows -or $PSVersionTable.PSVersion.Major -lt 6) {
+        (Get-PSDrive -PSProvider FileSystem).Root
+    } else { @($HOME, '/opt', '/srv', '/mnt', '/media', '/Volumes') | Where-Object { Test-Path $_ } }
+    foreach ($r in $rList) {
+        $cand = Join-Path $r '_LOCAL_AI_SDK'
+        if (Test-Path $cand) { return $cand }
+    }
+}
+
+function Get-SdkPython {
+    param([string]$SdkRoot = (Find-LocalSdk))
+    $rels = if ($IsLinux -or $IsMacOS) { @('.venv/bin/python', 'venv/bin/python') } else { @('.venv\Scripts\python.exe', 'venv\Scripts\python.exe') }
+    foreach ($rel in $rels) {
+        $p = Join-Path $SdkRoot $rel
+        if (Test-Path $p) { return $p }
+    }
+    $cmd = Get-Command python, python3 -ErrorAction SilentlyContinue | Where-Object Source -notlike '*WindowsApps*' | Select-Object -First 1
+    if ($cmd) { return $cmd.Source }
+}
