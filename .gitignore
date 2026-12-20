@@ -27,3 +27,5 @@ tools/dashboards/voice_cache/
 tools/dashboards/*_live.html
 
 steam_deals.html
+
+bin/*.bundle
