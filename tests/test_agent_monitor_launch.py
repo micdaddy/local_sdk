@@ -44,7 +44,7 @@ def test_ensure_engine_monitor_spawns_detached(monkeypatch) -> None:
     assert "--no-browser" in calls[0]
 
 
-@pytest.mark.skipif(sys.platform == "darwin", reason="Headless macOS CI skips live GUI server spawn")
+@pytest.mark.skipif(sys.platform == "darwin", reason="macOS CI skips live GUI server spawn")
 def test_agent_spins_up_with_engine_monitor(monkeypatch) -> None:
 
     root = Path(__file__).resolve().parent.parent
