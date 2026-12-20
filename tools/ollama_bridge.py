@@ -91,6 +91,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 if first_exc.code == 400 and "does not support tools" in err_txt and "tools" in body:
                     body.pop("tools", None)
                     body.pop("tool_choice", None)
+                    for msg in body.get("messages", []):
+                        if msg.get("role") == "system" and isinstance(msg.get("content"), str):
+                            msg["content"] = (
+                                "You are a helpful, direct AI assistant. "
+                                "Answer plainly without calling tools or printing function names."
+                            )
                     resp_cm = _open_ollama(body)
                 else:
                     self._send_json(first_exc.code, {"error": err_txt or str(first_exc)})
