@@ -77,9 +77,9 @@ def _find_comfyui_python() -> Path:
                         if p.exists():
                             return p
 
-        for root in ["/", Path.home()]:
+        for root in [Path("/"), Path.home()]:
             for pattern in posix_patterns:
-                p = Path(root / pattern)
+                p = root / pattern
                 if p.exists():
                     return p
 
