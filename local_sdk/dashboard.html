@@ -131,6 +131,7 @@ button:hover:not(:disabled){border-color:var(--border-hi)}button:disabled{opacit
         <button id="btn-run">Run</button>
         <button id="btn-stop" disabled>Stop</button>
         <button id="btn-load-stage" type="button" title="Load _staging/latest.txt into prompt">Load Staged</button>
+        <select id="sel-stage-hist" title="Load snapshot from _staging/history" style="max-width:170px"><option value="">History?</option></select>
         <button id="btn-save-stage" type="button" title="Save latest output to _staging/output.txt">Save Output</button>
         <button id="btn-restart-agents" type="button" title="Close existing agent/monitor windows and relaunch top/bottom portrait windows" style="border-color:rgba(250,204,21,0.55);color:#fde047">Restart Agents</button>
       </div>
@@ -203,8 +204,12 @@ _el("btn-load-stage")?.addEventListener("click",async()=>{
 _el("btn-save-stage")?.addEventListener("click",async()=>{
   const b=_el("btn-save-stage"),out=(_el("events")?.innerText||_el("log")?.innerText||pr.value||"").trim();
   const r=await(await fetch("/api/stage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:"output.txt",content:out})})).json();
-  if(r.ok){const kb=(r.bytes/1024).toFixed(1)+" KB";flash(b,"Saved "+kb);log("info","Saved "+r.bytes+"B to "+r.name);}
+  if(r.ok){const kb=(r.bytes/1024).toFixed(1)+" KB";flash(b,"Saved "+kb);log("info","Saved "+r.bytes+"B to "+r.name);_loadHist();}
 });
+const _hist=_el("sel-stage-hist"),_loadHist=async()=>{if(!_hist)return;const r=await(await fetch("/api/stage/history")).json();if(!r.ok)return;_hist.innerHTML='<option value="">History?</option>'+r.files.map(f=>`<option value="${f.name}">${f.name} (${(f.bytes/1024).toFixed(1)}K)</option>`).join("");};
+_loadHist();
+_hist?.addEventListener("change",async()=>{if(!_hist.value)return;const r=await(await fetch("/api/stage?dir=history&name="+encodeURIComponent(_hist.value))).json();if(r.ok){pr.value=r.content;flash(_el("btn-load-stage"),"Loaded "+(r.bytes/1024).toFixed(1)+" KB");}});
+
 pr?.addEventListener("dragover",e=>{e.preventDefault();pr.style.borderColor="#58d5ff";});
 pr?.addEventListener("dragleave",()=>{pr.style.borderColor="";});
 pr?.addEventListener("drop",async e=>{

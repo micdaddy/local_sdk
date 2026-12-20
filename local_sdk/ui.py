@@ -796,6 +796,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._handle_voice_audio()
         elif path == "/api/stage":
             self._handle_stage_get()
+        elif path == "/api/stage/history":
+            self._handle_stage_history()
         elif path == "/api/checkpoints":
             self._send_json(
                 {
@@ -1102,11 +1104,18 @@ class DashboardHandler(BaseHTTPRequestHandler):
         (root / "history").mkdir(parents=True, exist_ok=True)
         return root
 
+    def _handle_stage_history(self) -> None:
+        hist = self._stage_dir() / "history"
+        files = sorted(hist.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)[:25]
+        items = [{"name": f.name, "bytes": f.stat().st_size} for f in files if f.is_file()]
+        self._send_json({"ok": True, "files": items})
+
     def _handle_stage_get(self) -> None:
         query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         raw_name = query.get("name", ["latest.txt"])[0]
         name = Path(raw_name).name or "latest.txt"
-        target = self._stage_dir() / name
+        sub = "history" if query.get("dir", [""])[0] == "history" else ""
+        target = (self._stage_dir() / sub / name) if sub else (self._stage_dir() / name)
         content = target.read_text(encoding="utf-8") if target.exists() else ""
         raw_len = len(content.encode("utf-8"))
         self._send_json({"ok": True, "name": name, "content": content, "bytes": raw_len})
