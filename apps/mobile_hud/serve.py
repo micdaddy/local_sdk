@@ -1,7 +1,14 @@
 ﻿"""Mobile HUD server with /api proxy to Start-Router (:8080) and token-protected --lan mode."""
+
 from __future__ import annotations
 
-import argparse, hmac, secrets, socket, sys, urllib.parse, urllib.request
+import argparse
+import hmac
+import secrets
+import socket
+import sys
+import urllib.parse
+import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -20,7 +27,8 @@ class MobileHudHandler(SimpleHTTPRequestHandler):
         if self.client_address[0] in ("127.0.0.1", "::1") or not HUD_TOKEN:
             return True
         q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("token", [""])[0]
-        hdr = self.headers.get("X-HUD-Token") or self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+        auth = self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+        hdr = self.headers.get("X-HUD-Token") or auth
         return hmac.compare_digest(q or hdr, HUD_TOKEN)
 
     def _proxy(self) -> None:
@@ -36,8 +44,9 @@ class MobileHudHandler(SimpleHTTPRequestHandler):
         try:
             with urllib.request.urlopen(req, timeout=120) as resp:
                 data = resp.read()
+                ctype = resp.headers.get("Content-Type", "application/json")
                 self.send_response(resp.status)
-                self.send_header("Content-Type", resp.headers.get("Content-Type", "application/json"))
+                self.send_header("Content-Type", ctype)
                 self.end_headers()
                 self.wfile.write(data)
         except Exception as exc:
