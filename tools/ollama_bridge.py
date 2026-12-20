@@ -75,13 +75,28 @@ class BridgeHandler(BaseHTTPRequestHandler):
             stream = bool(body.get("stream", False))
             t0 = time.perf_counter()
             print(f"model: {self.target_model} prompt progress = 0.50", file=sys.stderr, flush=True)
-            req = urllib.request.Request(
-                f"{OLLAMA_BASE}{self.path}",
-                data=json.dumps(body).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=300) as resp:
+            def _open_ollama(payload_dict: dict):
+                r = urllib.request.Request(
+                    f"{OLLAMA_BASE}{self.path}",
+                    data=json.dumps(payload_dict).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                return urllib.request.urlopen(r, timeout=300)
+
+            try:
+                resp_cm = _open_ollama(body)
+            except urllib.error.HTTPError as first_exc:
+                err_txt = first_exc.read().decode("utf-8", errors="ignore")
+                if first_exc.code == 400 and "does not support tools" in err_txt and "tools" in body:
+                    body.pop("tools", None)
+                    body.pop("tool_choice", None)
+                    resp_cm = _open_ollama(body)
+                else:
+                    self._send_json(first_exc.code, {"error": err_txt or str(first_exc)})
+                    return
+
+            with resp_cm as resp:
                 self.send_response(resp.status)
                 for k, v in resp.headers.items():
                     if k.lower() not in ("transfer-encoding", "connection", "content-length"):
