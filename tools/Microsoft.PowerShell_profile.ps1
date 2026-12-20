@@ -508,3 +508,18 @@ function Get-SdkPython {
     $cmd = Get-Command python, python3 -ErrorAction SilentlyContinue | Where-Object Source -notlike '*WindowsApps*' | Select-Object -First 1
     if ($cmd) { return $cmd.Source }
 }
+
+function Add-LocalModel {
+    param([Parameter(Mandatory)][string]$Name, [string]$Aliases = "", [string]$Tags = "chat", [switch]$Reasoning)
+    $sdk = Find-LocalSdk; $py = Get-SdkPython -SdkRoot $sdk
+    $argsList = @('-m', 'local_sdk', 'add-model', $Name, '--tags', $Tags)
+    if ($Aliases) { $argsList += @('--aliases', $Aliases) }
+    if ($Reasoning) { $argsList += '--reasoning' }
+    Push-Location $sdk; try { & $py @argsList } finally { Pop-Location }
+}
+
+function Invoke-SdkNode {
+    param([Parameter(Mandatory)][string]$Target, [string]$Command = "python3 ~/.local_sdk/ai_tools.py sts")
+    if (Get-Command ssh -ErrorAction SilentlyContinue) { ssh $Target $Command }
+    else { Write-Warning "OpenSSH client not found on this host." }
+}
