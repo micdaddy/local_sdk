@@ -72,6 +72,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             }
             body = {k: v for k, v in body.items() if k in allowed and v is not None}
             body["model"] = self.target_model
+            body.setdefault("keep_alive", "30s")
             stream = bool(body.get("stream", False))
             t0 = time.perf_counter()
             print(f"model: {self.target_model} prompt progress = 0.50", file=sys.stderr, flush=True)

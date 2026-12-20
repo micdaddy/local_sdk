@@ -256,6 +256,7 @@ def _build_parser() -> argparse.ArgumentParser:
     agent_p.add_argument("-m", "--model", default="qwen4", help="Model name or alias.")
     agent_p.add_argument("--show-reasoning", action="store_true", help="Print thinking tokens.")
     agent_p.add_argument("--gui", action="store_true", help="Launch Brave WebGL2/RGBA HUD.")
+    agent_p.add_argument("--no-browser", action="store_true", help="Do not launch browser window.")
     agent_p.add_argument("--port", type=int, default=8092, help="Port for --gui HUD server.")
     agent_p.add_argument(
         "--edit", action="store_true", help="Allow writing workspace files and running checks."
@@ -770,6 +771,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     initial_prompt=" ".join(args.prompt),
                     model=args.model,
                     port=getattr(args, "port", 8092),
+                    no_browser=getattr(args, "no_browser", False),
                 )
                 return 0
             task = " ".join(args.prompt) or "Check git status and summarize recent changes."
