@@ -160,7 +160,7 @@ def _gpu_worker() -> None:
             with urllib.request.urlopen(url_r, timeout=1.2) as r:
                 rn = json.loads(r.read().decode()).get("running", [])
             if rn:
-                it = rn[0]
+                it = rn[-1]
                 raw_m = str(it.get("model", it) if isinstance(it, dict) else it)
                 short_m = re.sub(r"-Uncensored.*$|-UD-Q.*$|-Q\d+_K.*$", "", raw_m, flags=re.I)
                 with LOCK:
@@ -249,8 +249,6 @@ def _sse_worker() -> None:
                                 max(STATE["peak"], t),
                             )
                             LOGS.append(f"[SPEED] {t:5.1f} tok/s")
-                        elif m := RE_MOD.search(ln):
-                            STATE["model"] = m.group(1)
                         STATE["logs"] = list(LOGS)
         except Exception:
             time.sleep(1.0)
