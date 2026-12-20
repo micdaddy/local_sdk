@@ -98,3 +98,8 @@ Every UI, web dashboard, terminal HUD, or sprite/shader change **must** pass vis
 - **Portrait HUD & Monitor Relaunch**: After any change to `agent.py`, `agent_32.html`, `engine_monitor.py`, `monitor_32.html`, or `$PROFILE`, restart `:8091` + `:8092` and verify both portrait windows tile and switch between party and `BATTLE`.
 - **Port- & OS-Agnostic:** Never hardcode ports (`8080`, `8090`, `8091`) or drive letters (`C:\`, `E:\`); always read `LOCAL_SDK_BASE_URL` / `LOCAL_SDK_*_PORT` or bound socket addresses dynamically, and guard Windows-only shell calls (`powershell.exe`) with `os.name == "nt"`.
 - **Module-Invoked Tools:** Always run `python -m ruff` and `python -m pytest` instead of bare `ruff` or `pytest` `.exe` shims so Windows Application Control and `-NoProfile` subshells never block execution.
+
+## Architecture & Cross-Platform Ethos
+* **Zero-Dependency Python Core:** Keep all inference clients, model routers, agent loops, and tool schemas in pure Python 3.10+ stdlib.
+* **Cross-Platform `pwsh` Glue:** Use PowerShell 7+ for bootstrapping, CLI launchers, health checks, and SSH orchestration across Windows, Linux, and macOS.
+* **OS-Agnostic Scripting:** Use full cmdlets (`Get-ChildItem`, `Get-Content`, `Invoke-RestMethod`), branch paths via `$IsWindows`/`$IsLinux`/`$IsMacOS`, and emit JSON (`| ConvertTo-Json -Compress`) for LLM tools.
