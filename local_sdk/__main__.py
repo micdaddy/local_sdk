@@ -435,13 +435,18 @@ def _ensure_agent_stack(port: int = 8092, launch_gui: bool = True) -> None:
 
     sdk_root = Path(__file__).resolve().parents[1]
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    if not _port_open(8080):
-        roots = [Path(f"{c}:\\") for c in "CDEFGHIJKLMNOPQRSTUVWXYZ" if Path(f"{c}:\\").exists()]
-        if os.name != "nt":
+    if not _port_open(8080) and not os.environ.get("PYTEST_VERSION"):
+        roots = []
+        if os.name == "nt":
+            roots = [Path(f"{c}:\\") for c in "CDEFGHIJKLMNOPQRSTUVWXYZ" if Path(f"{c}:\\").exists()]
+        else:
             roots.extend([Path.home(), Path("/opt"), Path("/usr/local")])
-            for base in (Path("/Volumes"), Path("/mnt"), Path("/media")):
-                if base.is_dir():
-                    roots.extend(p for p in base.iterdir() if p.is_dir())
+            for base in (Path("/mnt"), Path("/media")):
+                try:
+                    if base.is_dir():
+                        roots.extend(d for d in base.iterdir() if d.is_dir())
+                except OSError:
+                    pass
         exe = "llama-swap.exe" if os.name == "nt" else "llama-swap"
         swap_rels = (
             f"_ENGINES/llama-swap/{exe}",
