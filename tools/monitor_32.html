@@ -293,7 +293,7 @@ function loop(now){
   drawScenery(now,isBattle);
   const sz=Math.max(92,Math.min(140,Math.floor(W/7.2))),groundY=H*0.84;
   const stg=Math.min(2,st.tok_s>45?2:(st.tok_s>15?1:((koL+koR+koAlly)%3)));
-  const L_SPR=["pichu","pikachu","raichu"][stg],R_SPR=["charmander","charmeleon","charizard"][stg],szL=sz*[0.76,0.98,1.18][stg],szR=sz*[0.82,1.10,1.42][stg];
+  const L_SPR=["pichu","pikachu","raichu"][stg],R_SPR=["charmander","charmeleon","charizard"][stg],szL=sz*[0.78,1.00,1.24][stg],szR=sz*[0.78,1.28,1.78][stg];
   const pad=10,hdrH=28;
   const mdlTxt=st.model==="none"?"MODEL: COLD (:8080)":"MODEL: "+String(st.model);
   const modeLbl=["PICHU","PIKACHU","RAICHU"][stg]+" vs "+["CHARMANDER","CHARMELEON","CHARIZARD"][stg]+" | PIKA KOs: "+koL+" | ALLY KOs: "+koAlly+" | CHAR KOs: "+koR;

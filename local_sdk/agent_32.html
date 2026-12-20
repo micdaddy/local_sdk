@@ -55,15 +55,15 @@ window._eqRender=function eqLoop(t){
   const w=eqC.clientWidth||360,h=54,busy=stat.textContent!=="READY";
   eqEnergy=Math.max(busy?0.35:0.08,eqEnergy*0.92);
   eqX.clearRect(0,0,w,h);
-  const stage=eqToks>220?"raichu":(eqToks>40||eqStep>=2?"pikachu":"pichu"),sp=eqSprites[stage];
+  const stgIdx=eqToks>220?2:(eqToks>40||eqStep>=2?1:0),stage=["pichu","pikachu","raichu"][stgIdx],sp=eqSprites[stage];
   if(sp.im.complete&&sp.im.naturalWidth){
-    const fi=Math.floor(t/(busy?70:130))%sp.n,sc=Math.min(40/sp.fw,40/sp.fh),dw=sp.fw*sc,dh=sp.fh*sc;
+    const boxL=[26,34,42][stgIdx],fi=Math.floor(t/(busy?70:130))%sp.n,sc=Math.min(boxL/sp.fw,boxL/sp.fh),dw=sp.fw*sc,dh=sp.fh*sc;
     const hop=busy?Math.abs(Math.sin(t*0.012))*4:Math.sin(t*0.004)*1.2;
     eqX.drawImage(sp.im,fi*sp.fw,0,sp.fw,sp.fh,8,h-dh-2-hop,dw,dh);
   }
-  const cStage=eqToks>220?"charizard":(eqToks>40||eqStep>=2?"charmeleon":"charmander"),csp=eqSprites[cStage];
+  const cStage=["charmander","charmeleon","charizard"][stgIdx],csp=eqSprites[cStage];
   if(csp.im.complete&&csp.im.naturalWidth){
-    const fi=Math.floor((t+240)/(busy?70:130))%csp.n,sc=Math.min(44/csp.fw,44/csp.fh),dw=csp.fw*sc,dh=csp.fh*sc;
+    const boxR=[26,40,50][stgIdx],fi=Math.floor((t+240)/(busy?70:130))%csp.n,sc=Math.min(boxR/csp.fw,boxR/csp.fh),dw=csp.fw*sc,dh=csp.fh*sc;
     const hop=busy?Math.abs(Math.cos(t*0.012))*4:Math.cos(t*0.004)*1.2;
     eqX.save();eqX.translate(w-8,h-2-hop);eqX.scale(-1,1);
     eqX.drawImage(csp.im,fi*csp.fw,0,csp.fw,csp.fh,0,-dh,dw,dh);eqX.restore();
