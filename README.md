@@ -632,3 +632,8 @@ Every UI, web dashboard, terminal HUD, or sprite/shader change **must** pass vis
   * Use full cmdlets (`Get-ChildItem`, `Get-Content`, `Invoke-RestMethod`) instead of Unix-conflicting aliases (`ls`, `cat`, `curl`).
   * Branch platform-specific paths (like `venv\Scripts\python.exe` vs `venv/bin/python`) using `$IsWindows`, `$IsLinux`, and `$IsMacOS`.
   * Emit structured JSON (`| ConvertTo-Json -Compress`) from shell tools so local LLMs parse outputs cleanly without burning tokens.
+
+## OPSEC & Network Isolation Standard
+- **Loopback-Only Default:** All HTTP servers, routers (8080), dashboards (8090), and mobile_hud must bind strictly to 127.0.0.1 unless --lan or --host is explicitly passed.
+- **Authenticated Remote Access:** Any --lan or Tailscale listener must enforce a bearer token (X-HUD-Token or Authorization: Bearer) and never expose unauthenticated endpoints on  .0.0.0.
+- **Host Firewall Backstop:** Keep Block-LocalAI-Inbound (TCP 8000-8999) active on client machines; on dedicated AI hosts, allow 8080/8090 strictly on the Tailscale or trusted LAN interface.
