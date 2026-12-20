@@ -438,7 +438,7 @@ def _ensure_agent_stack(port: int = 8092, launch_gui: bool = True) -> None:
     if not _port_open(8080) and not os.environ.get("PYTEST_VERSION"):
         roots = []
         if os.name == "nt":
-            roots = [Path(f"{c}:\\") for c in "CDEFGHIJKLMNOPQRSTUVWXYZ" if Path(f"{c}:\\").exists()]
+            roots = [Path(f"{c}:\\") for c in "CDEFGHIJKLMNOPQRSTUVWXYZ" if Path(f"{c}:\\").exists()]  # noqa: E501
         else:
             roots.extend([Path.home(), Path("/opt"), Path("/usr/local")])
             for base in (Path("/mnt"), Path("/media")):
