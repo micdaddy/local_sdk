@@ -168,18 +168,6 @@ def build_workspace_registry(
                 )
         return "\n\n---\n\n".join(matches) if matches else f"symbol {symbol!r} not found in {path}"
 
-    def write_staged(content: str, name: str = "output.txt") -> str:
-        """Write text directly to _staging/<name> and save a timestamped history snapshot."""
-        import datetime
-        safe = Path(name).name or "output.txt"
-        stage = Path(__file__).resolve().parent.parent / "_staging"
-        stage.mkdir(parents=True, exist_ok=True)
-        (stage / "history").mkdir(parents=True, exist_ok=True)
-        (stage / safe).write_text(content, encoding="utf-8")
-        ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-        (stage / "history" / f"{ts}_{safe}").write_text(content, encoding="utf-8")
-        return f"wrote {len(content.encode('utf-8'))} bytes to _staging/{safe}"
-
     def read_staged(name: str = "latest.txt", max_chars: int = 24000) -> str:
         """Read a staged file from _staging/ without pasting into the prompt."""
         safe = Path(name).name or "latest.txt"
@@ -365,7 +353,6 @@ def build_workspace_registry(
         read_symbol,
         read_file,
         read_staged,
-        write_staged,
         search_text,
         git_inspect,
         run_verify,
