@@ -213,6 +213,7 @@ pr?.addEventListener("drop",async e=>{
   pr.value=await f.text();log("info","Dropped "+f.name+" ("+pr.value.length+" chars)");
 });
 })();
+$("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!$("btn-run").disabled)$("btn-run").click();}});
 </script>
 </body>
 <script>
