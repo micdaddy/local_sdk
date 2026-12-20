@@ -66,9 +66,18 @@ function syncTools {
 
     New-Item -ItemType Directory -Path $homeSdk, $repoTools -Force | Out-Null
 
+    $repoProf = Join-Path $repoTools "Microsoft.PowerShell_profile.ps1"
+    if ((Test-Path $PROFILE) -and (Test-Path $repoProf)) {
+        if ((Get-Item $repoProf).LastWriteTime -gt (Get-Item $PROFILE).LastWriteTime) {
+            Copy-Item $repoProf $PROFILE -Force
+        } else {
+            Copy-Item $PROFILE $repoProf -Force
+        }
+    } elseif (Test-Path $PROFILE) {
+        Copy-Item $PROFILE $repoProf -Force
+    }
     if (Test-Path $PROFILE) {
         Copy-Item $PROFILE (Join-Path $homeSdk "Microsoft.PowerShell_profile.ps1") -Force
-        Copy-Item $PROFILE (Join-Path $repoTools "Microsoft.PowerShell_profile.ps1") -Force
     }
     if (Test-Path $ahkSrc) {
         Copy-Item $ahkSrc (Join-Path $homeSdk "SnapPowerShellAgentTop.ahk") -Force
@@ -81,7 +90,22 @@ function syncTools {
         elseif (Test-Path $eFile) { Copy-Item $eFile $cFile -Force }
     }
     Sync-Extensions
-    Write-Host "Mirrored all tools and extensions between $homeSdk and $repoTools" -ForegroundColor Green
+    if (Test-Path (Join-Path $sdkRoot ".git")) {
+        $binDir = Join-Path $sdkRoot "bin"
+        New-Item -ItemType Directory -Path $binDir -Force | Out-Null
+        $bundlePath = Join-Path $binDir "local_sdk.bundle"
+        git -C $sdkRoot bundle create $bundlePath --all 2>$null
+        if (Test-Path $bundlePath) {
+            Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Root -match '^[C-Z]:\\$' } | ForEach-Object {
+                $bDir = Join-Path $_.Root "_BACKUPS"
+                if (Test-Path $bDir) {
+                    Copy-Item $bundlePath (Join-Path $bDir "local_sdk.bundle") -Force
+                    Write-Host "Backed up local_sdk.bundle -> $bDir" -ForegroundColor Green
+                }
+            }
+        }
+    }
+    Write-Host "Mirrored all tools, extensions, and offline bundles between $homeSdk and $repoTools" -ForegroundColor Green
 }
 
 
