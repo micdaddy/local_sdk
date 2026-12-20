@@ -19,6 +19,10 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 from local_sdk.client import Client
 from local_sdk.models import (
     _USER_MODELS,
+    ModelSpec,
+    UnknownModel,
+    get_model,
+    register_model,
     auto_model_roots,
     default_models_file,
     discover_models,
@@ -485,12 +489,24 @@ def _orchestrate_events(
             return
 
 
+def _ensure_registered_model(name: Any) -> None:
+    m = str(name or "").strip()
+    if not m:
+        return
+    try:
+        get_model(m)
+    except UnknownModel:
+        register_model(ModelSpec(name=m, reasoning="think" in m.lower(), tags=("chat",)))
+
+
 def run_stream_events(
     client: Client,
     payload: Dict[str, Any],
     cancel_event: Optional[threading.Event] = None,
 ) -> Iterator[Dict[str, Any]]:
     """Yield SSE event dicts for a runner payload (``agent`` or ``orchestrate``)."""
+    for key in ("model", "planner_model", "worker_model"):
+        _ensure_registered_model(payload.get(key))
     mode = str(payload.get("mode") or "agent")
     if mode == "orchestrate":
         yield from _orchestrate_events(client, payload, cancel_event=cancel_event)
