@@ -168,15 +168,6 @@ def build_workspace_registry(
                 )
         return "\n\n---\n\n".join(matches) if matches else f"symbol {symbol!r} not found in {path}"
 
-    def read_staged(name: str = "latest.txt", max_chars: int = 24000) -> str:
-        """Read a staged file from _staging/ without pasting into the prompt."""
-        safe = Path(name).name or "latest.txt"
-        target = Path(__file__).resolve().parent.parent / "_staging" / safe
-        if not target.is_file():
-            return f"error: _staging/{safe} not found"
-        data = target.read_text(encoding="utf-8", errors="replace")
-        return data[:max_chars] if len(data) > max_chars else data
-
     def read_file(path: str, start_line: int = 1, end_line: Optional[int] = None) -> str:
         """Read numbered lines from a file in the workspace."""
         target = _resolve_safe(path)
@@ -352,7 +343,6 @@ def build_workspace_registry(
         repo_map,
         read_symbol,
         read_file,
-        read_staged,
         search_text,
         git_inspect,
         run_verify,
