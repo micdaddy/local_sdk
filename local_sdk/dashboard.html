@@ -195,13 +195,13 @@ button:hover:not(:disabled){border-color:var(--border-hi)}button:disabled{opacit
   </div>
 </div>
 <script>
-(()=>{const pr=$("prompt"),flash=(btn,txt)=>{if(!btn)return;const orig=btn.dataset.orig||(btn.dataset.orig=btn.textContent);btn.textContent=txt;clearTimeout(btn._t);btn._t=setTimeout(()=>btn.textContent=orig,1800);};
-$("btn-load-stage")?.addEventListener("click",async()=>{
-  const b=$("btn-load-stage"),r=await(await fetch("/api/stage?name=latest.txt")).json();
+(()=>{const _el=id=>document.getElementById(id),pr=_el("prompt"),flash=(btn,txt)=>{if(!btn)return;const orig=btn.dataset.orig||(btn.dataset.orig=btn.textContent);btn.textContent=txt;clearTimeout(btn._t);btn._t=setTimeout(()=>btn.textContent=orig,1800);};
+_el("btn-load-stage")?.addEventListener("click",async()=>{
+  const b=_el("btn-load-stage"),r=await(await fetch("/api/stage?name=latest.txt")).json();
   if(r.ok){pr.value=r.content;const kb=(r.bytes/1024).toFixed(1)+" KB";flash(b,"Loaded "+kb);log("info","Loaded "+r.bytes+"B from "+r.name);}
 });
-$("btn-save-stage")?.addEventListener("click",async()=>{
-  const b=$("btn-save-stage"),out=($("events")?.innerText||$("log")?.innerText||pr.value||"").trim();
+_el("btn-save-stage")?.addEventListener("click",async()=>{
+  const b=_el("btn-save-stage"),out=(_el("events")?.innerText||_el("log")?.innerText||pr.value||"").trim();
   const r=await(await fetch("/api/stage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:"output.txt",content:out})})).json();
   if(r.ok){const kb=(r.bytes/1024).toFixed(1)+" KB";flash(b,"Saved "+kb);log("info","Saved "+r.bytes+"B to "+r.name);}
 });
