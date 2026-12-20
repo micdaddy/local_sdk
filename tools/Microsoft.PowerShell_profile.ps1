@@ -3,9 +3,7 @@
         Stop-Process -Id $_.OwningProcess -Force -EA 0
     }
     $tag = if ($Port -eq 8092) { "Aider-Agent" } elseif ($Port -eq 8091) { "Engine-Monitor" } else { ":$Port" }
-    $cs = 'using System;using System.Text;using System.Runtime.InteropServices;public class WClose{[DllImport("user32.dll")]public static extern bool EnumWindows(Func<IntPtr,IntPtr,bool> cb,IntPtr l);[DllImport("user32.dll")]public static extern int GetWindowText(IntPtr h,StringBuilder s,int n);[DllImport("user32.dll")]public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);public static void CloseBy(string t){EnumWindows((h,l)=>{var b=new StringBuilder(256);GetWindowText(h,b,256);if(b.ToString().Contains(t))PostMessage(h,0x0010,IntPtr.Zero,IntPtr.Zero);return true;},IntPtr.Zero);}}'
-    if (-not ("WClose" -as [type])) { Add-Type -TypeDefinition $cs -EA 0 }
-    [WClose]::CloseBy($tag)
+    Get-Process -EA 0 | Where-Object { $_.MainWindowTitle -and $_.MainWindowTitle.Contains($tag) } | ForEach-Object { $null = $_.CloseMainWindow() }
 }
 function sts { python "$HOME\.local_sdk\ai_tools.py" sts }
 
