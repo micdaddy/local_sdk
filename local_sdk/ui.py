@@ -81,6 +81,7 @@ def _collect_telemetry() -> Dict[str, Any]:
             stderr=_sp.DEVNULL,
             text=True,
             timeout=2,
+            creationflags=getattr(_sp, "CREATE_NO_WINDOW", 0),
         )
         rows = [r.strip() for r in out.splitlines() if r.strip()]
         if rows:

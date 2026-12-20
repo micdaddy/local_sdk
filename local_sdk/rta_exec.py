@@ -55,6 +55,7 @@ def _gpu_load() -> float:
             stderr=subprocess.DEVNULL,
             text=True,
             timeout=0.4,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         return min(1.0, max(0.0, float(out.strip().splitlines()[0]) / 100.0))
     except Exception:
