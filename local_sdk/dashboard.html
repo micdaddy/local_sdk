@@ -302,7 +302,9 @@ async function refreshHealth(){
   }catch(e){$("health").textContent="api error";}
 }
 async function refreshModels(){
-  const data=await (await fetch("/api/models")).json();
+  const [data,health]=await Promise.all([fetch("/api/models").then(r=>r.json()),fetch("/api/health").then(r=>r.json()).catch(()=>({}))]);
+  const live=new Set();
+  for(const lm of (health.live_models||[])){live.add(lm.id);for(const a of ((lm.meta&&lm.meta.llamaswap&&lm.meta.llamaswap.aliases)||[]))live.add(a);}
   const catalogTbody=$("catalog").querySelector("tbody");catalogTbody.innerHTML="";
   const sel=$("model");const prev=sel.value;sel.innerHTML="";
   const seen=new Set();
@@ -316,7 +318,8 @@ async function refreshModels(){
       tr.onclick=()=>{sel.value=m.name;};
     }
     catalogTbody.appendChild(tr);
-    if(!isEmbedOnly&&!seen.has(m.name)){
+    const isLive=live.size===0||live.has(m.name)||(m.aliases||[]).some(a=>live.has(a));
+    if(!isEmbedOnly&&isLive&&!seen.has(m.name)){
       seen.add(m.name);
       const o=document.createElement("option");o.value=m.name;
       o.textContent=m.name;sel.appendChild(o);
@@ -646,6 +649,7 @@ async function pollTelemetry(){
     }
   }catch(_e){}
 }
+refreshModels();
 pollTelemetry();
 setInterval(pollTelemetry,1500);
 </script>
