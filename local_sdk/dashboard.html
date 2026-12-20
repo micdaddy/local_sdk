@@ -303,27 +303,28 @@ async function refreshHealth(){
 }
 async function refreshModels(){
   const [data,health]=await Promise.all([fetch("/api/models").then(r=>r.json()),fetch("/api/health").then(r=>r.json()).catch(()=>({}))]);
-  const live=new Set();
-  for(const lm of (health.live_models||[])){live.add(lm.id);for(const a of ((lm.meta&&lm.meta.llamaswap&&lm.meta.llamaswap.aliases)||[]))live.add(a);}
+  const liveList=health.live_models||[];
+  const catalogByName=new Map((data.models||[]).map(m=>[m.name,m]));
+  const items=liveList.length>0
+    ? liveList.map(lm=>{
+        const m=catalogByName.get(lm.id)||{};
+        return {name:lm.id,tags:m.tags||["chat"],reasoning:!!m.reasoning||lm.id.includes("think"),supports_tools:m.supports_tools!==false};
+      })
+    : (data.models||[]);
   const catalogTbody=$("catalog").querySelector("tbody");catalogTbody.innerHTML="";
   const sel=$("model");const prev=sel.value;sel.innerHTML="";
   const seen=new Set();
-  for(const m of (data.models||[])){
+  for(const m of items){
     const tags=m.tags||[];
-    const isEmbedOnly=tags.length>0&&tags.every(t=>t==="embed"||t==="embedding"||t==="rerank");
+    const isEmbedOnly=(tags.length>0&&tags.every(t=>t==="embed"||t==="embedding"||t==="rerank"))||/embed/i.test(m.name);
     const tr=document.createElement("tr");
     tr.style.cursor=isEmbedOnly?"default":"pointer";
     tr.innerHTML="<td>"+esc(m.name)+"</td><td>"+tags.map(t=>'<span class=tag>'+esc(t)+"</span>").join("")+"</td><td>"+(m.reasoning?"yes":"")+"</td><td>"+(m.supports_tools?"yes":"")+"</td>";
-    if(!isEmbedOnly){
-      tr.onclick=()=>{sel.value=m.name;};
-    }
+    if(!isEmbedOnly) tr.onclick=()=>{sel.value=m.name;};
     catalogTbody.appendChild(tr);
-    const hasUser=(data.models||[]).some(x=>x.user_defined);
-    const isLive=live.size>0?(live.has(m.name)||(m.aliases||[]).some(a=>live.has(a))):(hasUser?!!m.user_defined:true);
-    if(!isEmbedOnly&&isLive&&!seen.has(m.name)){
+    if(!isEmbedOnly&&!seen.has(m.name)){
       seen.add(m.name);
-      const o=document.createElement("option");o.value=m.name;
-      o.textContent=m.name;sel.appendChild(o);
+      const o=document.createElement("option");o.value=m.name;o.textContent=m.name;sel.appendChild(o);
     }
   }
   if(prev&&seen.has(prev))sel.value=prev;

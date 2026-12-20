@@ -41,7 +41,6 @@ print(response.content)
 | `qwen3-8b` | `qwen3`, `qwen3_8b` | no |
 | `qwen4-full` | `qwen-4-full`, `qwen4-large` | yes |
 | `qwen-coder` | `qwen2.5-coder`, `qwen3-coder`, `coder` | no |
-| `deepseek-r1` | `deepseek-r1-32b`, `r1` | yes |
 | `phi4-mini` | `gemma3-4b`, `qwen3-4b`, `mini` | no |
 
 Aliases resolve to the same model, so config files and call sites can use
@@ -519,6 +518,7 @@ This repository includes zero-dependency cross-platform utilities (`tools/ai_too
 | `rst` | Full reset: stops all agents, routers, and engines, unloads VRAM and CPU spillover RAM, removes stale `.git/index.lock` files, and closes extra terminal windows. |
 | `sdk` | Auto-discovers and jumps straight into `_LOCAL_AI_SDK` across drives/mounts. |
 | `syncTools` | Mirrors `$PROFILE`, AutoHotkey watcher, `ai_tools.py`, and `ai_shell.sh` between `~/.local_sdk` and `_LOCAL_AI_SDK\tools`. |
+| `qr` | Prints your LAN IPv4 URL and a terminal Unicode QR code for mobile testing (`qr 8090`). |
 | `mycmds` | Prints the command cheat sheet in your terminal. |
 | `Sync-Extensions` | Safely syncs unpacked browser extensions (`deal-scraper`, `steam-deals-radar`, `pokemarket`) across mounted drives using newest-file detection and non-destructive `/E /XO` rules. |
 
@@ -541,6 +541,11 @@ This repository includes zero-dependency cross-platform utilities (`tools/ai_too
    bash tools/install_unix.sh
    ```
 2. Reload your shell configuration (`source ~/.bashrc` on Linux or `source ~/.zshrc` on macOS) and run `mycmds` or `sts` to verify GPU/RAM detection.
+
+## Mobile Preview & PWA (`apps/mobile_hud` & `tools/mobile_qr.py`)
+- **Zero-Dependency QR Generator (`tools/mobile_qr.py` / `qr <port>`)**: Detects your LAN IPv4 address and prints a terminal Unicode QR code for instant phone testing.
+- **Mobile PWA (`apps/mobile_hud/serve.py`)**: Serves a touch-friendly mobile HUD on `:8085` with `/api/*` proxy to `Start-Router` (`:8080`) and automatic QR code output.
+- **Touch Device Presets (`tools/visual_critique.py --device`)**: Supports `iphone-14` (`390x844`), `pixel-8` (`412x915`), and `ipad-mini` (`744x1133`) with `hasTouch: true`.
 
 ## License
 This project is licensed under the [MIT License](LICENSE).
