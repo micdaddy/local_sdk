@@ -622,3 +622,12 @@ Every UI, web dashboard, terminal HUD, or sprite/shader change **must** pass vis
    - Persist the full critique artifact to `tmp/visual_inspection_report.md` and resolve any layout, clipping, contrast, or overflow defects prior to commit.
 2. **Terminal GUIs (`Aider-Agent` & `Engine-Monitor`):**
    - Reload `Start-Router` and execute a live `qwen` smoke run to visually confirm zero ghost frames, clean viewport clamping, and crisp 32-bit truecolor rendering.
+
+## Architecture & Cross-Platform Ethos
+
+* **Core Logic in Zero-Dependency Python:** All inference clients, model routers, agent loops, and tool schemas live in pure Python 3.10+ stdlib so the core SDK runs anywhere without external package friction.
+* **Cross-Platform PowerShell (`pwsh`) Glue:** Use PowerShell 7+ for environment bootstrapping, CLI launchers, health checks, and multi-node SSH orchestration across Windows, Linux, and macOS.
+* **OS-Agnostic Scripting Rules:**
+  * Use full cmdlets (`Get-ChildItem`, `Get-Content`, `Invoke-RestMethod`) instead of Unix-conflicting aliases (`ls`, `cat`, `curl`).
+  * Branch platform-specific paths (like `venv\Scripts\python.exe` vs `venv/bin/python`) using `$IsWindows`, `$IsLinux`, and `$IsMacOS`.
+  * Emit structured JSON (`| ConvertTo-Json -Compress`) from shell tools so local LLMs parse outputs cleanly without burning tokens.
