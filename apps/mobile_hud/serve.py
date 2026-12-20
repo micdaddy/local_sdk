@@ -1,4 +1,4 @@
-"""LAN mobile HUD server with /api proxy to Start-Router (:8080) and terminal QR."""
+﻿"""LAN mobile HUD server with /api proxy to Start-Router (:8080) and terminal QR."""
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ def main() -> None:
     args = ap.parse_args()
     url = build_mobile_url(port=args.port)
     print(f"Mobile HUD: {url}\n{render_qr_terminal(encode_qr_matrix(url))}")
-    ThreadingHTTPServer(("0.0.0.0", args.port), MobileHudHandler).serve_forever()
+    ThreadingHTTPServer(("127.0.0.1", args.port), MobileHudHandler).serve_forever()
 
 
 if __name__ == "__main__":
