@@ -249,30 +249,7 @@ function sdk {
 }
 
 
-function syncTools {
-    $homeSdk   = Join-Path $HOME ".local_sdk"
-    $sdkRoot   = python "$homeSdk\ai_tools.py" sdk
-    $repoTools = Join-Path $sdkRoot "tools"
-    $ahkSrc    = Join-Path ([Environment]::GetFolderPath("Startup")) "SnapPowerShellAgentTop.ahk"
 
-    New-Item -ItemType Directory -Path $homeSdk, $repoTools -Force | Out-Null
-
-    if (Test-Path $PROFILE) {
-        Copy-Item $PROFILE (Join-Path $homeSdk "Microsoft.PowerShell_profile.ps1") -Force
-        Copy-Item $PROFILE (Join-Path $repoTools "Microsoft.PowerShell_profile.ps1") -Force
-    }
-    if (Test-Path $ahkSrc) {
-        Copy-Item $ahkSrc (Join-Path $homeSdk "SnapPowerShellAgentTop.ahk") -Force
-        Copy-Item $ahkSrc (Join-Path $repoTools "SnapPowerShellAgentTop.ahk") -Force
-    }
-    foreach ($f in @("ai_tools.py", "ai_shell.sh")) {
-        $cFile = Join-Path $homeSdk $f
-        $eFile = Join-Path $repoTools $f
-        if (Test-Path $cFile) { Copy-Item $cFile $eFile -Force }
-        elseif (Test-Path $eFile) { Copy-Item $eFile $cFile -Force }
-    }
-    Write-Host "Mirrored all tools between $homeSdk and $repoTools" -ForegroundColor Green
-}
 
 
 
