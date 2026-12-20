@@ -456,7 +456,7 @@ def _ensure_agent_stack(port: int = 8092, launch_gui: bool = True) -> None:
         cfg = next((d / cfg_rel for d in [sdk_root, *roots] if (d / cfg_rel).exists()), None)
         if swap and cfg:
             subprocess.Popen(
-                [str(swap), "--config", str(cfg), "--listen", os.environ.get("LOCAL_SDK_LISTEN", f"127.0.0.1:{os.environ.get('LOCAL_SDK_PORT', '8080')}")],
+                [str(swap), "--config", str(cfg), "--listen", os.environ.get("LOCAL_SDK_LISTEN", f"127.0.0.1:{os.environ.get('LOCAL_SDK_PORT', '8080')}")],  # noqa: E501
                 creationflags=flags,
             )
             time.sleep(0.6)
