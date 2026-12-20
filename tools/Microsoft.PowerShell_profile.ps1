@@ -89,7 +89,6 @@ function syncTools {
         if (Test-Path $cFile) { Copy-Item $cFile $eFile -Force }
         elseif (Test-Path $eFile) { Copy-Item $eFile $cFile -Force }
     }
-    Sync-Extensions
     if (Test-Path (Join-Path $sdkRoot ".git")) {
         $binDir = Join-Path $sdkRoot "bin"
         New-Item -ItemType Directory -Path $binDir -Force | Out-Null
@@ -105,7 +104,7 @@ function syncTools {
             }
         }
     }
-    Write-Host "Mirrored all tools, extensions, and offline bundles between $homeSdk and $repoTools" -ForegroundColor Green
+    Write-Host "Mirrored all tools and offline bundles between $homeSdk and $repoTools" -ForegroundColor Green
 }
 
 
