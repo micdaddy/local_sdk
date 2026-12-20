@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import socket
 import subprocess
@@ -14,21 +14,29 @@ def _free_port() -> int:
         return int(s.getsockname()[1])
 
 
+def _http_ok(url: str) -> bool:
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(url, timeout=1.0) as r:
+            return int(r.status) == 200
+    except Exception:
+        return False
+
+
 def test_agent_spins_up_with_engine_monitor() -> None:
     root = Path(__file__).resolve().parent.parent
     ag_port = _free_port()
+    mon_port = _free_port()
+    env = {
+        **__import__("os").environ,
+        "LOCAL_SDK_NO_BROWSER": "1",
+        "LOCAL_SDK_AGENT_PORT": str(ag_port),
+        "LOCAL_SDK_MONITOR_PORT": str(mon_port),
+    }
     proc = subprocess.Popen(
-        [
-            sys.executable,
-            "-m",
-            "local_sdk",
-            "agent",
-            "--gui",
-            "--port",
-            str(ag_port),
-        ],
+        [sys.executable, "-m", "local_sdk", "agent", "--gui", "--port", str(ag_port)],
         cwd=str(root),
-        env={**__import__("os").environ, "LOCAL_SDK_NO_BROWSER": "1"},
+        env=env,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         text=True,
@@ -41,27 +49,15 @@ def test_agent_spins_up_with_engine_monitor() -> None:
             if proc.poll() is not None:
                 break
             if not ag_ok:
-                try:
-                    with urllib.request.urlopen(
-                        f"http://127.0.0.1:{ag_port}/api/status", timeout=0.5
-                    ) as r:
-                        ag_ok = r.status == 200
-                except Exception:
-                    pass
+                ag_ok = _http_ok(f"http://127.0.0.1:{ag_port}/api/status")
             if not mon_ok:
-                try:
-                    with urllib.request.urlopen(
-                        ":".join(["http://127.0.0.1", "8091/api/state"]), timeout=0.5
-                    ) as r:
-                        mon_ok = r.status == 200
-                except Exception:
-                    pass
+                mon_ok = _http_ok(f"http://127.0.0.1:{mon_port}/api/state")
             if ag_ok and mon_ok:
                 break
             time.sleep(0.25)
         err = proc.stderr.read() if proc.stderr and proc.poll() is not None else ""
         assert ag_ok, f"Agent GUI did not come up on :{ag_port} (rc={proc.poll()}): {err}"
-        assert mon_ok, "Engine-Monitor did not auto-launch on :8091"
+        assert mon_ok, f"Engine-Monitor did not auto-launch on :{mon_port}"
     finally:
         proc.terminate()
         try:

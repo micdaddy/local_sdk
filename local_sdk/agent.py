@@ -419,14 +419,15 @@ def _ensure_engine_monitor() -> None:
     import os
     import socket
 
+    mon_port = int(os.environ.get("LOCAL_SDK_MONITOR_PORT", "8091"))
     try:
-        with socket.create_connection(("127.0.0.1", 8091), timeout=0.25):
+        with socket.create_connection(("127.0.0.1", mon_port), timeout=0.25):
             return
     except OSError:
         pass
     mon = Path(__file__).resolve().parent.parent / "tools" / "engine_monitor.py"
     if mon.exists():
-        cmd = [sys.executable, str(mon), "--port", "8091"]
+        cmd = [sys.executable, str(mon), "--port", str(mon_port)]
         if os.environ.get("LOCAL_SDK_NO_BROWSER") == "1":
             cmd.append("--no-browser")
         subprocess.Popen(
