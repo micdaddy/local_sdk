@@ -352,10 +352,31 @@ def _agent_events(
     }
     final = None
     cancelled = False
+    raw_hist = payload.get("history")
+    hist_blocks: List[str] = []
+    if isinstance(raw_hist, list):
+        for item in raw_hist[-12:]:
+            if isinstance(item, dict):
+                u_txt = str(item.get("user") or "").strip()
+                a_txt = str(item.get("assistant") or "").strip()
+                if u_txt or a_txt:
+                    hist_blocks.append(f"User: {u_txt}\nAssistant: {a_txt[:1500]}")
+    effective_prompt = (
+        "Recent conversation:\n" + "\n---\n".join(hist_blocks) + f"\n\nTask: {prompt}"
+        if hist_blocks
+        else prompt
+    )
+
     budget_exceeded = False
     streamed_tokens = 0
     for event in stream_tool_loop(
-        client, prompt, registry, model=model, system=_AGENT_SYSTEM, max_steps=max_steps, **extra
+        client,
+        effective_prompt,
+        registry,
+        model=model,
+        system=_AGENT_SYSTEM,
+        max_steps=max_steps,
+        **extra,
     ):
         if cancel_event is not None and cancel_event.is_set():
             cancelled = True
