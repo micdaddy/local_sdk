@@ -160,7 +160,7 @@ def _render_html(lib_dir: Path, doc: str = "", query: str = "") -> str:
         "aside a.on,aside a:hover{background:#262c38;color:#fff}main{flex:1;max-width:860px;padding:28px 40px;line-height:1.65}"  # noqa: E501
         "h1,h2{color:#7dd3fc;border-bottom:1px solid #262c38;padding-bottom:4px}input{width:100%;padding:8px;margin-bottom:12px;"  # noqa: E501
         "background:#0f1116;color:#fff;border:1px solid #303746;border-radius:6px}</style></head><body>"  # noqa: E501
-        f"<aside><h3>Library</h3><form method='get'><input type='hidden' name='doc' value='{html.escape(active)}'>"  # noqa: E501
+        f"<aside><h3>Library</h3><form method='get'><input type='hidden' name='doc' value='{html.escape(active)}'>"  # noqa: E501  # noqa: E501
         f"<input name='q' value='{html.escape(query)}' placeholder='Filter text...'></form>{nav}</aside>"
         f"<main>{body}</main></body></html>"
     )
@@ -169,7 +169,7 @@ def _render_html(lib_dir: Path, doc: str = "", query: str = "") -> str:
 def build_library_tools(ws: Path) -> List[Callable[..., str]]:
     lib_dir, idx_path = ws / "data" / "library", ws / "data" / "library_index.json"
 
-    def ingest_reference(source: str, title: str = "") -> str:  # noqa: E501
+    def ingest_reference(source: str, title: str = "") -> str:  # noqa: E501  # noqa: E501
         """Fetch HTML URL (with local PDF fallback), save wrapped .md, and update library_index.json."""
         lib_dir.mkdir(parents=True, exist_ok=True)
         txt, slug = (
