@@ -655,6 +655,6 @@ refreshModels();
 pollTelemetry();
 setInterval(pollTelemetry,1500);
 </script>
-<script>window.addEventListener("DOMContentLoaded",()=>{const q=new URLSearchParams(location.search).get("q");const el=document.getElementById("prompt");if(el){el.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();const b=document.getElementById("btn-run");if(b&&!b.disabled)b.click();}});}if(q&&el){el.value=q;history.replaceState(null,"",location.pathname);setTimeout(()=>{if(typeof run==="function")run()},250)}});</script></body>
+<script>window.addEventListener("DOMContentLoaded",()=>{const q=new URLSearchParams(location.search).get("q");const el=document.getElementById("prompt");if(el){el.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();const b=document.getElementById("btn-run");if(b&&!b.disabled){b.click();el.value="";}}});}if(q&&el){el.value=q;history.replaceState(null,"",location.pathname);setTimeout(()=>{if(typeof run==="function")run()},250)}});</script></body>
 </html>
 
