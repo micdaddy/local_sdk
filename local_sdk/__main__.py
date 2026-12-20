@@ -382,8 +382,8 @@ def _print_event(event: OrchestrationEvent) -> None:
 def _build_orchestrator(client: Client, args: argparse.Namespace) -> PlannerWorkerOrchestrator:
     """Wire specialist workers over a shared workspace registry for ``orchestrate``."""
     registry = build_workspace_registry(allow_edit=args.edit)
-    explorer_tools = ["repo_map", "read_symbol", "read_file", "search_text", "git_inspect"]
-    coder_tools = ["read_symbol", "read_file", "search_text", "run_verify"]
+    explorer_tools = ["repo_map", "read_symbol", "read_file", "read_staged", "search_text", "git_inspect"]
+    coder_tools = ["read_symbol", "read_file", "read_staged", "search_text", "run_verify"]
     if args.edit:
         coder_tools.extend(["edit_file", "write_file"])
     workers = [
