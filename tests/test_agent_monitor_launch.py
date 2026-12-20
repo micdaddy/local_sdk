@@ -92,7 +92,8 @@ def test_agent_spins_up_with_engine_monitor(monkeypatch) -> None:
                 break
             if not ag_ok:
                 try:
-                    ag_ok = _http_get_json(f"http://127.0.0.1:{ag_port}/api/status").get("status") == "READY"
+                    st = _http_get_json(f"http://127.0.0.1:{ag_port}/api/status")
+                    ag_ok = st.get("status") == "READY"
                 except Exception:
                     pass
             if not mon_ok:
