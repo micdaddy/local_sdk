@@ -651,7 +651,14 @@ class ContextSessionStore:
     This uses only stdlib (json, threading, pathlib) with no external deps.
     """
 
-    def __init__(self, index_path: Path = Path(".local_sdk_sessions.json")):
+    def __init__(self, index_path: Optional[Path] = None):
+        if index_path is None:
+            if os.environ.get("PYTEST_VERSION"):
+                import tempfile
+
+                index_path = Path(tempfile.mkdtemp()) / ".local_sdk_sessions.json"
+            else:
+                index_path = Path(".local_sdk_sessions.json")
         self._index_path = index_path
         self._lock = threading.Lock()
         self._data: Dict[str, Any] = {}

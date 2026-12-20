@@ -221,6 +221,8 @@ const $$=sel=>document.querySelectorAll(sel);
 let mode="agent";
 let running=false;
 let abortCtl=null;
+let chatHistory=JSON.parse(sessionStorage.getItem("local_sdk_chat_hist")||"[]");
+function syncClearBtn(){const b=document.getElementById("btn-clear-chat");if(b)b.textContent="Clear Chat ("+chatHistory.length+"/12)";}
 let runId=null;
 let lastDiff=null;
 let diffCard=null;
@@ -420,7 +422,10 @@ async function run(){
     payload.checkpoint_path=$("checkpoint").value;
     payload.resume=!!$("checkpoints").value;
   }
-  if(!payload.prompt){log("error","prompt required");return;} payload.model=$("model").value;
+  if(!payload.prompt){log("error","prompt required");return;}
+  const submittedPrompt=payload.prompt;
+  payload.history=chatHistory.slice(-12);
+  payload.model=$("model").value;
   payload.edit=$("edit").checked;
   payload.context=scope;
   resetTelemetry();
@@ -471,6 +476,12 @@ async function run(){
               else{diffCard.lastChild.innerHTML="<div class=\"d-hunk\">"+esc(hunk)+"</div>";}
             }
           }
+        }
+        if(event.type==="done"&&event.answer){
+          chatHistory.push({user:submittedPrompt,assistant:String(event.answer)});
+          if(chatHistory.length>12)chatHistory=chatHistory.slice(-12);
+          sessionStorage.setItem("local_sdk_chat_hist",JSON.stringify(chatHistory));
+          syncClearBtn();
         }
         if(event.type==="step_start"||event.type==="step_done"||event.type==="done"||event.type==="error"||event.type==="cancelled"||event.type==="step_revision"||event.type==="step_retry"||event.type==="plan_ready"){
           log(event.type, JSON.stringify(event));
@@ -655,6 +666,6 @@ refreshModels();
 pollTelemetry();
 setInterval(pollTelemetry,1500);
 </script>
-<script>window.addEventListener("DOMContentLoaded",()=>{const q=new URLSearchParams(location.search).get("q");const el=document.getElementById("prompt");if(el){el.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();const b=document.getElementById("btn-run");if(b&&!b.disabled){b.click();el.value="";}}});}if(q&&el){el.value=q;history.replaceState(null,"",location.pathname);setTimeout(()=>{if(typeof run==="function")run()},250)}});</script></body>
+<script>window.addEventListener("DOMContentLoaded",()=>{const q=new URLSearchParams(location.search).get("q");syncClearBtn();const clrBtn=document.getElementById("btn-clear-chat");if(clrBtn){clrBtn.addEventListener("click",()=>{chatHistory=[];sessionStorage.removeItem("local_sdk_chat_hist");syncClearBtn();const ev=document.getElementById("events");if(ev)ev.innerHTML="";log("info","Cleared chat history (0/12 turns)");});}const el=document.getElementById("prompt");if(el){el.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();const b=document.getElementById("btn-run");if(b&&!b.disabled){b.click();el.value="";}}});}if(q&&el){el.value=q;history.replaceState(null,"",location.pathname);setTimeout(()=>{if(typeof run==="function")run()},250)}});</script></body>
 </html>
 
