@@ -318,7 +318,8 @@ async function refreshModels(){
       tr.onclick=()=>{sel.value=m.name;};
     }
     catalogTbody.appendChild(tr);
-    const isLive=live.size===0||live.has(m.name)||(m.aliases||[]).some(a=>live.has(a));
+    const hasUser=(data.models||[]).some(x=>x.user_defined);
+    const isLive=live.size>0?(live.has(m.name)||(m.aliases||[]).some(a=>live.has(a))):(hasUser?!!m.user_defined:true);
     if(!isEmbedOnly&&isLive&&!seen.has(m.name)){
       seen.add(m.name);
       const o=document.createElement("option");o.value=m.name;

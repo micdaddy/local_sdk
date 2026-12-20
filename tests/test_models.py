@@ -18,7 +18,6 @@ def test_registry_contains_expected_models(
         "qwen3-8b",
         "qwen4-full",
         "qwen-coder",
-        "deepseek-r1",
         "phi4-mini",
     }
     saved = dict(mod._REGISTRY)
@@ -38,7 +37,6 @@ def test_registry_contains_expected_models(
         "qwen3-8b",
         "qwen4-full",
         "qwen-coder",
-        "deepseek-r1",
         "phi4-mini",
     }
 
@@ -48,7 +46,6 @@ def test_aliases_resolve() -> None:
     assert get_model("qwen3").name == "qwen3-8b"
     assert get_model("qwen4-large").name == "qwen4-full"
     assert get_model("qwen2.5-coder").name == "qwen-coder"
-    assert get_model("r1").name == "deepseek-r1"
     assert get_model("gemma3-4b").name == "phi4-mini"
 
 
@@ -60,7 +57,6 @@ def test_unknown_model_raises() -> None:
 def test_reasoning_flag() -> None:
     assert get_model("qwen4-think").reasoning is True
     assert get_model("qwen4-full").reasoning is True
-    assert get_model("deepseek-r1").reasoning is True
     assert get_model("gemma4").reasoning is False
     assert get_model("qwen-coder").reasoning is False
 
@@ -81,7 +77,7 @@ def test_route_gemma4_fast_and_vision() -> None:
 def test_route_specialized_models() -> None:
     assert route("heavy").name == "qwen4-full"
     assert route("code").name == "qwen-coder"
-    assert route("critic").name == "deepseek-r1"
+    assert route("critic").name == "qwen4-think"
     assert route("fast", prefer_small=True).name == "phi4-mini"
     assert route("small").name == "qwen3.5-9b"
 

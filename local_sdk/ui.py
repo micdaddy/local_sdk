@@ -18,6 +18,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from local_sdk.client import Client
 from local_sdk.models import (
+    _USER_MODELS,
     auto_model_roots,
     default_models_file,
     discover_models,

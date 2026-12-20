@@ -66,7 +66,7 @@ _REGISTRY: Dict[str, ModelSpec] = {
             reasoning=True,
             default_max_tokens=8192,
             default_temperature=0.6,
-            tags=("chat", "reasoning"),
+            tags=("chat", "reasoning", "critic"),
         ),
         ModelSpec(
             name="gemma4",
@@ -103,14 +103,6 @@ _REGISTRY: Dict[str, ModelSpec] = {
             default_max_tokens=8192,
             default_temperature=0.2,
             tags=("code", "chat"),
-        ),
-        ModelSpec(
-            name="deepseek-r1",
-            aliases=("deepseek-r1-32b", "r1"),
-            reasoning=True,
-            default_max_tokens=8192,
-            default_temperature=0.6,
-            tags=("reasoning", "critic"),
         ),
         ModelSpec(
             name="phi4-mini",
